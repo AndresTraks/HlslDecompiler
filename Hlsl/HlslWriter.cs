@@ -74,11 +74,13 @@ public abstract class HlslWriter
     /// <summary>
     /// Declares every input signature element, read or not, for stages linked to
     /// the previous one by register; dropping an unread one shifts later registers.
-    /// Per-vertex inputs are declared from one vertex's key.
+    /// Per-vertex inputs are declared from one vertex's key. D3D9 has no signature,
+    /// and its inputs are already in register order.
     /// </summary>
     private void DeclareWholeInputSignature()
     {
-        if (_shader.Type is not (ShaderType.Pixel or ShaderType.Geometry or ShaderType.Hull or ShaderType.Domain))
+        if (_shader.Type is not (ShaderType.Pixel or ShaderType.Geometry or ShaderType.Hull or ShaderType.Domain)
+            || _shader.MajorVersion < 4)
         {
             return;
         }

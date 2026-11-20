@@ -68,6 +68,7 @@ public class DecompileTests
     [TestCase("ps_3_0", "broadcast_lane_beside_vector")]
     [TestCase("ps_3_0", "constant_bindings")]
     [TestCase("ps_3_0", "input_dcl_order")]
+    [TestCase("ps_3_0", "input_lane_order")]
     [TestCase("ps_3_0", "half_view_shared")]
     [TestCase("ps_3_0", "half_normals_full_dot")]
     [TestCase("ps_3_0", "split_register_reads")]

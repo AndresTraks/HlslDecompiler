@@ -621,6 +621,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "mask_select_float")]
     [TestCase("cs_5_0", "mask_float_constant_bits")]
     [TestCase("cs_5_0", "mask_branch_and_bits")]
+    [TestCase("cs_5_0", "branch_join_fraction")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

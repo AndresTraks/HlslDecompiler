@@ -744,7 +744,11 @@ public class StatementFinalizer
                     // r0.xy, d(0)` before a loop read as an int 0).
                     bool? isIntegerValue = _doubleValues.Contains(tempValue)
                         ? false
-                        : ValueTypes.IsIntegerValue(tempValue) ?? OutputTypeHolding(tempValue);
+                        : ValueTypes.IsIntegerValue(tempValue) ?? OutputTypeHolding(tempValue)
+                            // Of no type itself, a register an earlier integer used
+                            // would type it: a fraction, here or joined, is a float
+                            // (`t = 0` / `t = 0.25` after a loop counter).
+                            ?? (IsFraction(tempValue) || JoinsAFraction(tempUsages) ? false : null);
                     bool? isUnsignedValue = ValueTypes.IsUnsignedValue(tempValue);
                     bool isInteger = isIntegerValue
                         ?? (_integerOperandAnalysis?.IsIntegerRegister(newAssignment.Key) == true);
@@ -2434,6 +2438,44 @@ public class StatementFinalizer
             tested |= statement.HeldNodes.Contains(value);
         });
         return !named && (tested || readers.Any());
+    }
+
+    // A float constant with a fractional part: no integer's bits read as one.
+    private static bool IsFraction(HlslTreeNode value)
+    {
+        while (value is MoveOperation move)
+        {
+            value = move.Inputs[0];
+        }
+        return value is ConstantNode { IntegerValue: null } constant
+            && float.IsFinite(constant.Value) && constant.Value != MathF.Floor(constant.Value);
+    }
+
+    // Whether a join the readers include, or a join of it, takes a fraction.
+    private static bool JoinsAFraction(IEnumerable<HlslTreeNode> readers)
+    {
+        HashSet<HlslTreeNode> seen = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>(readers.OfType<PhiNode>());
+        while (pending.Count != 0)
+        {
+            HlslTreeNode phi = pending.Pop();
+            if (!seen.Add(phi))
+            {
+                continue;
+            }
+            foreach (HlslTreeNode node in phi.Inputs.Concat(phi.Outputs))
+            {
+                if (node is PhiNode)
+                {
+                    pending.Push(node);
+                }
+                else if (IsFraction(node))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // A comparison, or a constant all ones or all zeroes.

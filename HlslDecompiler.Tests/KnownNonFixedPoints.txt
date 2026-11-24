@@ -51,6 +51,7 @@ reworded cs_5_0/switch_sample_into_selector
 reworded cs_5_0/double_loop_carry
 reworded cs_5_0/double_vector_buffer
 reworded cs_5_0/groupshared_wide
+reworded cs_5_0/mask_select_float
 reworded ds_5_0/isoline_curve
 reworded gs_5_0/struct_stream
 reworded hs_5_0/carried_constants

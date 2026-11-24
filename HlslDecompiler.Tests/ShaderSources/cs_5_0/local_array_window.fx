@@ -23,6 +23,5 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	float t3 = input[t2.y];
 	x0[6].x = input[t2.x];
 	x0[7].x = t3;
-	float t4 = x0[(offset & 5) + 2].x + x0[(offset & 5) + 1].x;
-	output[sv_dispatchthreadid.x] = 0.25 * t4 + 0.5 * x0[offset & 5].x;
+	output[sv_dispatchthreadid.x] = 0.25 * (x0[(offset & 5) + 2].x + x0[(offset & 5) + 1].x) + 0.5 * x0[offset & 5].x;
 }

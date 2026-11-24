@@ -20,9 +20,8 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	float t0 = input[sv_dispatchthreadid.x].weight;
 	output[sv_dispatchthreadid.x].weight = 2 * t0;
-	double t1 = input[sv_dispatchthreadid.x].value;
-	double t2 = t1 * t1;
-	uint t3 = input[sv_dispatchthreadid.x].tag;
-	output[sv_dispatchthreadid.x].value = t2;
-	output[sv_dispatchthreadid.x].tag = t3 + 1;
+	uint t1 = input[sv_dispatchthreadid.x].tag;
+	double t2 = input[sv_dispatchthreadid.x].value;
+	output[sv_dispatchthreadid.x].value = t2 * t2;
+	output[sv_dispatchthreadid.x].tag = t1 + 1;
 }

@@ -57,14 +57,16 @@ public class RoundTripCostTests
             + "are not one vector expression being written as a declaration and "
             + "one assignment per instruction, by swizzle, which is a form the "
             + "ast writer has not got."),
-        ["cs_5_0/signed_modulo_uint_divisor"] = (16,
-            "One instruction, and it is fxc's pairing: the original takes the "
-            + "absolute values of the buffer size and of `id.x - 4` in one imax "
-            + "over two lanes; the decompilation names `id.x - 4` for the division "
-            + "but writes the modulo's dividend out again, `(int)(id.x - 4)`, so "
-            + "fxc takes the two absolute values apart. What the fixture is for "
-            + "costs nothing: the signed % by a uint size is cast to int, where "
-            + "without the cast it was unsigned and wrong for a negative dividend."),
+        ["cs_5_0/groupshared_wide"] = (14,
+            "One instruction, a mov. The original loads the float4 member m0 and "
+            + "the float m4 after it in two loads; read back, m4 is "
+            + "named and the float4 read inline in the division, so fxc loads "
+            + "m0.xyz alone and m0.w with m4, and moves the w lane back."),
+        ["cs_5_0/row_blur_clamp"] = (38,
+            "One instruction, a mov: the two apron columns `id.x - 4` and "
+            + "`id.x + 64` are named in the other order, so fxc pairs them the "
+            + "other way round in its iadd and moves the second load's coordinate "
+            + "into place."),
         ["vs_5_0/struct_joint_index"] = (37,
             "Seven instructions: fxc scales each joint index to registers once "
             + "(`ishl r0, v1, 2`), the decompilation names that `int4 t0 = joints * 4` "
@@ -77,26 +79,19 @@ public class RoundTripCostTests
             + "(`min r2.xy, r1.ywyy, r1.xzxx`), the decompilation computes each "
             + "lane alone. What the fixture is for costs nothing: the selects "
             + "compared by `>=` are bracketed."),
-        ["ps_5_0/decal_clip_lanes"] = (44,
-            "Four instructions, the lane-split class: the w lane of one div is its "
-            + "own `t5 / t5`, the box test's three lanes are rebuilt from scalars, "
-            + "and each utof/add pair of the atlas cell is split. What the fixture "
-            + "is for costs nothing: the clip's comparisons read only by `||` are a "
-            + "bool3 built as `bool3(...)` (46 as an int3, 45 as bool3 = int3(...))."),
+        ["ps_5_0/decal_clip_lanes"] = (43,
+            "Three instructions, the lane-split class: the w lane of one div is its "
+            + "own `t3 / t3`, and the box test's three lanes are rebuilt from "
+            + "scalars. What the fixture is for costs nothing: the clip's "
+            + "comparisons read only by `||` go into the if itself (46 as an int3, "
+            + "45 as bool3 = int3(...), 44 as bool3(...)), and the atlas cell is "
+            + "one float2 add."),
         ["ps_5_0/parallax_while_and"] = (35,
             "One instruction: the loop steps the coordinate and samples at the new "
             + "one, and the decompilation samples at the step's expression "
             + "(`-t1 * t0 + t5`) before assigning it, so the mad is done twice. "
             + "What the fixture is for costs nothing: `int t6 = a && b; if (t6 == 0) "
             + "break;` at the loop top is `while (a && b)` (37 before)."),
-        ["cs_5_0/signed_divide_uint_operands"] = (27,
-            "One instruction, and it is the absolute value fxc shares: the original "
-            + "takes abs(n) once for a % and a / by the same uint constant. Shared, it "
-            + "is named, so the % is not recognized as signed (its abs is a variable "
-            + "now) and comes back as its expansion, `t5 < 0 ? -(abs(t5) % t0) : ...`. "
-            + "What the fixture is for costs nothing: a signed / by a uint buffer "
-            + "element is cast to int, and the negated remainder is bracketed - "
-            + "`-abs(t5) % t0` divided a huge unsigned number."),
         ["ps_5_0/local_array_offset_index"] = (27,
             "One instruction, and it is fog_volume's: the original doubles the "
             + "four texcoord lanes in one add, whose x goes straight into a store "

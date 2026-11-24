@@ -22,6 +22,5 @@ void main(CS_IN i)
 	InterlockedMin(g0, asuint(t0));
 	InterlockedMax(g1, asuint(t0));
 	GroupMemoryBarrierWithGroupSync();
-	int t1 = g0;
-	bounds[i.sv_groupindex] = asfloat(g1) - asfloat(t1);
+	bounds[i.sv_groupindex] = asfloat(g1) - asfloat(g0);
 }

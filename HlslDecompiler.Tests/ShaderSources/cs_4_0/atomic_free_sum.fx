@@ -15,14 +15,12 @@ struct CS_IN
 void main(CS_IN i)
 {
 	uint t0 = input[i.sv_dispatchthreadid.x];
-	uint t1 = t0 >> 16;
-	g0[i.sv_groupindex] = t0 ^ t1;
+	g0[i.sv_groupindex] = t0 ^ (t0 >> 16);
 	GroupMemoryBarrierWithGroupSync();
-	uint t2 = 0;
-	for (uint t3 = 0; t3 < 8; t3 = t3 + 1) {
-		uint t4 = g0[t3 + i.sv_groupindex & 63];
-		t2 = t2 + (t4 & 255);
+	uint t1 = 0;
+	for (uint t2 = 0; t2 < 8; t2 = t2 + 1) {
+		uint t3 = g0[t2 + i.sv_groupindex & 63];
+		t1 = t1 + (t3 & 255);
 	}
-	float t5 = (float)count;
-	output[i.sv_dispatchthreadid.x] = (float)t2 / t5;
+	output[i.sv_dispatchthreadid.x] = (float)t1 / (float)count;
 }

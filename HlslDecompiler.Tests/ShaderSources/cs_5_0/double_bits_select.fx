@@ -4,7 +4,7 @@ RWStructuredBuffer<double> o : register(u0);
 [numthreads(32, 1, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
-	bool t0 = 0 < asdouble(b[sv_dispatchthreadid.x].x, b[sv_dispatchthreadid.x].y);
-	uint2 t1 = b[sv_dispatchthreadid.x].yx;
-	o[sv_dispatchthreadid.x] = t0 ? asdouble(b[sv_dispatchthreadid.x].x, b[sv_dispatchthreadid.x].y) * 3 : asdouble(t1.x, t1.y);
+	uint2 t0 = b[sv_dispatchthreadid.x];
+	double t1 = asdouble(t0.x, t0.y);
+	o[sv_dispatchthreadid.x] = 0 < t1 ? t1 * 3 : asdouble(t0.y, t0.x);
 }

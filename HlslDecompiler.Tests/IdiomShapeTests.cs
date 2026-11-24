@@ -28,7 +28,7 @@ public class IdiomShapeTests
     public void AnUnrolledEarlyReturnIsAnOrOfItsExits()
     {
         string hlsl = Decompile(Path.Combine("IdiomShapes", "cs_5_0", "unrolled_early_return.fxc"));
-        Assert.That(hlsl, Does.Contain("bool t4 = planes[0].x * t3.x + planes[0].y * t2 + planes[0].z * t1 + planes[0].w * t0 < 0 || planes[1].x * t3.x + planes[1].y * t2 + planes[1].z * t1 + planes[1].w * t0 < 0;"));
+        Assert.That(hlsl, Does.Contain("if (dot(planes[2], points[sv_dispatchthreadid.x]) < 0 || dot(planes[0], points[sv_dispatchthreadid.x]) < 0 || dot(planes[1], points[sv_dispatchthreadid.x]) < 0) return;"));
     }
 
     // A skinning loop over a dynamic bone count: each unrolled step tests the count and

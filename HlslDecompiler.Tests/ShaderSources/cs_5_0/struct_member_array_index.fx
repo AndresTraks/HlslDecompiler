@@ -22,6 +22,5 @@ RWStructuredBuffer<float4> o : register(u0);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	uint t0 = sv_dispatchthreadid.x % rig.count;
-	float t1 = dot(float4(1, 2, 3, 1), transpose(rig.bones[t0].m)[0]);
-	o[sv_dispatchthreadid.x] = float4(t1, float3(dot(float4(1, 2, 3, 1), transpose(rig.bones[t0].m)[1]), dot(float4(1, 2, 3, 1), transpose(rig.bones[t0].m)[2]), dot(float4(1, 2, 3, 1), transpose(rig.bones[t0].m)[3]))) * rig.bones[t0].scale;
+	o[sv_dispatchthreadid.x] = mul(float4(1, 2, 3, 1), rig.bones[t0].m) * rig.bones[t0].scale;
 }

@@ -5,7 +5,5 @@ RWByteAddressBuffer o : register(u0);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	float4 t0 = a[sv_dispatchthreadid.x];
-	bool4 t1 = t0 > 0.5;
-	uint3 t2 = (uint3)(100 * t0.yzw);
-	o.Store4(sv_dispatchthreadid.x * 16, asuint(t1 ? t0 : asfloat(int4((uint)(100 * t0.x), t2))));
+	o.Store4(sv_dispatchthreadid.x * 16, asuint(t0 > 0.5 ? t0 : asfloat((uint4)(100 * t0))));
 }

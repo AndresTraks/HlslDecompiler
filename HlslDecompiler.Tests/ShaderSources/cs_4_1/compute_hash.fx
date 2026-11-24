@@ -11,6 +11,6 @@ struct CS_IN
 void main(CS_IN i)
 {
 	uint t0 = src[i.sv_dispatchthreadid.x];
-	uint t1 = 1540483477 * (t0 ^ (t0 >> 13)) >> 15;
-	dst[i.sv_dispatchthreadid.x] = i.sv_groupid.x ^ (t1 ^ 1540483477 * (t0 ^ (t0 >> 13)));
+	uint t1 = 1540483477 * (t0 ^ (t0 >> 13));
+	dst[i.sv_dispatchthreadid.x] = i.sv_groupid.x ^ (t1 ^ (t1 >> 15));
 }

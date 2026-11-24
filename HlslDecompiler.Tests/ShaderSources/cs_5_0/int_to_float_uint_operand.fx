@@ -10,7 +10,7 @@ RWStructuredBuffer<float> o : register(u0);
 [numthreads(8, 1, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
-	uint t0 = s[sv_dispatchthreadid.x];
-	float t1 = (float)(int)t0 + (float)(int)(sv_dispatchthreadid.x - 4) + (float)t0 + (float)(int)(n - 9);
-	o[sv_dispatchthreadid.x] = (float)(sv_dispatchthreadid.x - 4) + t1;
+	int t0 = sv_dispatchthreadid.x - 4;
+	uint t1 = s[sv_dispatchthreadid.x];
+	o[sv_dispatchthreadid.x] = (float)(int)t1 + (float)t0 + (float)t1 + (float)(int)(n - 9) + (float)(uint)t0;
 }

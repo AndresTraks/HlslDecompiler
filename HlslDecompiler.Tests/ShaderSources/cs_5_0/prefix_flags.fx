@@ -60,8 +60,7 @@ void main(CS_IN i)
 	g0[i.sv_groupindex] = t3;
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_dispatchthreadid.x < elementCount) {
-		int t14 = g0[i.sv_groupindex - 64];
-		output.Store2(t0, uint2(asuint(asfloat(t2) * scale), t3 + (i.sv_groupindex >= 64 ? t14 : 0)));
+		output.Store2(t0, uint2(asuint(asfloat(t2) * scale), t3 + (i.sv_groupindex >= 64 ? g0[i.sv_groupindex - 64] : 0)));
 		if ((t1 & 2) != 0) {
 			output.InterlockedAdd(elementCount * stride, 1);
 		}

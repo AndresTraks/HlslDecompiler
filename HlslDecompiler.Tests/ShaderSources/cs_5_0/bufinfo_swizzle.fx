@@ -8,10 +8,9 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	uint t0;
 	tb.GetDimensions(t0);
-	uint t1 = t0;
-	uint2 t2;
-	sb.GetDimensions(t2.x, t2.y);
-	uint t3;
-	rb.GetDimensions(t3);
-	o[sv_dispatchthreadid.x] = float4((float)t1, asfloat(t3), (float)(t2.x * 8), tb.Load(sv_dispatchthreadid.x % t1).x);
+	uint2 t1;
+	sb.GetDimensions(t1.x, t1.y);
+	uint t2;
+	rb.GetDimensions(t2);
+	o[sv_dispatchthreadid.x] = float4((float)t0, asfloat(t2), (float)(t1.x * 8), tb.Load(sv_dispatchthreadid.x % t0).x);
 }

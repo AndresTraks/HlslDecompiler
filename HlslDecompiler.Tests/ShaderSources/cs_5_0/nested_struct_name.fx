@@ -25,7 +25,6 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	float3 t6 = t5 > 0 ? t3 * t0.x : 0;
 	uint t7 = t5;
 	float3 t8 = t7 > 1 ? t0.yzw * t1.x + t6 : t6;
-	float3 t9 = t2.yzw * t4 + (t7 > 2 ? t1.yzw * t2.x + t8 : t8);
-	bool t10 = t7 > 3;
-	o[sv_dispatchthreadid.x] = t10 ? t9 : t7 > 2 ? t1.yzw * t2.x + t8 : t8;
+	float3 t9 = t7 > 2 ? t1.yzw * t2.x + t8 : t8;
+	o[sv_dispatchthreadid.x] = t7 > 3 ? t2.yzw * t4 + t9 : t9;
 }

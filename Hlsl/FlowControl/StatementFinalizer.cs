@@ -402,20 +402,32 @@ public class StatementFinalizer
                     output.Value.Remove();
                 }
             }
-
-            // Unread phis, from any block, keep inputs alive for nothing. A phi a
-            // statement holds (e.g. a store) is still read, though not via the graph.
-            outputsToRemove = statement.Outputs
-                .Where(o => o.Value is PhiNode && o.Value.Outputs.Count == 0)
-                .Where(o => !IsRenderedByAnyStatement(o.Value))
-                .Where(o => !_returnedOutputJoins.ContainsKey((PhiNode)o.Value))
-                .ToList();
-            foreach (var output in outputsToRemove)
-            {
-                statement.Outputs.Remove(output.Key);
-                output.Value.Remove();
-            }
         });
+
+        // Unread phis, from any block, keep inputs alive for nothing. A phi a
+        // statement holds (e.g. a store) is still read, though not via the graph.
+        // Removing a later join can leave an earlier one unread (a register
+        // rewritten under several ifs in turn), so until none is left.
+        bool removed;
+        do
+        {
+            removed = false;
+            new StatementVisitor(_statements).Visit(statement =>
+            {
+                var outputsToRemove = statement.Outputs
+                    .Where(o => o.Value is PhiNode && o.Value.Outputs.Count == 0)
+                    .Where(o => !IsRenderedByAnyStatement(o.Value))
+                    .Where(o => !_returnedOutputJoins.ContainsKey((PhiNode)o.Value))
+                    .ToList();
+                foreach (var output in outputsToRemove)
+                {
+                    statement.Outputs.Remove(output.Key);
+                    output.Value.Remove();
+                    removed = true;
+                }
+            });
+        }
+        while (removed);
     }
 
     // A join nothing reads or renders: an if's, or a loop's for its start value.
@@ -453,6 +465,12 @@ public class StatementFinalizer
             // than per reader.
             // The next statement's condition or clip values do not change here.
             ReadThrough written = null;
+            // Values written here that went inline into the next statement, read
+            // there once: a value they read goes along, as it would had it been
+            // asked first (`ld r0.y` beside `add r0.x, r0.y, r0.x`, stored next).
+            // Read more than once, it would be written out at each.
+            HashSet<HlslTreeNode> inlinedOnce = HlslTreeNode.NewNodeSet();
+            HashSet<HlslTreeNode> belowInlinedOnce = null;
             // A value reading a load lane beside a lane already read inline (its
             // register written again here) goes inline too when read once, by the
             // next statement: a variable for it alone would load the memory twice.
@@ -478,7 +496,8 @@ public class StatementFinalizer
                 // unless it is a phi nothing reads: the register is written again
                 // after the if, or by the loop before reading it, so fxc only reused it.
                 if (assignmentNode.Outputs.All(v => IsUnreadJoin(v, assignmentNode)
-                    || (v is not PhiNode && (written ??= new ReadThrough(assignment.Outputs)).Contains(v)))
+                    || (v is not PhiNode && ((written ??= new ReadThrough(assignment.Outputs)).Contains(v)
+                        || (belowInlinedOnce ??= Below(inlinedOnce)).Contains(v))))
                     || (i < statements.Count - 1
                         && OneInstructionsLanes(assignmentNode.Outputs) is [var reader, ..] readers
                         && (readers.Length == 1 || assignmentNode is LoadStructuredNode)
@@ -495,6 +514,12 @@ public class StatementFinalizer
                             && ReferenceEquals(holders[0], statements[i + 1])
                             && statements[i + 1] is IndexableTempStoreStatement))
                     {
+                        if (valuesAtStart.Contains(assignmentNode) && i < statements.Count - 1
+                            && IsReachedOnce(statements[i + 1].HeldNodes.Where(n => n != null), assignmentNode))
+                        {
+                            inlinedOnce.Add(assignmentNode);
+                            belowInlinedOnce = null;
+                        }
                         RemoveAnyAssignment(assignmentNode);
                         continue;
                     }
@@ -2240,6 +2265,38 @@ public class StatementFinalizer
     /// The roots and every node they read: the nodes <see cref="HlslTreeNode.IsInputOf(IEnumerable{HlslTreeNode})"/>
     /// finds an input of the roots among.
     /// </summary>
+    // Whether exactly one path leads from the roots down to the target: inline,
+    // it is written out once.
+    private static bool IsReachedOnce(IEnumerable<HlslTreeNode> roots, HlslTreeNode target)
+    {
+        var paths = new Dictionary<HlslTreeNode, int>(ReferenceEqualityComparer.Instance);
+        int Count(HlslTreeNode node)
+        {
+            if (ReferenceEquals(node, target))
+            {
+                return 1;
+            }
+            if (paths.TryGetValue(node, out int count))
+            {
+                return count;
+            }
+            paths[node] = 0;
+            count = 0;
+            foreach (HlslTreeNode input in HlslTreeNode.TraversableInputs(node))
+            {
+                count = Math.Min(2, count + Count(input));
+            }
+            paths[node] = count;
+            return count;
+        }
+        int total = 0;
+        foreach (HlslTreeNode root in roots)
+        {
+            total = Math.Min(2, total + Count(root));
+        }
+        return total == 1;
+    }
+
     private static HashSet<HlslTreeNode> Below(IEnumerable<HlslTreeNode> roots)
     {
         HashSet<HlslTreeNode> below = HlslTreeNode.NewNodeSet();
@@ -2344,6 +2401,8 @@ public class StatementFinalizer
     {
         // A mask joined by an if/else (`t = a <= 1` / `t = -1`) and read only as a
         // condition; either branch's value may be the declaring one.
+        // A join nothing reads, the register rewritten under an if, reads nothing.
+        readers = readers.Where(reader => reader is not PhiNode { Outputs.Count: 0 }).ToList();
         HashSet<HlslTreeNode> seen = HlslTreeNode.NewNodeSet();
         if (readers.Any() && readers.All(reader => reader is PhiNode)
             && IsMask(value, seen, out bool compares)
@@ -2362,7 +2421,8 @@ public class StatementFinalizer
                 && ReferenceEquals(select.Condition, value))
             || reader is LogicalAndOperation or LogicalOrOperation
             || (reader is ComparisonNode { Comparison: IfComparison.EQ or IfComparison.NE } masks
-                && (ReferenceEquals(masks.Left, value) ? masks.Right : masks.Left) is ComparisonNode)))
+                && (ReferenceEquals(masks.Left, value) ? masks.Right : masks.Left)
+                    is ComparisonNode or ConstantNode { Value: 0 })))
         {
             return false;
         }

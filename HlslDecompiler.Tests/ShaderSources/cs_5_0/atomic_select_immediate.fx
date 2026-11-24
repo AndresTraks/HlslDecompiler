@@ -9,6 +9,5 @@ RWByteAddressBuffer o : register(u0);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	int t0 = o.Load(sv_dispatchthreadid.x * 4 + 16);
-	bool t1 = t0 < k;
-	o.InterlockedAdd(4, t1 ? t0 : 9);
+	o.InterlockedAdd(4, t0 < k ? t0 : 9);
 }

@@ -1469,7 +1469,8 @@ public sealed class NodeCompiler
             FloatToHalfOperation => false,
             HalfToFloatOperation => true,
             BitsToDoubleOperation => true,
-            ComparisonNode => false,
+            // A condition is a mask, and SM4 makes ge its own operation.
+            ComparisonNode or GreaterEqualOperation => false,
             IndexableTempLoadNode load => !load.IsIntegerElement,
             // A texel of a float view (a sample into a register a switch shares).
             TextureLoadOutputNode texel => !texel.IsIntegerTexel,
@@ -2887,6 +2888,21 @@ public sealed class NodeCompiler
                         int other = 3 - branch;
                         IEnumerable<HlslTreeNode> nodes = components.Select(g => g.Inputs[branch]);
                         bool intoInteger = _assigningToInteger;
+                        // A condition moved as a value is its mask, bits where a float
+                        // is wanted; asint and asfloat take no bool.
+                        if (!_assigningToBool && components.All(c => IsBoolean(c.Inputs[branch])))
+                        {
+                            string mask = CompileMaskValue([.. nodes]);
+                            return intoInteger ? mask : $"asfloat{mask}";
+                        }
+                        // Beside a mask, a float constant into an integer is its bits.
+                        if (intoInteger && !_assigningToBool
+                            && components.All(c => c.Inputs[branch] is ConstantNode { IntegerValue: null }
+                                && IsBoolean(c.Inputs[other])))
+                        {
+                            return CompileIntegers([.. components.Select(c =>
+                                BitConverter.SingleToInt32Bits(((ConstantNode)c.Inputs[branch]).Value))]);
+                        }
                         if (intoInteger && components.Count > 1
                             && components.Any(c => c.Inputs[branch] is not ConstantNode && IsFloatValued(c.Inputs[branch]))
                             && components.Any(c => c.Inputs[branch] is not ConstantNode && IsIntegerValued(c.Inputs[branch])))
@@ -2895,6 +2911,7 @@ public sealed class NodeCompiler
                             string reinterpret = _assigningToUnsigned ? "asuint" : "asint";
                             List<string> parts = [.. nodes.Select(n => n is not ConstantNode && IsFloatValued(n)
                                 ? $"{reinterpret}({CompileAsFloat([n])})"
+                                : IsBoolean(n) ? CompileMaskValue([n])
                                 : CompileAsInteger([n]))];
                             return $"{(_assigningToUnsigned ? "uint" : "int")}{parts.Count}({string.Join(", ", parts)})";
                         }
@@ -2904,7 +2921,8 @@ public sealed class NodeCompiler
                             && components.Any(c => c.Inputs[branch] is not ConstantNode && IsFloatValued(c.Inputs[branch]))
                             && components.Any(c => c.Inputs[branch] is not ConstantNode && IsIntegerValued(c.Inputs[branch])))
                         {
-                            List<string> parts = [.. nodes.Select(n => n is not ConstantNode && IsIntegerValued(n)
+                            List<string> parts = [.. nodes.Select(n => IsBoolean(n) ? $"asfloat{CompileMaskValue([n])}"
+                                : n is not ConstantNode && IsIntegerValued(n)
                                 ? $"asfloat({CompileAsInteger([n])})"
                                 : CompileAsFloat([n]))];
                             return $"float{parts.Count}({string.Join(", ", parts)})";
@@ -2998,6 +3016,22 @@ public sealed class NodeCompiler
         return node is ComparisonNode or GreaterEqualOperation or LogicalAndOperation or LogicalOrOperation
             or TempVariableNode { IsBool: true }
             or TempAssignmentNode { TempVariable.IsBool: true };
+    }
+
+    // A condition as the integer an SM4 comparison makes, bracketed:
+    // `(a < b ? -1 : 0)`, all ones for true.
+    private string CompileMaskValue(List<HlslTreeNode> conditions)
+    {
+        bool wasAssigningToBool = _assigningToBool;
+        _assigningToBool = true;
+        try
+        {
+            return $"({Compile(conditions)} ? -1 : 0)";
+        }
+        finally
+        {
+            _assigningToBool = wasAssigningToBool;
+        }
     }
 
     private static bool AreConstants(List<HlslTreeNode> components, int inputIndex)
@@ -3900,6 +3934,15 @@ public sealed class NodeCompiler
                 && AssignedValue(tempAssignment) is ConstantNode mask)
             {
                 compiled = mask.Value == 0 && mask.IntegerValue is null or 0 ? "false" : "true";
+            }
+            // A condition into an integer or float variable is its mask, as fxc's
+            // comparison makes it: a bool converts to 1, which a reader masking
+            // bits with it would see, and asint and asfloat take no bool.
+            else if (!tempAssignment.TempVariable.IsBool && !tempAssignment.TempVariable.IsDouble
+                && components.All(a => IsBoolean(AssignedValue((TempAssignmentNode)a))))
+            {
+                string maskValue = CompileMaskValue([.. components.Select(a => AssignedValue((TempAssignmentNode)a))]);
+                compiled = tempAssignment.TempVariable.IsInteger ? maskValue : $"asfloat{maskValue}";
             }
             else if (tempAssignment.TempVariable.IsInteger
                 && components.All(a => IsFloatValued(((TempAssignmentNode)a).Value)))

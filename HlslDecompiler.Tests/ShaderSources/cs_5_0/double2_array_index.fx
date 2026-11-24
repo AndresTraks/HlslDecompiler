@@ -11,7 +11,8 @@ RWStructuredBuffer<S> o : register(u0);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	int t0 = ((sv_dispatchthreadid.y << 4) & 16);
-	double2 t1 = double2(a[sv_dispatchthreadid.x].q[1 - (t0 / 16)].y, a[sv_dispatchthreadid.x].q[1 - (t0 / 16)].x);
-	float t2 = a[sv_dispatchthreadid.x].f;
-	o[sv_dispatchthreadid.x].q[t0 / 16] = (double)t2 + t1;
+	float t1 = a[sv_dispatchthreadid.x].f;
+	double t2 = a[sv_dispatchthreadid.x].q[1 - (t0 / 16)].x;
+	double t3 = a[sv_dispatchthreadid.x].q[1 - (t0 / 16)].y;
+	o[sv_dispatchthreadid.x].q[t0 / 16] = (double)t1 + double2(t3, t2);
 }

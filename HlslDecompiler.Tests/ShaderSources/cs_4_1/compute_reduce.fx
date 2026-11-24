@@ -14,6 +14,5 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	for (uint t1 = 0; t1 < count; t1 = t1 + 1) {
 		t0 = t0 + input[t1] * k;
 	}
-	float t2 = (float)max(count, 1);
-	output[sv_dispatchthreadid.x] = t0 / t2;
+	output[sv_dispatchthreadid.x] = t0 / (float)max(count, 1);
 }

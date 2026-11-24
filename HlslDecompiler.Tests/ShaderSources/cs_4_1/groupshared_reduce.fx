@@ -16,8 +16,7 @@ void main(CS_IN i)
 	GroupMemoryBarrierWithGroupSync();
 	for (uint t0 = 32; t0 > 0; t0 = t0 >> 1) {
 		if (i.sv_groupindex < t0) {
-			float t1 = g0[i.sv_groupindex];
-			g0[i.sv_groupindex] = g0[t0 + i.sv_groupindex] + t1;
+			g0[i.sv_groupindex] = g0[t0 + i.sv_groupindex] + g0[i.sv_groupindex];
 		}
 		GroupMemoryBarrierWithGroupSync();
 	}

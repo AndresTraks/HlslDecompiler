@@ -34,8 +34,7 @@ void main(CS_IN i)
 			float t5 = g1[i.sv_groupindex];
 			g1[i.sv_groupindex] = g1[t4] + t5;
 			int t6 = g0[i.sv_groupindex];
-			t4 = t6 + g0[t4];
-			g0[i.sv_groupindex] = t4;
+			g0[i.sv_groupindex] = t6 + g0[t4];
 		}
 		GroupMemoryBarrierWithGroupSync();
 	}

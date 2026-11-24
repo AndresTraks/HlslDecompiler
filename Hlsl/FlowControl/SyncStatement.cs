@@ -10,6 +10,10 @@ namespace HlslDecompiler.Hlsl.FlowControl;
 public class SyncStatement : IStatement
 {
     public D3D10SyncFlags Flags { get; }
+
+    // Position of the barrier, as HlslTreeNode.SourceInstruction: a load made
+    // before it may see another thread's write after it.
+    public int SourceInstruction { get; set; }
     public IDictionary<RegisterComponentKey, HlslTreeNode> Inputs { get; }
     public IDictionary<RegisterComponentKey, HlslTreeNode> Outputs { get; }
 

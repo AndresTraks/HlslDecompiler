@@ -2086,8 +2086,10 @@ public sealed class NodeCompiler
                 or MoveOperation or MoveConditionalOperation => false,
             // itof reads an integer whatever its bits came from.
             ConvertOperation convert => convert.TargetType is "int" or "uint",
-            // These test a float, though they make a mask.
-            IsNotANumberOperation or IsInfiniteOperation or IsFiniteOperation => true,
+            // These test a float, though they make a mask; f32tof16 converts one
+            // into half bits, so an integer variable holding float bits is asfloat.
+            IsNotANumberOperation or IsInfiniteOperation or IsFiniteOperation
+                or FloatToHalfOperation => true,
             _ => (ValueTypes.ComputesInIntegers(operation) ?? ValueTypes.IsIntegerValue(operation)) != true,
         };
         _floatArithmeticOperandDepth = _readingAsFloat
@@ -2278,6 +2280,12 @@ public sealed class NodeCompiler
             case BitwiseNotOperation _:
                 {
                     IEnumerable<HlslTreeNode> input = components.Select(g => g.Inputs[0]);
+                    // A float's bits, or a condition's mask: `~` takes only an
+                    // integer (X3082). Either is a call or bracketed already.
+                    if (IsFloatValued(input.First()) || IsBoolean(input.First()))
+                    {
+                        return $"~{CompileIntegerOperand(input)}";
+                    }
                     bool isAssociative = AssociativityTester.TestForMultiplication(input.First());
                     string value = Compile(input);
                     return isAssociative ? $"~{value}" : $"~({value})";

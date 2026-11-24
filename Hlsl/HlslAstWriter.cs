@@ -101,6 +101,7 @@ public class HlslAstWriter : HlslWriter
     {
         _doubleValues = _ast.DoubleValues;
         _functionStatements = statements;
+        _memoryWrittenAnywhere = null;
         _liveness = null;
         _declaredVariables.Clear();
         _declaredIndices.Clear();
@@ -474,6 +475,33 @@ public class HlslAstWriter : HlslWriter
 
     private IStatement _currentStatement;
 
+    private HashSet<RegisterKey> _memoryWrittenAnywhere;
+
+    // The UAVs and groupshared memory any statement of the function writes.
+    private HashSet<RegisterKey> MemoryWrittenAnywhere()
+    {
+        if (_memoryWrittenAnywhere != null)
+        {
+            return _memoryWrittenAnywhere;
+        }
+        _memoryWrittenAnywhere = [];
+        new StatementVisitor(_functionStatements).Visit(statement =>
+        {
+            HlslTreeNode destination = statement switch
+            {
+                StoreStructuredStatement store => store.Destination,
+                StoreTypedStatement store => store.Destination,
+                AtomicStatement atomic => atomic.Destination,
+                _ => null,
+            };
+            if (destination is RegisterInputNode memory)
+            {
+                _memoryWrittenAnywhere.Add(memory.RegisterComponentKey.RegisterKey);
+            }
+        });
+        return _memoryWrittenAnywhere;
+    }
+
     /// <summary>
     /// Before a store or atomic, or a block holding one, names the loads of the same
     /// memory made earlier and read only after it: written out where they are read,
@@ -501,6 +529,17 @@ public class HlslAstWriter : HlslWriter
             {
                 RegisterKey key = memory.RegisterComponentKey.RegisterKey;
                 writes[key] = writes.TryGetValue(key, out int first) ? Math.Min(first, written) : written;
+            }
+            // Past a barrier, another thread's write to any memory the shader
+            // writes may be seen: a load before it is named before it.
+            else if (inner is SyncStatement { SourceInstruction: not 0 } sync)
+            {
+                foreach (RegisterKey key in MemoryWrittenAnywhere())
+                {
+                    writes[key] = writes.TryGetValue(key, out int first)
+                        ? Math.Min(first, sync.SourceInstruction)
+                        : sync.SourceInstruction;
+                }
             }
         }
         if (writes.Count == 0)

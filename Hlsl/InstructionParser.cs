@@ -1114,6 +1114,9 @@ public class InstructionParser
             case AtomicStatement atomic:
                 atomic.SourceInstruction = _instructionPointer + 1;
                 break;
+            case SyncStatement sync:
+                sync.SourceInstruction = _instructionPointer + 1;
+                break;
         }
         ActiveStatementSequence.Add(statement);
         _currentStatements.Push(statement);

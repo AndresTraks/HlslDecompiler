@@ -23,6 +23,13 @@ public class TempAssignmentNode : HlslTreeNode, IHasComponentIndex
     /// </summary>
     public List<TempAssignmentNode> DependsOnNewValueOf { get; } = [];
 
+    /// <summary>
+    /// The nodes that read this assignment's new value through its variable,
+    /// recorded as they are rewired: a name the writer takes for one of them later
+    /// wants the assignment first, which the variable alone cannot tell.
+    /// </summary>
+    public HashSet<HlslTreeNode> NewValueReaders { get; } = NewNodeSet();
+
     public override string ToString()
     {
         return $"{TempVariable} = {Value}";

@@ -224,13 +224,96 @@ public class StatementFinalizer
                 }
                 foreach ((TempVariableNode copy, TempVariableNode source) in copies)
                 {
+                    List<(IStatement, TempAssignmentNode)> copyDeclarations = Declarations(copy);
                     ReplaceTempVariable(copy, source);
                     RemoveSelfCopies(source);
+                    if (copyDeclarations.Count != 0)
+                    {
+                        DeclareFirst(source, copyDeclarations[0]);
+                    }
                 }
                 merged = true;
                 break;
             }
         }
+    }
+
+    // A variable's declaring assignments, in statement order.
+    private List<(IStatement Statement, TempAssignmentNode Assignment)> Declarations(TempVariableNode variable)
+    {
+        List<(IStatement, TempAssignmentNode)> declarations = [];
+        new StatementVisitor(_statements).Visit(statement =>
+        {
+            foreach (var output in statement.Outputs)
+            {
+                if (output.Value is TempAssignmentNode { IsReassignment: false } assignment
+                    && ReferenceEquals(assignment.TempVariable, variable)
+                    && !(statement.Inputs.TryGetValue(output.Key, out HlslTreeNode input)
+                        && ReferenceEquals(input, assignment))
+                    && !declarations.Any(d => ReferenceEquals(d.Item2, assignment)))
+                {
+                    declarations.Add((statement, assignment));
+                }
+            }
+        });
+        return declarations;
+    }
+
+    // Merged into its source, a copy's assignments all became reassignments. Where
+    // the copy was declared first (`t = 0;` before a loop whose `int t = c;` it
+    // copied), that declaration stays and the later ones in its scope become
+    // assignments: else the earlier uses name the variable before it is declared.
+    private void DeclareFirst(TempVariableNode variable, (IStatement Statement, TempAssignmentNode Assignment) first)
+    {
+        List<(IStatement Statement, TempAssignmentNode Assignment)> declarations = Declarations(variable);
+        if (declarations.Count == 0
+            || FindPlace(_statements, first.Statement) is not (IList<IStatement> body, int index)
+            || !first.Statement.Outputs.Values.Any(value => ReferenceEquals(value, first.Assignment)))
+        {
+            return;
+        }
+        List<IStatement> order = [];
+        new StatementVisitor(_statements).Visit(order.Add);
+        int firstAt = order.IndexOf(first.Statement);
+        HashSet<IStatement> inScope = new(ReferenceEqualityComparer.Instance);
+        new StatementVisitor([.. body.Skip(index)]).Visit(statement => inScope.Add(statement));
+        // Only when it comes first and covers every other declaration.
+        if (declarations.Any(d => order.IndexOf(d.Statement) < firstAt || !inScope.Contains(d.Statement)))
+        {
+            return;
+        }
+        foreach ((_, TempAssignmentNode assignment) in declarations)
+        {
+            assignment.IsReassignment = true;
+        }
+        first.Assignment.IsReassignment = false;
+    }
+
+    // The body holding a statement, at any depth, and its index there.
+    private static (IList<IStatement> Body, int Index)? FindPlace(IList<IStatement> body, IStatement statement)
+    {
+        for (int i = 0; i < body.Count; i++)
+        {
+            if (ReferenceEquals(body[i], statement))
+            {
+                return (body, i);
+            }
+            IEnumerable<IList<IStatement>> inner = body[i] switch
+            {
+                IfStatement ifStatement => [ifStatement.TrueBody, ifStatement.FalseBody ?? []],
+                LoopStatement loop => [loop.Body],
+                SwitchStatement switchStatement => switchStatement.Cases.Select(c => c.Body),
+                _ => [],
+            };
+            foreach (IList<IStatement> nested in inner)
+            {
+                if (FindPlace(nested, statement) is (IList<IStatement>, int) found)
+                {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     // Whether one instruction elsewhere assigns these lanes together with others of
@@ -828,6 +911,7 @@ public class StatementFinalizer
                         tempVariable.Outputs.Add(tempUsage);
                         int index = tempUsage.Inputs.IndexOf(tempValue);
                         tempUsage.Inputs[index] = tempVariable;
+                        tempAssignment.NewValueReaders.Add(tempUsage);
                     }
                     ReplaceInStatementNodes(tempValue, tempVariable);
                     ReplaceAnyAssignment(newAssignment.Key, tempValue, tempAssignment);

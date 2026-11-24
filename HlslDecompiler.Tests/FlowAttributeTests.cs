@@ -43,6 +43,11 @@ public class FlowAttributeTests
             + "`double d0`, and fxc carries a double variable out of a loop by "
             + "copying it at the break, so `if (r0.w != 0) break;` becomes "
             + "if_nz/dmov/dmov/break instead of a breakc.")],
+        ["cs_5_0/loop_flag_declared_before"] = [("instruction",
+            "fxc's, as in cs_5_0/double_loop_carry: the instruction writer keeps "
+            + "`r2.x = 0; if (r2.y != 0) break;` as the original has it, and fxc "
+            + "carries the flag out of the loop by setting it at the break, so the "
+            + "breakc becomes if_nz/mov/break.")],
     };
 
     public static IEnumerable<TestCaseData> Shaders()

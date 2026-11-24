@@ -2425,7 +2425,48 @@ public class HlslAstWriter : HlslWriter
         }
         List<HlslTreeNode[]> named = Renumber(resourceInfo);
         RecordNames(named);
+        InheritNewValueReads(named, registerGroups);
         return named;
+    }
+
+    // A name taken inside a statement reads the new value of an assignment there
+    // where a node in it was recorded reading that value: else the sort takes
+    // `t1 = t0.x >> 1` for a read of the old t0.x, which the variable cannot tell
+    // apart, and puts it before the assignment.
+    private static void InheritNewValueReads(List<HlslTreeNode[]> named, IList<HlslTreeNode[]> registerGroups)
+    {
+        List<TempAssignmentNode> assignments = [.. registerGroups.SelectMany(g => g).OfType<TempAssignmentNode>()
+            .Where(assignment => assignment.NewValueReaders.Count != 0)];
+        if (assignments.Count == 0)
+        {
+            return;
+        }
+        foreach (TempAssignmentNode name in named.SelectMany(g => g).OfType<TempAssignmentNode>())
+        {
+            HashSet<HlslTreeNode> inside = HlslTreeNode.NewNodeSet();
+            var stack = new Stack<HlslTreeNode>([name.Value]);
+            while (stack.Count != 0)
+            {
+                HlslTreeNode node = stack.Pop();
+                if (node is TempVariableNode || !inside.Add(node))
+                {
+                    continue;
+                }
+                foreach (HlslTreeNode input in HlslTreeNode.TraversableInputs(node))
+                {
+                    stack.Push(input);
+                }
+            }
+            foreach (TempAssignmentNode assignment in assignments)
+            {
+                if (!ReferenceEquals(assignment, name)
+                    && !name.DependsOnNewValueOf.Contains(assignment)
+                    && assignment.NewValueReaders.Overlaps(inside))
+                {
+                    name.DependsOnNewValueOf.Add(assignment);
+                }
+            }
+        }
     }
 
     // The loads statements have named, with the statement that named them.

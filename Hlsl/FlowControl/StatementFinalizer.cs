@@ -714,9 +714,20 @@ public class StatementFinalizer
                     if (oldInput is PhiNode { IsLoopHeader: true }
                         || (oldInput != null && GetExistingVariable(oldInput) is TempVariableNode))
                     {
+                        // The register's own variable read anywhere in the value, not
+                        // only by the step itself: `n = f(sqrt(i - x))` written over x.
                         TempVariableNode own = GetExistingVariable(oldInput);
-                        oldValues.AddRange(fed.Value.Inputs.OfType<TempVariableNode>()
-                            .Where(v => own == null || ReferenceEquals(v, own)));
+                        if (own != null)
+                        {
+                            if (own.IsInputOf(fed.Value))
+                            {
+                                oldValues.Add(own);
+                            }
+                        }
+                        else
+                        {
+                            oldValues.AddRange(fed.Value.Inputs.OfType<TempVariableNode>());
+                        }
                     }
                     if (oldValues.Any(old => ReadsAvoiding(reader.Value, old, fed.Value)))
                     {
@@ -732,6 +743,13 @@ public class StatementFinalizer
             }
             // A statement holding a mixed reader by value (a store of
             // `and(ult(r0.y, x), 1) + umin(x, r0.y)`) is one too; no register keeps it.
+            // What it reads of another value this statement assigns, it reads through
+            // that value's variable, not as the old value under it.
+            HashSet<HlslTreeNode> assignedValues = HlslTreeNode.NewNodeSet();
+            foreach (var assigned in newAssignments)
+            {
+                assignedValues.Add(assigned.Value);
+            }
             foreach (var fed in newAssignments)
             {
                 statement.Inputs.TryGetValue(fed.Key, out HlslTreeNode oldInput);
@@ -749,12 +767,13 @@ public class StatementFinalizer
                 // through their readers, rather than from each node down.
                 // The old value first: usually only the step reads it, and then
                 // nothing reads both, without walking everything the new value feeds.
-                HashSet<HlslTreeNode> readersOfOld = ReadersOf(old, fed.Value);
+                HashSet<HlslTreeNode> readersOfOld = ReadersOf(old,
+                    node => ReferenceEquals(node, fed.Value) || (!ReferenceEquals(node, old) && assignedValues.Contains(node)));
                 if (readersOfOld.Count == 1 && !fed.Value.IsInputOf(old))
                 {
                     continue;
                 }
-                HashSet<HlslTreeNode> readersOfNew = ReadersOf(fed.Value, null);
+                HashSet<HlslTreeNode> readersOfNew = ReadersOf(fed.Value, _ => false);
                 if (!readersOfOld.Any(node => !ReferenceEquals(node, fed.Value) && readersOfNew.Contains(node)))
                 {
                     continue;
@@ -2326,7 +2345,7 @@ public class StatementFinalizer
     /// the nodes <see cref="ReadsAvoiding"/> finds it from, walking up instead of down.
     /// A phi reads its inputs only as a loop-carried update, which walks down stop at.
     /// </summary>
-    private static HashSet<HlslTreeNode> ReadersOf(HlslTreeNode value, HlslTreeNode avoid)
+    private static HashSet<HlslTreeNode> ReadersOf(HlslTreeNode value, System.Func<HlslTreeNode, bool> avoid)
     {
         HashSet<HlslTreeNode> readers = HlslTreeNode.NewNodeSet();
         var stack = new Stack<HlslTreeNode>();
@@ -2334,7 +2353,7 @@ public class StatementFinalizer
         while (stack.Count != 0)
         {
             HlslTreeNode node = stack.Pop();
-            if (ReferenceEquals(node, avoid) || !readers.Add(node))
+            if (avoid(node) || !readers.Add(node))
             {
                 continue;
             }

@@ -2355,8 +2355,14 @@ public sealed class NodeCompiler
                                 && addend1.Concat(addend2).Any(_assignedVariables.Contains)
                                 && _compileDepth == _topDepth);
                     }
-                    string right = CompileOperand(addend2);
-                    string leftText = CompileOperand(addend1);
+                    // An integer add of a float variable adds its bits (a mask kept in
+                    // a variable a float shares), not the float: NaN for -1. A register
+                    // read is reinterpreted on its own.
+                    bool integerAdd = ValueTypes.ComputesInIntegers((Operation)components[0]) == true;
+                    string right = integerAdd && addend2.All(a => a is TempVariableNode { IsInteger: false })
+                        ? $"asint({Compile(addend2)})" : CompileOperand(addend2);
+                    string leftText = integerAdd && addend1.All(a => a is TempVariableNode { IsInteger: false })
+                        ? $"asint({Compile(addend1)})" : CompileOperand(addend1);
                     // Otherwise canonical order, for integer adds only (a float add's
                     // order changes fxc's output) or two named values at the top.
                     bool namedPair = _compileDepth == _topDepth

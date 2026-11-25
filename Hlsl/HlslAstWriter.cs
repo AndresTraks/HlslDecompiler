@@ -2120,6 +2120,20 @@ public class HlslAstWriter : HlslWriter
             {
                 continue;
             }
+            // The name goes ahead of the whole statement, so it reads nothing the
+            // statement assigns but the old values (`i - t.x`, not `m - n` beside it).
+            HashSet<HlslTreeNode> assignedBefore = HlslTreeNode.NewNodeSet();
+            for (int j = 0; j < i; j++)
+            {
+                foreach (TempAssignmentNode written in ordered[j].OfType<TempAssignmentNode>())
+                {
+                    assignedBefore.Add(written);
+                    if (!stale.Contains(written.TempVariable))
+                    {
+                        assignedBefore.Add(written.TempVariable);
+                    }
+                }
+            }
             HashSet<HlslTreeNode> visited = HlslTreeNode.NewNodeSet();
             var stack = new Stack<HlslTreeNode>(ordered[i]);
             while (stack.Count != 0)
@@ -2129,7 +2143,7 @@ public class HlslAstWriter : HlslWriter
                 {
                     continue;
                 }
-                if (node is Operation && ReadsAnyOf(node, stale))
+                if (node is Operation && ReadsAnyOf(node, stale) && !ReadsAnyOf(node, assignedBefore))
                 {
                     // Named, so nothing inside it is read stale either.
                     assignments.Add([NameSubexpression(node, CreateTempVariables([node])[0])]);

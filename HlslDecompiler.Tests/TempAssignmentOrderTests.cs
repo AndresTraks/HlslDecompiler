@@ -40,4 +40,19 @@ public class TempAssignmentOrderTests
         Assert.That(producerAt, Is.LessThan(consumerAt),
             $"count {count}: the assignment defining the variable must be written first");
     }
+
+    [Test]
+    public void LaneReadingTheOldValueIsStaleBesideALaneWantingTheNew()
+    {
+        // `x = n; u = uint2(j - x, m - n);` where u.x wants x before the step and
+        // u.y the step itself: u.x is stale, though the group wants the new value.
+        var x = Variable(0);
+        var step = new TempAssignmentNode(x, new AddOperation(x, new ConstantNode(1))) { IsReassignment = true };
+        var oldLane = new TempAssignmentNode(Variable(1), new SubtractOperation(Variable(2), x));
+        var newLane = new TempAssignmentNode(Variable(3), new SubtractOperation(Variable(4), x));
+        newLane.DependsOnNewValueOf.Add(step);
+
+        Assert.That(TempAssignmentOrder.ReadsStale([oldLane, newLane], [step]), Is.True);
+        Assert.That(TempAssignmentOrder.ReadsStale([newLane], [step]), Is.False);
+    }
 }

@@ -55,6 +55,7 @@ reworded cs_5_0/mask_select_float
 reworded cs_5_0/branch_join_fraction
 reworded cs_5_0/joined_lane_read_after_write
 reworded cs_5_0/loop_flag_declared_before
+reordered cs_5_0/old_value_beside_new
 reworded ds_5_0/isoline_curve
 reworded gs_5_0/struct_stream
 reworded hs_5_0/carried_constants

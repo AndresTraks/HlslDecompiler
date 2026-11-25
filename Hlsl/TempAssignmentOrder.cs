@@ -242,23 +242,14 @@ public class TempAssignmentOrder
     /// Whether <paramref name="later"/> wants the old value of a variable that
     /// <paramref name="earlier"/> overwrites, so this order reads the wrong value.
     /// </summary>
+    /// Asked of each reader: a lane reading the old value is stale though another
+    /// lane of the group wants the new one (`t.x = n; u = uint2(i - t.x, m - n)`).
     public static bool ReadsStale(HlslTreeNode[] later, HlslTreeNode[] earlier)
     {
-        IEnumerable<TempAssignmentNode> wants = later.OfType<TempAssignmentNode>()
-            .SelectMany(r => r.DependsOnNewValueOf);
-        if (earlier.OfType<TempAssignmentNode>().Any(assignment =>
-            wants.Any(fed => ReferenceEquals(fed, assignment))))
-        {
-            return false;
-        }
-        return ReadsOverwritten(later, earlier);
-    }
-
-    private static bool ReadsOverwritten(HlslTreeNode[] readers, HlslTreeNode[] written)
-    {
-        return written.OfType<TempAssignmentNode>().Any(assignment =>
+        return earlier.OfType<TempAssignmentNode>().Any(assignment =>
             assignment.IsReassignment
-            && readers.Any(reader => !ReferenceEquals(reader, assignment)
+            && later.Any(reader => !ReferenceEquals(reader, assignment)
+                && !(reader is TempAssignmentNode fed && fed.DependsOnNewValueOf.Contains(assignment))
                 && assignment.TempVariable.IsInputOf(reader)));
     }
 

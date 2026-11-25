@@ -147,3 +147,4 @@ reworded cs_5_0/one_sided_value_read_in_else
 reworded cs_5_0/groupshared_bits_difference
 reworded cs_5_0/groupshared_bits_selected
 reworded cs_5_0/swap_on_computed_condition
+reworded cs_5_0/groupshared_float_beside_integers

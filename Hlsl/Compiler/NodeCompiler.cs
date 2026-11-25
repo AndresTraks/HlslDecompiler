@@ -420,6 +420,19 @@ public sealed class NodeCompiler
         }
     }
 
+    /// <summary>
+    /// A load of groupshared memory declared int or uint: a float stored there
+    /// is its bits, read back as asfloat (the declaration takes integers whenever
+    /// any are stored, as a float move could flush one that reads as a denormal).
+    /// </summary>
+    private bool IsIntegerGroupSharedLoad(HlslTreeNode node)
+    {
+        return node is LoadStructuredNode { Inputs: [_, _, RegisterInputNode resource, ..] }
+            && resource.RegisterComponentKey.RegisterKey is D3D10RegisterKey { OperandType: OperandType.ThreadGroupSharedMemory } key
+            && _registers.ThreadGroupSharedTypes.TryGetValue(key.Number, out string type)
+            && type != "float";
+    }
+
     private string CompileUnrecorded(List<HlslTreeNode> components, int promoteToVectorSize)
     {
         if (components.Count == 0)
@@ -4384,11 +4397,11 @@ public sealed class NodeCompiler
         // arithmetic does: `asfloat(cur) >= x`, not a conversion.
         if (!first.IsInteger && !first.IsBitsTest)
         {
-            if (components.Cast<ComparisonNode>().All(c => IsIntegerVariableReadAsFloat(c.Left)))
+            if (components.Cast<ComparisonNode>().All(c => IsIntegerVariableReadAsFloat(c.Left) || IsIntegerGroupSharedLoad(c.Left)))
             {
                 left = $"asfloat({left})";
             }
-            if (components.Cast<ComparisonNode>().All(c => IsIntegerVariableReadAsFloat(c.Right)))
+            if (components.Cast<ComparisonNode>().All(c => IsIntegerVariableReadAsFloat(c.Right) || IsIntegerGroupSharedLoad(c.Right)))
             {
                 right = $"asfloat({right})";
             }

@@ -3200,8 +3200,11 @@ public class HlslSimpleWriter : HlslWriter
                             List<string> parts = [.. lanes.Select(lane => lane.Value.Components == 1
                                 ? $"{element}.{lane.Value.Name}"
                                 : $"{element}.{lane.Value.Name}.{"xyzw"[lane.Value.ComponentBase]}")];
+                            // The members' own type: a float constructor would convert uints.
+                            string memberType = _registers.ThreadGroupSharedTypes.TryGetValue(
+                                buffer.Number, out string declaredMember) ? declaredMember : "float";
                             WriteResult(instruction, "{0} = {1};", GetOperandName(instruction, 0),
-                                parts.Count == 1 ? parts[0] : $"float{parts.Count}({string.Join(", ", parts)})");
+                                parts.Count == 1 ? parts[0] : $"{memberType}{parts.Count}({string.Join(", ", parts)})");
                             break;
                         }
                         // Dword c past the offset is lane base + c of the member: `.x`

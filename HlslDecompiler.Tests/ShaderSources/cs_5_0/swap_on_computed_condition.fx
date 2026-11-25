@@ -3,8 +3,8 @@ RWStructuredBuffer<uint4> o : register(u0);
 
 struct G0Element
 {
-	float4 m0;
-	float4 m4;
+	int4 m0;
+	int4 m4;
 };
 
 groupshared G0Element g0[64];
@@ -38,8 +38,8 @@ void main(uint sv_groupindex : SV_GroupIndex)
 			t2.xyz = t11 ? uint3(t14, t13, t12) : t2.xyz;
 		}
 	}
-	g0[sv_groupindex].m0 = asfloat(t0);
-	g0[sv_groupindex].m4 = asfloat(t2);
+	g0[sv_groupindex].m0 = t0;
+	g0[sv_groupindex].m4 = t2;
 	GroupMemoryBarrierWithGroupSync();
-	o[sv_groupindex] = 3 * asint(g0[sv_groupindex ^ 1].m0) ^ asint(g0[sv_groupindex ^ 1].m4);
+	o[sv_groupindex] = 3 * g0[sv_groupindex ^ 1].m0 ^ g0[sv_groupindex ^ 1].m4;
 }

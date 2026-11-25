@@ -661,7 +661,8 @@ public sealed class IntegerOperandAnalysis
             bool integer = instruction.Opcode switch
             {
                 D3D10Opcode.LdStructured => GetStructuredElementKind(instruction) == ValueKind.Integer,
-                D3D10Opcode.Mov or D3D10Opcode.MovC => SelectsInteger(instruction),
+                // A swapc is two selects of the same pair, into both destinations.
+                D3D10Opcode.Mov or D3D10Opcode.MovC or D3D10Opcode.SwapC => SelectsInteger(instruction),
                 _ => false,
             };
             if (integer)
@@ -672,10 +673,15 @@ public sealed class IntegerOperandAnalysis
         return written;
     }
 
-    // Whether a mov/movc value operand reads an integer register component.
+    // Whether a mov/movc/swapc value operand reads an integer register component.
     private bool SelectsInteger(D3D10Instruction instruction)
     {
-        int firstValue = instruction.Opcode == D3D10Opcode.Mov ? 1 : 2;
+        int firstValue = instruction.Opcode switch
+        {
+            D3D10Opcode.Mov => 1,
+            D3D10Opcode.SwapC => 3,
+            _ => 2,
+        };
         for (int operand = firstValue; operand < instruction.OperandTokens.OperandCount; operand++)
         {
             if (instruction.GetOperandType(operand) is OperandType.Immediate32 or OperandType.Immediate64)
@@ -1105,7 +1111,9 @@ public sealed class IntegerOperandAnalysis
         {
             return true;
         }
-        bool anyInteger = false;
+        // Any integer stored makes it integers: an integer moves a float's bits
+        // unchanged, but a float move may flush an integer that reads as a
+        // denormal (a small integer) to zero.
         for (int i = 0; i < instructions.Count; i++)
         {
             D3D10Instruction store = instructions[i];
@@ -1115,16 +1123,12 @@ public sealed class IntegerOperandAnalysis
             {
                 continue;
             }
-            switch (StoredValueType(instructions, i, ValueIndex))
+            if (StoredValueType(instructions, i, ValueIndex) == StoredType.Integer)
             {
-                case StoredType.Float:
-                    return false;
-                case StoredType.Integer:
-                    anyInteger = true;
-                    break;
+                return true;
             }
         }
-        return anyInteger;
+        return false;
     }
 
     /// <summary>Operand types that are a uint by definition: thread ids and

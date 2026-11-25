@@ -1472,7 +1472,8 @@ public sealed class IntegerOperandAnalysis
         // Thread and group ids and the primitive id are uints by definition. So is
         // a coverage mask, whose signature entry is keyed to register -1 and
         // matches no operand.
-        foreach (D3D10Instruction instruction in shader.Instructions.OfType<D3D10Instruction>())
+        foreach (D3D10Instruction instruction in shader.Instructions.OfType<D3D10Instruction>()
+            .Where(i => !i.HasBareDwordOperands))
         {
             for (int operand = 0; operand < instruction.OperandTokens.Count; operand++)
             {

@@ -880,21 +880,28 @@ public class D3D10Instruction : Instruction
         return name;
     }
 
+    /// <summary>
+    /// A declaration whose tokens are plain dwords with no operand token. Read as
+    /// operands, a float's bits (15.0 for a max tess factor) can name an index
+    /// representation that does not exist.
+    /// </summary>
+    public bool HasBareDwordOperands => Opcode is D3D10Opcode.DclTemps
+        or D3D10Opcode.DclGSMaxOutputVertexCount
+        or D3D10Opcode.DclGSInstanceCount
+        or D3D10Opcode.DclHSMaxTessFactor
+        or D3D10Opcode.DclHSForkPhaseInstanceCount
+        or D3D10Opcode.DclHSJoinPhaseInstanceCount;
+
     private byte[] GetOperandValueBytes(int index, int componentIndex)
     {
-        Span<uint> span = OperandTokens.GetSpan(index);
         uint value;
-        // A bare dword count with no operand token.
-        if (Opcode == D3D10Opcode.DclTemps || Opcode == D3D10Opcode.DclGSMaxOutputVertexCount
-            || Opcode == D3D10Opcode.DclGSInstanceCount
-            || Opcode == D3D10Opcode.DclHSMaxTessFactor
-            || Opcode == D3D10Opcode.DclHSForkPhaseInstanceCount
-            || Opcode == D3D10Opcode.DclHSJoinPhaseInstanceCount)
+        if (HasBareDwordOperands)
         {
-            value = span[0];
+            value = OperandTokens.Tokens[index];
         }
         else
         {
+            Span<uint> span = OperandTokens.GetSpan(index);
             var componentSelection = GetOperandComponentSelection(index);
             if (componentSelection == D3D10OperandNumComponents.Operand1Component)
             {

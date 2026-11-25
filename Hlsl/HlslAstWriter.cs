@@ -4363,12 +4363,13 @@ public class HlslAstWriter : HlslWriter
                 }
                 // Groupable with the first, made by the same instruction, or read as
                 // lanes of one (three dp3s into r3.xyz, then `min r0.xyz, r3.xyz`);
-                // never one computed from another (e.g. `mul r1.x, 2, r1.x`). The
+                // never one computed from another lane of the group (e.g. `mul r1.x,
+                // 2, r1.x`), or its initializer reads the variable it declares. The
                 // graph walks last: most pairs fail the cheaper tests.
                 if ((nodeGrouper.CanGroupComponents(candidate, other)
                         || HlslTreeNode.IsSameInstruction(candidate, other)
                         || IsReadAsSiblingLane(candidate, other))
-                    && !other.IsInputOf(candidate) && !candidate.IsInputOf(other))
+                    && !other.IsInputOf(group) && !group.Any(member => member.IsInputOf(other)))
                 {
                     group.Add(other);
                     named.Add(other);

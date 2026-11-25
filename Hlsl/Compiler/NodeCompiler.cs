@@ -2242,7 +2242,9 @@ public sealed class NodeCompiler
                     {
                         // Bracket a sum: `(a + b) * 65536`.
                         var shifted = components.Select(g => g.Inputs[0]).ToList();
-                        string value = CompileOperand(shifted);
+                        // A float-typed value is shifted as its bits: asint, or the
+                        // product is a float multiply (or X3082 under a `&`).
+                        string value = CompileIntegerOperand(shifted);
                         return string.Format("{0} * {1}",
                             IsSum(shifted[0]) ? $"({value})" : value,
                             1 << (int)shift.Value);

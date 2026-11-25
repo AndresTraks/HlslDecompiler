@@ -634,6 +634,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "table_read_past_split")]
     [TestCase("cs_5_0", "value_returned_in_paired_branches")]
     [TestCase("cs_5_0", "one_sided_value_read_in_else")]
+    [TestCase("cs_5_0", "groupshared_bits_shifted")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

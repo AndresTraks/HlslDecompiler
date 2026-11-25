@@ -525,8 +525,12 @@ public abstract class HlslWriter
         RegisterDeclaration id = ControlPointIdDeclaration();
         foreach (RegisterSignature output in _shader.OutputSignatures)
         {
+            // fxc drops the phase when it copies each register to the same one,
+            // whatever the semantics are called: POSITION0 in, CORNER0 out.
             RegisterSignature input = _shader.InputSignatures.FirstOrDefault(
-                i => i.Name == output.Name && i.Index == output.Index);
+                    i => i.Name == output.Name && i.Index == output.Index)
+                ?? _shader.InputSignatures.SingleOrDefault(
+                    i => i.RegisterKey.Number == output.RegisterKey.Number && i.Mask == output.Mask);
             if (input == null)
             {
                 throw new NotImplementedException(

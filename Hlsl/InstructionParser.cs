@@ -1359,7 +1359,8 @@ public class InstructionParser
     {
         byte component = instruction.GetSourceSwizzleComponents(0)[0];
         RegisterKey registerKey = instruction.GetParamRegisterKey(0);
-        HlslTreeNode condition = GetActiveOutput(new RegisterComponentKey(registerKey, component));
+        HlslTreeNode condition = GetRelativeInput(instruction, 0, 0)
+            ?? GetActiveOutput(new RegisterComponentKey(registerKey, component));
 
         // `if (a < b && c < d)`, not `if ((a < b && c < d) != 0)`.
         if (instruction.TestNonZero && condition is LogicalAndOperation or LogicalOrOperation)
@@ -1514,6 +1515,10 @@ public class InstructionParser
         if (instruction.GetOperandType(operandIndex) == OperandType.Immediate32)
         {
             return new ConstantNode((int)instruction.GetParamInt(operandIndex, component));
+        }
+        if (GetRelativeInput(instruction, operandIndex, component) is HlslTreeNode relative)
+        {
+            return relative;
         }
         RegisterKey registerKey = instruction.GetParamRegisterKey(operandIndex);
         byte[] swizzle = instruction.GetSourceSwizzleComponents(operandIndex);
@@ -4352,22 +4357,7 @@ public class InstructionParser
             }
             if (operandIndices.Any(index => index.IsRelative))
             {
-                inputs[i] = operandType switch
-                {
-                    OperandType.ConstantBuffer => GetDynamicConstantBufferInput(
-                        instruction, inputParameterIndex, componentIndex, operandIndices),
-                    OperandType.ImmediateConstantBuffer => GetImmediateConstantBufferInput(
-                        instruction, inputParameterIndex, componentIndex, operandIndices),
-                    OperandType.Input or OperandType.InputControlPoint or OperandType.OutputControlPoint
-                        => GetDynamicVertexInput(
-                            instruction, inputParameterIndex, componentIndex, operandIndices),
-                    OperandType.InputPatchConstant => GetDynamicPatchConstantInput(
-                        instruction, inputParameterIndex, componentIndex, operandIndices),
-                    _ => throw new NotImplementedException(
-                        $"Dynamically indexed {operandType} in {instruction.Opcode}"),
-                };
-                inputs[i] = ApplyModifier(
-                    inputs[i], instruction.GetOperandModifier(inputParameterIndex));
+                inputs[i] = GetRelativeInput(instruction, inputParameterIndex, componentIndex);
                 continue;
             }
             if (operandType is OperandType.InputForkInstanceID or OperandType.InputJoinInstanceID)
@@ -4420,6 +4410,36 @@ public class InstructionParser
             }
         }
         return inputs;
+    }
+
+    /// <summary>
+    /// A dynamically indexed operand (`icb[r0.x + 32].x`), with its modifier;
+    /// null if the operand has no register index.
+    /// </summary>
+    private HlslTreeNode GetRelativeInput(D3D10Instruction instruction, int operandIndex, int componentIndex)
+    {
+        D3D10OperandTokenCollection.OperandIndex[] operandIndices =
+            instruction.OperandTokens.GetOperandIndices(operandIndex);
+        if (!operandIndices.Any(index => index.IsRelative))
+        {
+            return null;
+        }
+        OperandType operandType = instruction.GetOperandType(operandIndex);
+        HlslTreeNode input = operandType switch
+        {
+            OperandType.ConstantBuffer => GetDynamicConstantBufferInput(
+                instruction, operandIndex, componentIndex, operandIndices),
+            OperandType.ImmediateConstantBuffer => GetImmediateConstantBufferInput(
+                instruction, operandIndex, componentIndex, operandIndices),
+            OperandType.Input or OperandType.InputControlPoint or OperandType.OutputControlPoint
+                => GetDynamicVertexInput(
+                    instruction, operandIndex, componentIndex, operandIndices),
+            OperandType.InputPatchConstant => GetDynamicPatchConstantInput(
+                instruction, operandIndex, componentIndex, operandIndices),
+            _ => throw new NotImplementedException(
+                $"Dynamically indexed {operandType} in {instruction.Opcode}"),
+        };
+        return ApplyModifier(input, instruction.GetOperandModifier(operandIndex));
     }
 
     /// <summary>

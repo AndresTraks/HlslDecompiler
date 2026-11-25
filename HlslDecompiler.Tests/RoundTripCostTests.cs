@@ -57,6 +57,16 @@ public class RoundTripCostTests
             + "are not one vector expression being written as a declaration and "
             + "one assignment per instruction, by swizzle, which is a form the "
             + "ast writer has not got."),
+        ["cs_5_0/one_sided_value_read_in_else"] = (70,
+            "Five instructions. One is the flow: the original's second if is "
+            + "`if_z c … else … endif` after `if_nz c … endif`, and with an else of "
+            + "its own it is no plain else of the first, so it comes back as "
+            + "`if (t0.y != 2)` and fxc computes the comparison again (two ine, "
+            + "one else fewer). Four are the rotation's channel selects, "
+            + "`f.ra = pixel.ar` and the like: written as one select per channel, "
+            + "fxc picks three movc more where the original moved whole pairs. "
+            + "What the fixture is for costs nothing: the value written on one "
+            + "side only, and read in the other if's else, survives the join."),
         ["cs_5_0/groupshared_wide"] = (14,
             "One instruction, a mov. The original loads the float4 member m0 and "
             + "the float m4 after it in two loads; read back, m4 is "

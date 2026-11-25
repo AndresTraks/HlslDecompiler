@@ -17,6 +17,11 @@ public class InstructionParser
     private int _instructionPointer;
     private IntegerOperandAnalysis _integerOperandAnalysis;
 
+    // `if_nz c … endif if_z c … endif` on an unchanged c, read as one if/else:
+    // the endifs that act as the else, and the ifs they stand in for.
+    private readonly HashSet<int> _endIfsAsElse = [];
+    private readonly HashSet<int> _pairedIfs = [];
+
     // mov/movc immediates, typed after parsing by what reads them.
     private readonly List<(ConstantNode Constant, uint Bits)> _polymorphicImmediates = [];
     private readonly Dictionary<HlslTreeNode, bool> _storedTypes =
@@ -103,6 +108,7 @@ public class InstructionParser
         if (shader.Instructions[0] is D3D10Instruction)
         {
             _registerState.Linkage = LinkageModel.Read(shader);
+            FindPairedIfs();
             foreach (LinkageModel.MethodInfo method in _registerState.Linkage.Interfaces
                 .SelectMany(i => i.Methods ?? []).Where(m => m != null))
             {
@@ -339,13 +345,23 @@ public class InstructionParser
                     EndSwitch();
                     break;
                 case D3D10Opcode.If:
-                    InsertIfStatement(instruction);
+                    if (!_pairedIfs.Contains(_instructionPointer))
+                    {
+                        InsertIfStatement(instruction);
+                    }
                     break;
                 case D3D10Opcode.Else:
                     SwitchToElseBranch();
                     break;
                 case D3D10Opcode.EndIf:
-                    EndIf();
+                    if (_endIfsAsElse.Contains(_instructionPointer))
+                    {
+                        SwitchToElseBranch();
+                    }
+                    else
+                    {
+                        EndIf();
+                    }
                     break;
                 case D3D10Opcode.SinCos:
                     ParseSinCosInstruction(instruction);
@@ -1853,7 +1869,145 @@ public class InstructionParser
 
     private void InsertIfStatement(D3D10Instruction instruction)
     {
-        InsertStatement(new IfStatement([GetConditionNode(instruction)], ActiveOutputs));
+        HlslTreeNode condition = GetConditionNode(instruction);
+        WriteUnwrittenBranchTemps();
+        InsertStatement(new IfStatement([condition], ActiveOutputs));
+    }
+
+    /// <summary>
+    /// Gives a temp the if writes but nothing wrote before it its never-written
+    /// value ahead of the if, as `mov r3, 0` would: a value written on one side
+    /// only, with none before, is not carried past the join. Where both sides
+    /// write it, the zero is a dead store and is not written out.
+    /// </summary>
+    private void WriteUnwrittenBranchTemps()
+    {
+        List<RegisterComponentKey> unwritten = TempsWritten(_instructionPointer + 1, IfEnd(_instructionPointer))
+            .Where(key => !ActiveOutputs.ContainsKey(key))
+            .ToList();
+        if (unwritten.Count == 0)
+        {
+            return;
+        }
+        InsertAssignment();
+        foreach (RegisterComponentKey key in unwritten)
+        {
+            SetActiveOutput(key, UnwrittenTemp(key));
+        }
+    }
+
+    /// <summary>
+    /// fxc compiles an early return as `if_nz c … endif if_z c … endif`; with c
+    /// unchanged by the first body and no else on the second, that is an
+    /// if/else, and read as one, every path through it is seen to write the
+    /// returned value.
+    /// </summary>
+    private void FindPairedIfs()
+    {
+        int count = _shaderModel.Instructions.Count;
+        for (int i = 0; i < count; i++)
+        {
+            if (D3D10At(i) is not { Opcode: D3D10Opcode.If } first || _pairedIfs.Contains(i))
+            {
+                continue;
+            }
+            var (elseIndex, end) = BlockEnd(i);
+            if (elseIndex >= 0 || end + 1 >= count
+                || D3D10At(end + 1) is not { Opcode: D3D10Opcode.If } second
+                || second.TestNonZero == first.TestNonZero
+                || first.GetOperandType(0) != OperandType.Temp
+                || !first.OperandTokens.GetSpan(0).SequenceEqual(second.OperandTokens.GetSpan(0))
+                // The second if's else runs after the first's body: no plain else.
+                || BlockEnd(end + 1).Else >= 0)
+            {
+                continue;
+            }
+            var condition = new RegisterComponentKey(first.GetParamRegisterKey(0), first.GetSourceSwizzleComponents(0)[0]);
+            if (TempsWritten(i + 1, end).Contains(condition))
+            {
+                continue;
+            }
+            _endIfsAsElse.Add(end);
+            _pairedIfs.Add(end + 1);
+        }
+    }
+
+    private D3D10Instruction D3D10At(int index) => _shaderModel.Instructions[index] as D3D10Instruction;
+
+    /// <summary>The else at the block's own depth (-1 if none) and the instruction closing the block opened at <paramref name="opener"/>.</summary>
+    private (int Else, int End) BlockEnd(int opener)
+    {
+        int depth = 0;
+        int elseIndex = -1;
+        for (int i = opener + 1; i < _shaderModel.Instructions.Count; i++)
+        {
+            switch (D3D10At(i)?.Opcode)
+            {
+                case D3D10Opcode.If or D3D10Opcode.Loop or D3D10Opcode.Swtich:
+                    depth++;
+                    break;
+                case D3D10Opcode.EndIf or D3D10Opcode.EndLoop or D3D10Opcode.EndSwitch:
+                    if (depth-- == 0)
+                    {
+                        return (elseIndex, i);
+                    }
+                    break;
+                case D3D10Opcode.Else when depth == 0:
+                    elseIndex = i;
+                    break;
+            }
+        }
+        return (elseIndex, _shaderModel.Instructions.Count);
+    }
+
+    /// <summary>The endif closing the if at <paramref name="ifIndex"/>, past a paired if's.</summary>
+    private int IfEnd(int ifIndex)
+    {
+        int end = BlockEnd(ifIndex).End;
+        return _endIfsAsElse.Contains(end) ? BlockEnd(end + 1).End : end;
+    }
+
+    /// <summary>The temp components written anywhere in [from, to), in order.</summary>
+    private List<RegisterComponentKey> TempsWritten(int from, int to)
+    {
+        var written = new List<RegisterComponentKey>();
+        for (int i = from; i < to; i++)
+        {
+            foreach (RegisterComponentKey key in TempDestinations(D3D10At(i)))
+            {
+                if (!written.Contains(key))
+                {
+                    written.Add(key);
+                }
+            }
+        }
+        return written;
+    }
+
+    private static IEnumerable<RegisterComponentKey> TempDestinations(D3D10Instruction instruction)
+    {
+        if (instruction == null || !instruction.HasDestination)
+        {
+            yield break;
+        }
+        int first = instruction.GetDestinationParamIndex().Value;
+        int last = instruction.HasSecondDestination() ? first + 1 : first;
+        for (int destination = first; destination <= last; destination++)
+        {
+            if (instruction.GetOperandType(destination) != OperandType.Temp)
+            {
+                continue;
+            }
+            RegisterKey register = instruction.GetParamRegisterKey(destination);
+            int mask = instruction.GetWriteMask(destination);
+            for (int component = 0; component < 4; component++)
+            {
+                if ((mask & (1 << component)) != 0)
+                {
+                    yield return new RegisterComponentKey(register, component);
+                }
+            }
+        }
     }
 
     private void InsertBreak(D3D10Instruction instruction)
@@ -2043,16 +2197,25 @@ public class InstructionParser
         }
         if (!ActiveOutputs.TryGetValue(registerComponent, out HlslTreeNode output))
         {
-            if (registerComponent.RegisterKey.IsTempRegister)
-            {
-                // A read before any write has no defined value; it reads as
-                // zero, the cleared-register reading fxc and the reference
-                // rasterizer agree on.
-                return new ConstantNode(0.0f);
-            }
-            throw new InvalidOperationException($"No value for {registerComponent}");
+            return UnwrittenTemp(registerComponent)
+                ?? throw new InvalidOperationException($"No value for {registerComponent}");
         }
         return output;
+    }
+
+    /// <summary>
+    /// What a temp reads before any write, null for other registers: no defined
+    /// value, so zero, the cleared-register reading fxc and the reference
+    /// rasterizer agree on. From shader model 4 registers hold bits: an integer
+    /// zero reads as zero in an integer op too (a float one under `|` is X3082).
+    /// </summary>
+    private HlslTreeNode UnwrittenTemp(RegisterComponentKey registerComponent)
+    {
+        if (!registerComponent.RegisterKey.IsTempRegister)
+        {
+            return null;
+        }
+        return _shaderModel.MajorVersion >= 4 ? new ConstantNode(0) : new ConstantNode(0.0f);
     }
 
     private void SetActiveOutput(RegisterComponentKey registerComponent, HlslTreeNode value)

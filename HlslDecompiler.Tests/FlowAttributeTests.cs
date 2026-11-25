@@ -135,12 +135,73 @@ public class FlowAttributeTests
                     if (d3d9.Opcode is Opcode.Loop or Opcode.Rep) loops++;
                     break;
                 case D3D10Instruction d3d10:
-                    if (d3d10.Opcode == D3D10Opcode.If && !IsJump(instructions, i)) ifs++;
+                    if (d3d10.Opcode == D3D10Opcode.If && !IsJump(instructions, i) && !IsPairedElse(instructions, i)) ifs++;
                     if (d3d10.Opcode == D3D10Opcode.Loop) loops++;
                     break;
             }
         }
         return (ifs, loops);
+    }
+
+    // fxc writes an else after an early return as `if_nz c … endif if_z c`: the
+    // second if is the first's else, and comes back as one.
+    private static bool IsPairedElse(IList<Instruction> instructions, int ifIndex)
+    {
+        if (ifIndex < 1 || instructions[ifIndex - 1] is not D3D10Instruction { Opcode: D3D10Opcode.EndIf })
+        {
+            return false;
+        }
+        var second = (D3D10Instruction)instructions[ifIndex];
+        int depth = 0;
+        for (int i = ifIndex - 2; i >= 0; i--)
+        {
+            if (instructions[i] is not D3D10Instruction instruction)
+            {
+                continue;
+            }
+            if (instruction.Opcode is D3D10Opcode.EndIf or D3D10Opcode.EndLoop or D3D10Opcode.EndSwitch)
+            {
+                depth++;
+            }
+            else if (instruction.Opcode is D3D10Opcode.If or D3D10Opcode.Loop or D3D10Opcode.Swtich && depth-- == 0)
+            {
+                return instruction.Opcode == D3D10Opcode.If
+                    && instruction.TestNonZero != second.TestNonZero
+                    && instruction.OperandTokens.GetSpan(0).SequenceEqual(second.OperandTokens.GetSpan(0))
+                    && !HasElse(instructions, ifIndex);
+            }
+            else if (instruction.Opcode == D3D10Opcode.Else && depth == 0)
+            {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    // The second if's own else runs after the first's body, so that pair is no if/else.
+    private static bool HasElse(IList<Instruction> instructions, int ifIndex)
+    {
+        int depth = 0;
+        for (int i = ifIndex + 1; i < instructions.Count; i++)
+        {
+            if (instructions[i] is not D3D10Instruction instruction)
+            {
+                continue;
+            }
+            if (instruction.Opcode is D3D10Opcode.If or D3D10Opcode.Loop or D3D10Opcode.Swtich)
+            {
+                depth++;
+            }
+            else if (instruction.Opcode is D3D10Opcode.EndIf or D3D10Opcode.EndLoop or D3D10Opcode.EndSwitch && depth-- == 0)
+            {
+                return false;
+            }
+            else if (instruction.Opcode == D3D10Opcode.Else && depth == 0)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool IsJump(IList<Instruction> instructions, int ifIndex)

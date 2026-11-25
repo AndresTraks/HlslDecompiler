@@ -9,7 +9,6 @@ public class ConstantFormatterTests
 {
     [TestCase(float.PositiveInfinity, "1.#INF")]
     [TestCase(float.NegativeInfinity, "-1.#INF")]
-    [TestCase(float.NaN, "1.#QNAN")]
     [TestCase(0.5f, "0.5")]
     public void HlslSpellsSpecialFloatsAsTheCompilersReadThem(float value, string expected)
     {
@@ -18,6 +17,17 @@ public class ConstantFormatterTests
             Assert.That(ConstantFormatter.FormatHlsl(value), Is.EqualTo(expected));
             Assert.That(ConstantFormatter.FormatHlsl((double)value), Is.EqualTo(expected));
         });
+    }
+
+    // fxc reads 1.#QNAN as 0x7fe00000 and -1.#QNAN as 0xffe00000; a NaN with
+    // other bits (a mask of all ones) is spelled by its bits, or they change.
+    [TestCase(0x7fe00000u, "1.#QNAN")]
+    [TestCase(0xffe00000u, "-1.#QNAN")]
+    [TestCase(0xffffffffu, "asfloat(-1)")]
+    [TestCase(0xffc00000u, "asfloat(-4194304)")]
+    public void NaNKeepsItsBits(uint bits, string expected)
+    {
+        Assert.That(ConstantFormatter.FormatHlsl(System.BitConverter.UInt32BitsToSingle(bits)), Is.EqualTo(expected));
     }
 
     [TestCase(float.PositiveInfinity, "INF")]

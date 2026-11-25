@@ -34,7 +34,22 @@ public class ConstantFormatter
         : double.IsInfinity(value) ? (double.IsPositive(value) ? "1.#INF" : "-1.#INF")
         : Format(value);
 
-    public static string FormatHlsl(float value) => FormatHlsl((double)value);
+    // fxc reads 1.#QNAN as 0x7fe00000 and -1.#QNAN as 0xffe00000; any other NaN
+    // (0xffffffff, a mask) is its bits, or the literal would change them.
+    public static string FormatHlsl(float value)
+    {
+        if (float.IsNaN(value))
+        {
+            int bits = BitConverter.SingleToInt32Bits(value);
+            return bits switch
+            {
+                0x7fe00000 => "1.#QNAN",
+                unchecked((int)0xffe00000) => "-1.#QNAN",
+                _ => $"asfloat({bits.ToString(_culture)})",
+            };
+        }
+        return FormatHlsl((double)value);
+    }
 
     public static string Format(float value)
     {

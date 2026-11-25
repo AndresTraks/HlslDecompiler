@@ -2417,8 +2417,10 @@ public sealed class NodeCompiler
                     // Keep `a * (b / c)`: `a * b / c` rounds differently. Every lane: one
                     // whose zero was folded away is bare beside a sum.
                     bool firstIsAssociative = multiplicand1.All(AssociativityTester.TestForMultiplication);
+                    // `%` binds like `/`: `3 * (i % 3)`, not `(3 * i) % 3`.
                     bool secondIsAssociative = multiplicand2.All(AssociativityTester.TestForMultiplication)
                         && !IsQuotient(multiplicand2)
+                        && multiplicand2.First() is not ModuloOperation
                         && !(multiplicand2.First() is MultiplyOperation && multiplicand1.First() is not ConstantNode);
                     string first = Compile(multiplicand1, promoteToVectorSize);
                     string second = Compile(multiplicand2, promoteToVectorSize);

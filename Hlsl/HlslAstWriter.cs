@@ -2117,6 +2117,9 @@ public class HlslAstWriter : HlslWriter
     private List<HlslTreeNode[]> HoistCyclicReads(IList<HlslTreeNode[]> ordered)
     {
         var assignments = new List<HlslTreeNode[]>();
+        // A stale variable read beside something the statement assigns earlier (a
+        // swap on a condition the statement computes): its old value is copied.
+        var oldValueCopies = new Dictionary<HlslTreeNode, TempVariableNode>(ReferenceEqualityComparer.Instance);
         for (int i = 0; i < ordered.Count; i++)
         {
             HashSet<HlslTreeNode> stale = HlslTreeNode.NewNodeSet();
@@ -2164,8 +2167,19 @@ public class HlslAstWriter : HlslWriter
                     assignments.Add([NameSubexpression(node, CreateTempVariables([node])[0])]);
                     continue;
                 }
-                foreach (HlslTreeNode input in HlslTreeNode.TraversableInputs(node))
+                foreach (HlslTreeNode input in HlslTreeNode.TraversableInputs(node).ToList())
                 {
+                    if (stale.Contains(input) && node is not TempAssignmentNode)
+                    {
+                        if (!oldValueCopies.TryGetValue(input, out TempVariableNode copy))
+                        {
+                            copy = CreateTempVariables([input])[0];
+                            oldValueCopies[input] = copy;
+                            assignments.Add([new TempAssignmentNode(copy, input)]);
+                        }
+                        Rewire(input, copy, among: [node]);
+                        continue;
+                    }
                     stack.Push(input);
                 }
             }

@@ -4252,6 +4252,26 @@ public class HlslSimpleWriter : HlslWriter
         return GetDynamicOperandName(instruction, operandIndex, operandIndices, out _);
     }
 
+    // The positive constant an index register was last given by an iadd
+    // (`iadd r0.y, r0.x, l(64)`), or 0.
+    private int IndexAddend(D3D10Instruction reader, D3D10RegisterKey register, int component)
+    {
+        if (_programOrder?.LastWriterOf(reader, register, component) is not D3D10Instruction { Opcode: D3D10Opcode.IAdd } add)
+        {
+            return 0;
+        }
+        for (int operand = 1; operand <= 2; operand++)
+        {
+            if (add.GetOperandType(operand) == OperandType.Immediate32
+                && add.GetOperandModifier(operand) == D3D10OperandModifier.None)
+            {
+                int addend = (int)add.GetParamInt(operand, component);
+                return addend > 0 ? addend : 0;
+            }
+        }
+        return 0;
+    }
+
     /// <param name="member">The struct member named in a run-time indexed struct
     /// array; the caller rebases the swizzle onto it.</param>
     private string GetDynamicOperandName(
@@ -4275,9 +4295,11 @@ public class HlslSimpleWriter : HlslWriter
         {
             // The immediate beside the index picks which array in the icb is read.
             int baseRow = (int)operandIndices[0].Immediate;
-            int rowOffset = baseRow - _registers.ImmediateConstantBufferArrayStart(baseRow);
-            return $"{_registers.ImmediateConstantBufferName(baseRow)}"
-                + $"[{(rowOffset == 0 ? index : $"{index} + {rowOffset}")}]";
+            int start = _registers.ImmediateConstantBufferReadStart(baseRow,
+                IndexAddend(instruction, new D3D10RegisterKey(OperandType.Temp, indexNumber), indexComponent));
+            int rowOffset = baseRow - start;
+            return $"{_registers.ImmediateConstantBufferName(start)}"
+                + $"[{(rowOffset == 0 ? index : RegisterState.OffsetIndex(index, rowOffset))}]";
         }
         // An indexed output range is only written by an instanced hull phase, which
         // was unrolled: the index is a known constant, so name the register directly.

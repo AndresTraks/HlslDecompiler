@@ -3382,9 +3382,10 @@ public sealed class NodeCompiler
             if (arrayKey.RegisterKey is D3D10RegisterKey immediateKey
                 && immediateKey.OperandType == OperandType.ImmediateConstantBuffer)
             {
-                int rowOffset = immediateKey.Number
-                    - _registers.ImmediateConstantBufferArrayStart(immediateKey.Number);
-                return $"{_registers.ImmediateConstantBufferName(immediateKey.Number)}"
+                int start = _registers.ImmediateConstantBufferReadStart(
+                    immediateKey.Number, relativeAddress.IndexAddend);
+                int rowOffset = immediateKey.Number - start;
+                return $"{_registers.ImmediateConstantBufferName(start)}"
                     + $"[{(rowOffset == 0 ? index : RegisterState.OffsetIndex(index, rowOffset))}]{swizzle}";
             }
 

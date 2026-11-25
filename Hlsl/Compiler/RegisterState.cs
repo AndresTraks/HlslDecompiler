@@ -99,6 +99,21 @@ public sealed class RegisterState
         return ImmediateConstantBufferStarts().LastOrDefault(start => start <= baseRow);
     }
 
+    /// <summary>
+    /// The start of the array a read at this base reads, its index adding
+    /// <paramref name="addend"/>: the array that far on where one starts there
+    /// (`icb[r0.y + 0]`, r0.y = i + 64, reads the array at 64), else the one the
+    /// base lies in.
+    /// </summary>
+    public int ImmediateConstantBufferReadStart(int baseRow, int addend)
+    {
+        int start = ImmediateConstantBufferArrayStart(baseRow);
+        return addend > 0 && baseRow + addend != start
+            && ImmediateConstantBufferStarts().Contains(baseRow + addend)
+            ? baseRow + addend
+            : start;
+    }
+
     public string ImmediateConstantBufferName(int baseRow)
     {
         List<int> bases = ImmediateConstantBufferStarts();
@@ -2927,7 +2942,7 @@ public sealed class RegisterState
     public static string OffsetIndex(string index, int offset)
     {
         string operand = BindsLooserThanAdd(index) ? $"({index})" : index;
-        return $"{operand} + {offset}";
+        return offset < 0 ? $"{operand} - {-offset}" : $"{operand} + {offset}";
     }
 
     // A shift, comparison, bitwise or logical operator, or ?:, outside brackets.

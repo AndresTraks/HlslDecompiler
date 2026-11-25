@@ -36,6 +36,13 @@ public class RelativeAddressNode : HlslTreeNode, IHasComponentIndex
     /// </summary>
     public bool IndexCountsElements { get; init; }
 
+    /// <summary>
+    /// A constant the index adds (`icb[r0.y + 0]` with r0.y = i + 64): fxc keeps
+    /// an array's start in the register when the add is shared, so the read can
+    /// belong to the array starting that far on.
+    /// </summary>
+    public int IndexAddend { get; init; }
+
     public override string ToString()
     {
         return $"{RegisterComponentKey}[{Index}]";

@@ -90,7 +90,9 @@ public class ConstantFormatter
         }
 
         int precision = firstSignificantDigitIndex != 0 ? 9 : 10;
-        int decimals = precision + (firstSignificantDigitIndex - dotIndex - 1);
+        // decimal holds 28 places: 1e-21 (a small integer's bits read as a float)
+        // would ask for more.
+        int decimals = Math.Min(precision + (firstSignificantDigitIndex - dotIndex - 1), 28);
         return decimal.Round(value, decimals, MidpointRounding.AwayFromZero);
     }
 }

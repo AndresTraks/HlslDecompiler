@@ -4083,7 +4083,24 @@ public class InstructionParser
         }
         byte[] swizzle = instruction.GetSourceSwizzleComponents(operandIndex);
         return new RelativeAddressNode(
-            new RegisterComponentKey(registerKey, swizzle[componentIndex]), index);
+            new RegisterComponentKey(registerKey, swizzle[componentIndex]), index)
+        {
+            IndexAddend = IndexAddend(index),
+        };
+    }
+
+    // The positive constant an index adds (`i + 64`), or 0.
+    private static int IndexAddend(HlslTreeNode index)
+    {
+        while (index is MoveOperation move)
+        {
+            index = move.Inputs[0];
+        }
+        return index is AddOperation add
+            && add.Inputs.OfType<ConstantNode>().FirstOrDefault() is ConstantNode constant
+            && (constant.IntegerValue ?? (int)constant.Value) is int addend and > 0
+            ? addend
+            : 0;
     }
 
     // An index times a constant above one (a shift counts): a struct's stride.

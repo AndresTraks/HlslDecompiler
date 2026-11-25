@@ -3419,6 +3419,16 @@ public sealed class NodeCompiler
             if (arrayKey.RegisterKey is D3D10RegisterKey immediateKey
                 && immediateKey.OperandType == OperandType.ImmediateConstantBuffer)
             {
+                // A constant index (an unrolled fork instance's) names its row, which
+                // may lie in a later array than the base's: fxc reads one table
+                // through windows `icb[r0.x + 1]` .. `icb[r0.x + 8]`.
+                if (relativeAddress.Index is ConstantNode { IntegerValue: int row }
+                    && immediateKey.Number + row is int absolute
+                    && absolute >= 0 && absolute < _registers.ImmediateConstantBuffer.Count)
+                {
+                    int rowStart = _registers.ImmediateConstantBufferArrayStart(absolute);
+                    return $"{_registers.ImmediateConstantBufferName(rowStart)}[{absolute - rowStart}]{swizzle}";
+                }
                 int start = _registers.ImmediateConstantBufferReadStart(
                     immediateKey.Number, relativeAddress.IndexAddend);
                 int rowOffset = immediateKey.Number - start;
@@ -3445,6 +3455,29 @@ public sealed class NodeCompiler
                     ? RegisterState.OutputPatchName
                     : _registers.InputArrayName;
                 string field;
+                if (relativeAddress.FieldIndex != null && vertex.ArrayLength <= 1 && vertex.ArrayElementIndex == 0
+                    && _registers.ControlPointFieldRangeEnd(vertexKey) is int rangeEnd)
+                {
+                    // Fields of different semantics: picked by the index, one by one.
+                    string fieldIndex = CompileAsInteger([relativeAddress.FieldIndex]);
+                    string select = null;
+                    for (int register = rangeEnd; register >= vertexKey.Number; register--)
+                    {
+                        D3D10RegisterKey fieldKey = vertexKey.WithAttribute(register);
+                        var fieldComponentKey = new RegisterComponentKey(fieldKey, arrayKey.ComponentIndex);
+                        RegisterDeclaration fieldVertex = VertexInputDeclaration(fieldKey, arrayKey.ComponentIndex)
+                            ?? throw new NotImplementedException("an indexed control point field with no declaration");
+                        string fieldSwizzle = GetAstSourceSwizzleName(componentsWithIndices,
+                            _registers.GetRegisterMaskedLength(fieldComponentKey),
+                            promoteToVectorSize,
+                            _registers.GetInputComponentBase(fieldComponentKey));
+                        string read = $"{vertexArray}[{index}].{fieldVertex.Name}{fieldSwizzle}";
+                        select = select == null
+                            ? read
+                            : $"{fieldIndex} == {register - vertexKey.Number} ? {read} : {select}";
+                    }
+                    return $"({select})";
+                }
                 if (relativeAddress.FieldIndex != null)
                 {
                     field = RegisterState.DynamicFieldName(

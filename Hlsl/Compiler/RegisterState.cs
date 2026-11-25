@@ -42,6 +42,25 @@ public sealed class RegisterState
     public bool IsImmediateConstantBufferRead => _immediateConstantBufferBases.Count != 0;
 
     /// <summary>
+    /// A hull shader's phases share one immediate constant buffer, declared once
+    /// from one phase: each takes the other's reads, so both split it into the same
+    /// arrays and name them alike.
+    /// </summary>
+    public static void ShareImmediateConstantBufferReads(RegisterState a, RegisterState b)
+    {
+        foreach ((RegisterState to, RegisterState from) in new[] { (a, b), (b, a) })
+        {
+            foreach ((int baseRow, int reads) in from._immediateConstantBufferBases.ToList())
+            {
+                to._immediateConstantBufferBases.TryGetValue(baseRow, out int own);
+                to._immediateConstantBufferBases[baseRow] = Math.Max(own, reads);
+            }
+            to._immediateConstantBufferColumns.UnionWith(from._immediateConstantBufferColumns);
+            to._isImmediateConstantBufferStrided |= from._isImmediateConstantBufferStrided;
+        }
+    }
+
+    /// <summary>
     /// An integer table: small integers are denormal floats, which fxc flushes in a
     /// float literal (so does NaN or infinity have no literal). Declared int4 then:
     /// signed, as negative entries need, and a utof says (uint). Per array.
@@ -133,6 +152,13 @@ public sealed class RegisterState
         List<int> bases = _isImmediateConstantBufferStrided
             ? []
             : [.. _immediateConstantBufferBases.Keys.Where(b => b >= 0 && b < ImmediateConstantBuffer.Count)];
+        // Reads at neighbouring rows make no one-row arrays, which nothing indexes:
+        // they are windows into one table (`icb[r0.x + 1]` .. `icb[r0.x + 8]`, an
+        // unrolled `table[i + k]`), read at an offset.
+        if (bases.Zip(bases.Skip(1)).Any(pair => pair.Second - pair.First == 1))
+        {
+            bases = [];
+        }
         // Rows before the first read are still declared, keeping later bases in place.
         if (bases.Count == 0 || bases[0] != 0)
         {
@@ -3019,6 +3045,26 @@ public sealed class RegisterState
         return digits.Length == 0 ? 0 : int.Parse(digits);
     }
 
+    // dcl_indexrange over a control point's registers (vicp[32][0].x 3).
+    private readonly List<(OperandType Type, int Start, int Count)> _controlPointFieldRanges = [];
+
+    /// <summary>
+    /// The last register of the control point index range a register is in, or
+    /// null: fxc indexes across fields of different semantics (`vicp[i][r0.x + 1]`
+    /// over TEXCOORD and TANGENT), which HLSL has no array for.
+    /// </summary>
+    public int? ControlPointFieldRangeEnd(D3D10RegisterKey key)
+    {
+        foreach ((OperandType type, int start, int count) in _controlPointFieldRanges)
+        {
+            if (type == key.OperandType && key.Number >= start && key.Number < start + count)
+            {
+                return start + count - 1;
+            }
+        }
+        return null;
+    }
+
     /// <summary>
     /// dcl_indexrange makes a run of inputs one array (`float4 texcoord[4] : TEXCOORD`):
     /// the first grows a length, the rest stop being parameters but stay in
@@ -3027,6 +3073,10 @@ public sealed class RegisterState
     public void DeclareIndexRange(D3D10Instruction instruction)
     {
         var baseKey = instruction.GetParamRegisterKey(0) as D3D10RegisterKey;
+        if (baseKey is { GSVertex: not null })
+        {
+            _controlPointFieldRanges.Add((baseKey.OperandType, baseKey.Number, instruction.IndexRangeCount));
+        }
         if (baseKey == null
             || !RegisterDeclarations.TryGetValue(baseKey, out RegisterDeclaration first))
         {

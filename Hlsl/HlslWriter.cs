@@ -463,6 +463,11 @@ public abstract class HlslWriter
     private void WriteHullShader()
     {
         HullShaderAst hull = InstructionParser.ParseHullShader(_shader);
+        if (hull.ControlPoint != null && hull.PatchConstant != null)
+        {
+            RegisterState.ShareImmediateConstantBufferReads(
+                hull.ControlPoint.Ast.RegisterState, hull.PatchConstant.Ast.RegisterState);
+        }
 
         // Structs come from the control point phase: patch constant phases
         // declare only the control point registers they touch.

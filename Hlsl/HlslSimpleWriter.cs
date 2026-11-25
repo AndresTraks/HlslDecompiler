@@ -4275,6 +4275,45 @@ public class HlslSimpleWriter : HlslWriter
         return 0;
     }
 
+    /// <summary>
+    /// `vicp[i][r0.x + 1]` over fields of different semantics (TEXCOORD, TANGENT),
+    /// which HLSL has no array for: each picked by the index. The caller appends the
+    /// swizzle, so every field is cut to the narrowest one's width.
+    /// </summary>
+    private string SelectControlPointField(D3D10Instruction instruction, int operandIndex,
+        D3D10RegisterKey vertexKey, string vertexArray, string index, int rangeEnd, string fieldIndex)
+    {
+        byte[] swizzle = instruction.GetSourceSwizzleComponents(operandIndex);
+        var fields = new List<(RegisterDeclaration Declaration, int Width)>();
+        for (int register = vertexKey.Number; register <= rangeEnd; register++)
+        {
+            D3D10RegisterKey fieldKey = vertexKey.WithAttribute(register);
+            var componentKey = new RegisterComponentKey(fieldKey, swizzle[0]);
+            if (_registers.GetInputComponentBase(componentKey) != 0)
+            {
+                throw new NotImplementedException("an indexed control point field not starting at x");
+            }
+            RegisterDeclaration declaration = _registers.FindInputDeclaration(fieldKey, swizzle[0])
+                ?? _registers.RegisterDeclarations[fieldKey];
+            fields.Add((declaration, _registers.GetRegisterMaskedLength(componentKey)));
+        }
+        int width = fields.Min(f => f.Width);
+        // The components the destination's mask takes from the swizzle.
+        int mask = _destinationMaskOverride ?? instruction.GetWriteMask(0);
+        if (Enumerable.Range(0, 4).Any(c => (mask & (1 << c)) != 0 && swizzle[c] >= width))
+        {
+            throw new NotImplementedException("an indexed control point field read past the narrowest one");
+        }
+        string select = null;
+        for (int i = fields.Count - 1; i >= 0; i--)
+        {
+            string read = $"{vertexArray}[{index}].{fields[i].Declaration.Name}"
+                + (fields[i].Width > width ? "." + "xyzw"[..width] : "");
+            select = select == null ? read : $"{fieldIndex} == {i} ? {read} : {select}";
+        }
+        return $"({select})";
+    }
+
     /// <param name="member">The struct member named in a run-time indexed struct
     /// array; the caller rebases the swizzle onto it.</param>
     private string GetDynamicOperandName(
@@ -4384,6 +4423,12 @@ public class HlslSimpleWriter : HlslWriter
                 if (fieldType != OperandType.Temp)
                 {
                     throw new NotImplementedException(fieldType.ToString());
+                }
+                if (vertexDeclaration.ArrayLength <= 1 && vertexDeclaration.ArrayElementIndex == 0
+                    && _registers.ControlPointFieldRangeEnd(vertexKey) is int rangeEnd)
+                {
+                    return SelectControlPointField(instruction, operandIndex, vertexKey, vertexArray, index,
+                        rangeEnd, $"r{fieldNumber}.{"xyzw"[fieldComponent]}");
                 }
                 field = RegisterState.DynamicFieldName(
                     vertexDeclaration, $"r{fieldNumber}.{"xyzw"[fieldComponent]}");

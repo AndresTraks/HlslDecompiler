@@ -1536,6 +1536,12 @@ public class InstructionParser
         {
             return relative;
         }
+        // An unrolled phase's instance (`udiv null, r0.z, vForkInstanceID.x, l(3)`).
+        if (instruction.GetOperandType(operandIndex) is OperandType.InputForkInstanceID or OperandType.InputJoinInstanceID)
+        {
+            return ApplyModifier(new ConstantNode(instruction.ForkInstance ?? 0),
+                instruction.GetOperandModifier(operandIndex));
+        }
         RegisterKey registerKey = instruction.GetParamRegisterKey(operandIndex);
         byte[] swizzle = instruction.GetSourceSwizzleComponents(operandIndex);
         HlslTreeNode input = GetActiveOutput(new RegisterComponentKey(registerKey, swizzle[component]));

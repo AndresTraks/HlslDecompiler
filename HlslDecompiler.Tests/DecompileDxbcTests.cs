@@ -627,6 +627,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "loop_flag_declared_before")]
     [TestCase("cs_5_0", "lane_computed_from_lane")]
     [TestCase("cs_5_0", "old_value_beside_new")]
+    [TestCase("cs_5_0", "conditional_swap")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

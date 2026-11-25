@@ -1430,14 +1430,14 @@ public class HlslSimpleWriter : HlslWriter
     /// converted, a float held as bits is read back. Putting a float into bits is
     /// left to <see cref="WriteResult"/>, so a saturate stays inside it.
     /// </summary>
-    private string Moved(D3D10Instruction instruction, int sourceIndex, string name)
+    private string Moved(D3D10Instruction instruction, int sourceIndex, string name, int destinationIndex = 0)
     {
         if (instruction.GetOperandType(sourceIndex) == OperandType.Immediate32)
         {
             // A float immediate into an int register is written as its bits;
             // `asint(1)` would read a whole float as the integer 1.
             return !IsIntegerImmediate(instruction)
-                && GetDestinationStorage(instruction, 0) == ComponentStorage.Integer
+                && GetDestinationStorage(instruction, destinationIndex) == ComponentStorage.Integer
                 ? ImmediateBits(instruction, sourceIndex)
                 : name;
         }
@@ -1455,7 +1455,7 @@ public class HlslSimpleWriter : HlslWriter
         {
             source = ComponentStorage.Numeric;
         }
-        ComponentStorage destination = GetDestinationStorage(instruction, 0);
+        ComponentStorage destination = GetDestinationStorage(instruction, destinationIndex);
         // A saturate is float arithmetic: an int register's bits are read as the
         // float they hold, or saturate would clamp the integer (mov_sat r0, r0).
         if (instruction.Saturate && source == ComponentStorage.Integer
@@ -1468,7 +1468,7 @@ public class HlslSimpleWriter : HlslWriter
             return name;
         }
         // If every source crosses, WriteResult converts the whole expression once.
-        if (IsReinterpretedResult(instruction, 0))
+        if (IsReinterpretedResult(instruction, destinationIndex))
         {
             return name;
         }
@@ -1477,7 +1477,7 @@ public class HlslSimpleWriter : HlslWriter
         bool sourceIsTemp = instruction.GetOperandType(sourceIndex) is OperandType.Temp or OperandType.IndexableTemp;
         if (IsFloatValue(instruction)
             || (!sourceIsTemp && source == ComponentStorage.Numeric)
-            || (instruction.GetOperandType(0) is OperandType.Output or OperandType.OutputDepth
+            || (instruction.GetOperandType(destinationIndex) is OperandType.Output or OperandType.OutputDepth
                     or OperandType.OutputDepthGreaterEqual or OperandType.OutputDepthLessEqual
                 && destination == ComponentStorage.Numeric))
         {
@@ -1526,9 +1526,8 @@ public class HlslSimpleWriter : HlslWriter
         {
             return false;
         }
-        if (instruction.Opcode is D3D10Opcode.Mov or D3D10Opcode.MovC)
+        if (FirstMovedValue(instruction) is int firstValue)
         {
-            int firstValue = instruction.Opcode == D3D10Opcode.Mov ? 1 : 2;
             ComponentStorage destination = GetDestinationStorage(instruction, destinationIndex);
             // An immediate is already written as bits.
             if (Enumerable.Range(firstValue, instruction.OperandTokens.OperandCount - firstValue)
@@ -1549,12 +1548,24 @@ public class HlslSimpleWriter : HlslWriter
         return IsFloatValue(instruction);
     }
 
+    // The first operand a mov, movc or swapc passes through; null for other opcodes.
+    private static int? FirstMovedValue(D3D10Instruction instruction)
+    {
+        return instruction.Opcode switch
+        {
+            D3D10Opcode.Mov => 1,
+            D3D10Opcode.MovC => 2,
+            D3D10Opcode.SwapC => 3,
+            _ => null,
+        };
+    }
+
     /// <summary>
     /// Whether an instruction writes a float; for a mov, decided by its sources.
     /// </summary>
     private bool IsFloatValue(D3D10Instruction instruction)
     {
-        if (instruction.Opcode is not (D3D10Opcode.Mov or D3D10Opcode.MovC))
+        if (FirstMovedValue(instruction) is not int firstValue)
         {
             return GetProducedKind(instruction) == ValueKind.Float;
         }
@@ -1563,7 +1574,6 @@ public class HlslSimpleWriter : HlslWriter
         {
             return true;
         }
-        int firstValue = instruction.Opcode == D3D10Opcode.Mov ? 1 : 2;
         for (int value = firstValue; value < instruction.OperandTokens.OperandCount; value++)
         {
             if (instruction.GetOperandType(value) == OperandType.Immediate32)
@@ -3349,6 +3359,31 @@ public class HlslSimpleWriter : HlslWriter
                     Moved(instruction, 2, GetOperandName(instruction, 2)),
                     Moved(instruction, 3, GetOperandName(instruction, 3)));
                 break;
+            // swapc dst0, dst1, test, a, b: dst0 = test ? b : a, dst1 = test ? a : b.
+            case D3D10Opcode.SwapC:
+                {
+                    // Operand names are swizzled by the first destination's mask.
+                    if (instruction.GetWriteMask(0) != instruction.GetWriteMask(1))
+                    {
+                        throw new NotImplementedException("swapc into two differently masked registers");
+                    }
+                    // The first write may overwrite what the second reads
+                    // (`swapc r6, r5, c, r6, r5`), so keep those operands first, as
+                    // stored; each destination converts them to its own declaration.
+                    string test = KeptOperand(instruction, 2, 0, "bool", "test", ZeroTest(instruction, 2, true));
+                    string[] kept = [.. new[] { 3, 4 }.Select(operand => KeptOperand(instruction, operand, 0,
+                        GetSourceStorage(instruction, operand) == ComponentStorage.Integer ? "int" : "float",
+                        "swapped", GetOperandName(instruction, operand)))];
+                    for (int destination = 0; destination <= 1; destination++)
+                    {
+                        string a = Moved(instruction, 3, kept[0], destination);
+                        string b = Moved(instruction, 4, kept[1], destination);
+                        WriteResult(instruction, destination, "{0} = ({1}) ? {2} : {3};",
+                            GetOperandName(instruction, destination), test,
+                            destination == 0 ? b : a, destination == 0 ? a : b);
+                    }
+                    break;
+                }
             case D3D10Opcode.Mul:
                 WriteResult(instruction, "{0} = {1} * {2};", GetOperandName(instruction, 0), GetOperandName(instruction, 1), GetOperandName(instruction, 2));
                 break;

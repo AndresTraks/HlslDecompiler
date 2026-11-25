@@ -353,6 +353,9 @@ public class InstructionParser
                 case D3D10Opcode.Udiv:
                     ParseIntegerDivideInstruction(instruction);
                     break;
+                case D3D10Opcode.SwapC:
+                    ParseSwapInstruction(instruction);
+                    break;
                 case D3D10Opcode.IMul:
                 case D3D10Opcode.UMul:
                     ParseIntegerMultiplyInstruction(instruction);
@@ -1420,6 +1423,44 @@ public class InstructionParser
                 {
                     ConsumesInteger = true,
                 };
+        }
+
+        foreach (var output in newOutputs)
+        {
+            SetActiveOutput(output.Key, output.Value);
+        }
+    }
+
+    // swapc dst0, dst1, test, a, b: dst0 = test ? b : a, dst1 = test ? a : b. Both
+    // read the sources before either is written (`swapc r6, r5, c, r6, r5`).
+    private void ParseSwapInstruction(D3D10Instruction instruction)
+    {
+        const int FirstSourceIndex = 2;
+        var newOutputs = new Dictionary<RegisterComponentKey, HlslTreeNode>();
+
+        for (int destinationIndex = 0; destinationIndex <= 1; destinationIndex++)
+        {
+            if (instruction.GetOperandType(destinationIndex) == OperandType.Null)
+            {
+                continue;
+            }
+
+            var destinationKey = instruction.GetParamRegisterKey(destinationIndex);
+            int writeMask = instruction.GetWriteMask(destinationIndex);
+            _registerState.DeclareRegisterWrite(destinationKey, writeMask);
+
+            for (int component = 0; component < 4; component++)
+            {
+                if ((writeMask & (1 << component)) == 0)
+                {
+                    continue;
+                }
+
+                HlslTreeNode[] inputs = GetInputs(instruction, component, FirstSourceIndex);
+                newOutputs[new RegisterComponentKey(destinationKey, component)] = destinationIndex == 0
+                    ? new MoveConditionalOperation(inputs[0], inputs[2], inputs[1])
+                    : new MoveConditionalOperation(inputs[0], inputs[1], inputs[2]);
+            }
         }
 
         foreach (var output in newOutputs)
@@ -4246,7 +4287,8 @@ public class InstructionParser
         });
     }
 
-    private HlslTreeNode[] GetInputs(D3D10Instruction instruction, int componentIndex)
+    /// <param name="firstInput">The first source operand: 2 past two destinations.</param>
+    private HlslTreeNode[] GetInputs(D3D10Instruction instruction, int componentIndex, int firstInput = 1)
     {
         int numInputs = GetNumInputs(instruction.Opcode);
         var inputs = new HlslTreeNode[numInputs];
@@ -4258,7 +4300,7 @@ public class InstructionParser
             : componentIndex;
         for (int i = 0; i < numInputs; i++)
         {
-            int inputParameterIndex = i + 1;
+            int inputParameterIndex = i + firstInput;
             var operandType = instruction.GetOperandType(inputParameterIndex);
             if (instruction.HasDoubleOperands)
             {
@@ -4358,7 +4400,7 @@ public class InstructionParser
                 var constant = _integerOperandAnalysis.IsIntegerOperand(instruction) || notAFloat
                     ? new ConstantNode((int)immediateBits)
                     : new ConstantNode(instruction.GetParamSingle(inputParameterIndex, componentIndex));
-                if (instruction.Opcode is D3D10Opcode.Mov or D3D10Opcode.MovC)
+                if (instruction.Opcode is D3D10Opcode.Mov or D3D10Opcode.MovC or D3D10Opcode.SwapC)
                 {
                     _polymorphicImmediates.Add((constant, (uint)instruction.GetParamInt(inputParameterIndex, componentIndex)));
                 }
@@ -4697,6 +4739,7 @@ public class InstructionParser
             case D3D10Opcode.Umad:
             case D3D10Opcode.Mad:
             case D3D10Opcode.MovC:
+            case D3D10Opcode.SwapC:
             case D3D10Opcode.LdStructured:
             case D3D10Opcode.StoreStructured:
             case D3D10Opcode.AtomicCmpStore:

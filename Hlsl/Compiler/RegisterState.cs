@@ -15,10 +15,15 @@ public sealed class RegisterState
     // reads the array starting at row 3. Counted because reads can be undeclared.
     private readonly SortedDictionary<int, int> _immediateConstantBufferBases = [];
 
-    public void DeclareImmediateConstantBufferRead(int baseRow)
+    // (Base row, column): the columns the bytecode's reads at a base take. Kept
+    // when a read is taken apart: the instruction writer still reads the rows.
+    private readonly HashSet<(int Base, int Column)> _immediateConstantBufferColumns = [];
+
+    public void DeclareImmediateConstantBufferRead(int baseRow, int column)
     {
         _immediateConstantBufferBases.TryGetValue(baseRow, out int reads);
         _immediateConstantBufferBases[baseRow] = reads + 1;
+        _immediateConstantBufferColumns.Add((baseRow, column));
     }
 
     /// <summary>For a read rewritten into something that no longer names the buffer.</summary>
@@ -43,7 +48,9 @@ public sealed class RegisterState
     /// </summary>
     public bool ImmediateConstantBufferHoldsBits(int row)
     {
-        foreach ((_, int start, int length) in ImmediateConstantBufferArrays())
+        // The array starting last at or before the row: an earlier one may run on
+        // over it (see RunsToEnd).
+        foreach ((_, int start, int length) in ImmediateConstantBufferArrays().Reverse())
         {
             if (row >= start && row < start + length)
             {
@@ -79,7 +86,7 @@ public sealed class RegisterState
         List<int> bases = ImmediateConstantBufferStarts();
         for (int i = 0; i < bases.Count; i++)
         {
-            int end = i + 1 < bases.Count ? bases[i + 1] : ImmediateConstantBuffer.Count;
+            int end = i + 1 < bases.Count && !RunsToEnd(bases, i) ? bases[i + 1] : ImmediateConstantBuffer.Count;
             yield return (ImmediateConstantBufferName(bases[i]), bases[i], end - bases[i]);
         }
     }
@@ -132,6 +139,34 @@ public sealed class RegisterState
             bases.Insert(0, 0);
         }
         return bases;
+    }
+
+    /// <summary>
+    /// fxc packs tables side by side in columns as well as end to end: one in .zw
+    /// of rows 0-127 beside another in .x from row 64. Data from a start on in a
+    /// column no read from there on takes belongs to an earlier table, which runs
+    /// past that start: the array before it is declared to the buffer's end,
+    /// overlapping the next, so the reads keep their constant offsets.
+    /// </summary>
+    private bool RunsToEnd(List<int> bases, int index)
+    {
+        if (index + 1 >= bases.Count)
+        {
+            return false;
+        }
+        int start = bases[index + 1];
+        var laterColumns = new HashSet<int>(_immediateConstantBufferColumns
+            .Where(k => k.Base >= start)
+            .Select(k => k.Column));
+        // Only a column an earlier read takes: a float4(r, g, b, 1) read as .xyz
+        // leaves its w unread, and it belongs to no one.
+        var earlierColumns = new HashSet<int>(_immediateConstantBufferColumns
+            .Where(k => k.Base < start)
+            .Select(k => k.Column));
+        return Enumerable.Range(start, ImmediateConstantBuffer.Count - start)
+            .Any(row => Enumerable.Range(0, 4).Any(column => !laterColumns.Contains(column)
+                && earlierColumns.Contains(column)
+                && BitConverter.SingleToInt32Bits(ImmediateConstantBuffer[row][column]) != 0));
     }
     private readonly HashSet<int> _indexedConstants = [];
     private List<ConstantArray> _constantArrays;

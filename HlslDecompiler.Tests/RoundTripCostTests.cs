@@ -26,7 +26,7 @@ public class RoundTripCostTests
     internal static readonly Dictionary<string, (int Cost, string Reason)> KnownRegressions = new()
     {
         // The decompiler's doing.
-        ["ps_5_0/icb_struct_rows"] = (20,
+        ["ps_5_0/icb_struct_rows"] = (9,
             "One instruction, and it is the field offsets. The original reads a "
             + "static array of structs, whose fields fxc folds into the operand "
             + "(icb[r0.x + 1]); written back as one int4 array indexed `t0 + 1` "
@@ -57,7 +57,7 @@ public class RoundTripCostTests
             + "are not one vector expression being written as a declaration and "
             + "one assignment per instruction, by swizzle, which is a form the "
             + "ast writer has not got."),
-        ["cs_5_0/one_sided_value_read_in_else"] = (70,
+        ["cs_5_0/one_sided_value_read_in_else"] = (55,
             "Five instructions. One is the flow: the original's second if is "
             + "`if_z c … else … endif` after `if_nz c … endif`, and with an else of "
             + "its own it is no plain else of the first, so it comes back as "
@@ -364,8 +364,9 @@ public class RoundTripCostTests
         return ShaderCompiler.Disassemble(binaryFilename).Split('\n')
             .Select(line => line.Trim())
             .Where(line => line.Length != 0 && !line.StartsWith("//"))
+            // An immediate constant buffer's rows follow its dcl one per line.
             .Count(line => !line.StartsWith("dcl") && !line.StartsWith("def")
-                && !IsVersion(line));
+                && !line.StartsWith('{') && !IsVersion(line));
     }
 
     private static bool IsVersion(string line)

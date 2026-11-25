@@ -919,7 +919,10 @@ public class HlslAstWriter : HlslWriter
         {
             return $"asfloat({_compiler.CompileAsInteger(values)})";
         }
-        if (values.All(v => ValueTypes.IsIntegerValue(v) == true))
+        // A value with no recorded type is its declaration's: a read of an int4
+        // table is integers, though no reader recorded it.
+        if (values.All(v => ValueTypes.IsIntegerValue(v)
+            ?? (v is RelativeAddressNode && _compiler.IsIntegerValued(v))))
         {
             // Into floats, integers go in as asfloat: a store copies bits, and fxc
             // would have converted with utof had the number been meant.
@@ -945,6 +948,20 @@ public class HlslAstWriter : HlslWriter
                     ? _compiler.CompileAsInteger(values)
                     : _compiler.Compile(values);
     }
+
+    /// <summary>
+    /// Whether every arm of a select, through nested selects, is an integer: a
+    /// variable by its declaration, a table read by its table's, a zero either
+    /// way (its bits are the same; fxc may print it 0.000000).
+    /// </summary>
+    private bool SelectsIntegerArms(HlslTreeNode value) => value switch
+    {
+        MoveConditionalOperation select => SelectsIntegerArms(select.Source1) && SelectsIntegerArms(select.Source2),
+        ConstantNode constant => constant.IntegerValue != null || constant.Value == 0,
+        TempVariableNode variable => variable.IsInteger,
+        RelativeAddressNode => _compiler.IsIntegerValued(value),
+        _ => ValueTypes.IsIntegerValue(value) == true,
+    };
 
     /// <summary>Whether every arm a select can give, through nested selects, is an integer.</summary>
     private bool SelectsIntegers(HlslTreeNode value) => value switch
@@ -4136,7 +4153,9 @@ public class HlslAstWriter : HlslWriter
     /// </summary>
     private void ApplyValueTypes(TempVariableNode[] variables, IList<HlslTreeNode> nodes)
     {
-        bool isInteger = nodes.All(node => ValueTypes.IsIntegerValue(node) == true);
+        // A select the type pass recorded nothing for is what its arms are.
+        bool isInteger = nodes.All(node => ValueTypes.IsIntegerValue(node)
+            ?? (node is MoveConditionalOperation && SelectsIntegerArms(node)));
         bool isBits = nodes.All(node => ValueTypes.IsBitsVariable(node, isInteger));
         // The node cannot tell a double; the parser's record of double writes does.
         bool isDouble = !isInteger && nodes.All(_doubleValues.Contains);

@@ -3204,12 +3204,11 @@ public class HlslSimpleWriter : HlslWriter
                                 parts.Count == 1 ? parts[0] : $"float{parts.Count}({string.Join(", ", parts)})");
                             break;
                         }
+                        // Dword c past the offset is lane base + c of the member: `.x`
+                        // at byte 12 is m0.w.
                         string sharedSwizzle = sharedComponents == 1
                             ? ""
-                            : Rebased(
-                                instruction.GetSourceSwizzleNameForMask(3,
-                                    instruction.GetDestinationWriteMask()),
-                                sharedBase, sharedComponents);
+                            : "." + string.Concat(read.Select(c => "xyzw"[sharedBase + c]));
                         // Drop a whole-member swizzle (`.m0.xyzw`).
                         if (sharedSwizzle == "." + "xyzw"[..sharedComponents])
                         {
@@ -3782,6 +3781,20 @@ public class HlslSimpleWriter : HlslWriter
                     // Only for one member, or the split would repeat per run.
                     if (runs.Count == 1 && WriteDoubleBitsStore(instruction, runs[0].Name))
                     {
+                        break;
+                    }
+                    // Groupshared has no member types: the value as a whole store
+                    // writes it, split by lane (`m0.w` and `m4.xyz` of one float4).
+                    if (instruction.GetOperandType(0) == OperandType.ThreadGroupSharedMemory)
+                    {
+                        string whole = StoredImmediateBits(instruction)
+                            ?? StoredBits(instruction, 3)
+                            ?? GetOperandName(instruction, 3);
+                        foreach ((string name, int[] values) in runs)
+                        {
+                            WriteLine("{0} = ({1}).{2};", name, whole,
+                                string.Concat(values.Select(v => "xyzw"[v])));
+                        }
                         break;
                     }
                     byte[] valueSwizzle = instruction.GetSourceSwizzleComponents(3);

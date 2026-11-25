@@ -243,12 +243,61 @@ public sealed class RegisterState
     }
 
     /// <summary>
+    /// A groupshared store reaching more than one of its element's members
+    /// (`store_structured g0.xyz, i, l(12)` into m0.w and m4.xy); null otherwise.
+    /// </summary>
+    private IList<(string Name, int[] Values)> ThreadGroupSharedMemberRuns(
+        RegisterKey resourceKey, string element, int byteOffset, IList<int> components)
+    {
+        if (resourceKey is not D3D10RegisterKey { OperandType: OperandType.ThreadGroupSharedMemory }
+            || RawThreadGroupSharedMemory.Contains(resourceKey.Number)
+            || DwordAddressedThreadGroupSharedMemory.Contains(resourceKey.Number)
+            || !ThreadGroupSharedMemory.TryGetValue(resourceKey.Number, out (int Stride, int Elements) shared)
+            || shared.Stride <= 16
+            || components.Count == 0)
+        {
+            return null;
+        }
+        var runs = new List<(string Member, int Width, List<int> Lanes, List<int> Values)>();
+        for (int i = 0; i < components.Count; i++)
+        {
+            if (ThreadGroupSharedMemberAt(shared.Stride, byteOffset + components[i] * 4)
+                is not var (name, width, lane))
+            {
+                return null;
+            }
+            if (runs.Count != 0 && runs[^1].Member == name)
+            {
+                runs[^1].Lanes.Add(lane);
+                runs[^1].Values.Add(i);
+            }
+            else
+            {
+                runs.Add((name, width, [lane], [i]));
+            }
+        }
+        if (runs.Count == 1)
+        {
+            return null;
+        }
+        return [.. runs.Select(run => (
+            run.Lanes.SequenceEqual(Enumerable.Range(0, run.Width))
+                ? $"{element}.{run.Member}"
+                : $"{element}.{run.Member}." + string.Concat(run.Lanes.Select(lane => "xyzw"[lane])),
+            run.Values.ToArray()))];
+    }
+
+    /// <summary>
     /// One run per member register reached, named with its swizzle, plus the indices
     /// of the components that go there. Null where the element is not a struct.
     /// </summary>
     public IList<(string Name, int[] Values)> FindStructuredMemberRuns(
         RegisterKey resourceKey, string element, int byteOffset, IList<int> components)
     {
+        if (ThreadGroupSharedMemberRuns(resourceKey, element, byteOffset, components) is { } sharedRuns)
+        {
+            return sharedRuns;
+        }
         IList<ShaderStructMemberInfo> members = FindStructuredBuffer(resourceKey)?.ElementType?.MemberInfo;
         if (members == null || members.Count == 0 || components.Count == 0)
         {

@@ -912,6 +912,13 @@ public class HlslAstWriter : HlslWriter
     /// </summary>
     private string CompileStoredValue(HlslTreeNode[] values, bool? destinationHoldsIntegers)
     {
+        // A select of integers into floats: its bits. The type pass records nothing
+        // for a select of variables, and as a float context it would convert its
+        // arms (and compute an integer condition in floats).
+        if (destinationHoldsIntegers == false && values.All(v => v is MoveConditionalOperation && SelectsIntegers(v)))
+        {
+            return $"asfloat({_compiler.CompileAsInteger(values)})";
+        }
         if (values.All(v => ValueTypes.IsIntegerValue(v) == true))
         {
             // Into floats, integers go in as asfloat: a store copies bits, and fxc
@@ -938,6 +945,14 @@ public class HlslAstWriter : HlslWriter
                     ? _compiler.CompileAsInteger(values)
                     : _compiler.Compile(values);
     }
+
+    /// <summary>Whether every arm a select can give, through nested selects, is an integer.</summary>
+    private bool SelectsIntegers(HlslTreeNode value) => value switch
+    {
+        MoveConditionalOperation select => SelectsIntegers(select.Source1) && SelectsIntegers(select.Source2),
+        ConstantNode constant => constant.IntegerValue != null,
+        _ => _compiler.IsIntegerValued(value) && !ValueTypes.IsReinterpretedAsFloat(value),
+    };
 
     /// <summary>
     /// Floats beside integers, where a copy of bits goes into floats: each integer

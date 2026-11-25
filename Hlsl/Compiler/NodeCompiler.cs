@@ -1394,6 +1394,23 @@ public sealed class NodeCompiler
 
     // An operand of a bitwise op or shift: a float is reinterpreted with asint,
     // since its bits are wanted and HLSL rejects these ops on floats (X3082).
+    /// <summary>
+    /// An operand of an add or subtract. In integers, a value stored as a float -
+    /// a float variable (a mask a float shares), or a groupshared member declared
+    /// float holding integer bits - adds its bits, not the float: NaN for -1. A
+    /// register read is reinterpreted on its own.
+    /// </summary>
+    private string CompileArithmeticOperand(IEnumerable<HlslTreeNode> operand, bool inIntegers)
+    {
+        return inIntegers && operand.All(a => a is TempVariableNode { IsInteger: false })
+                || IsFloatTypedLoad(operand, inIntegers)
+            ? $"asint({Compile(operand)})"
+            : CompileOperand(operand);
+    }
+
+    private bool IsFloatTypedLoad(IEnumerable<HlslTreeNode> operand, bool inIntegers) =>
+        inIntegers && operand.All(a => a is LoadStructuredNode && IsFloatValued(a));
+
     private string CompileIntegerOperand(IEnumerable<HlslTreeNode> components)
     {
         List<HlslTreeNode> list = components.ToList();
@@ -2361,10 +2378,8 @@ public sealed class NodeCompiler
                     // a variable a float shares), not the float: NaN for -1. A register
                     // read is reinterpreted on its own.
                     bool integerAdd = ValueTypes.ComputesInIntegers((Operation)components[0]) == true;
-                    string right = integerAdd && addend2.All(a => a is TempVariableNode { IsInteger: false })
-                        ? $"asint({Compile(addend2)})" : CompileOperand(addend2);
-                    string leftText = integerAdd && addend1.All(a => a is TempVariableNode { IsInteger: false })
-                        ? $"asint({Compile(addend1)})" : CompileOperand(addend1);
+                    string right = CompileArithmeticOperand(addend2, integerAdd);
+                    string leftText = CompileArithmeticOperand(addend1, integerAdd);
                     // Otherwise canonical order, for integer adds only (a float add's
                     // order changes fxc's output) or two named values at the top.
                     bool namedPair = _compileDepth == _topDepth
@@ -2397,10 +2412,11 @@ public sealed class NodeCompiler
 
             case SubtractOperation _:
                 {
+                    bool integerSubtract = ValueTypes.ComputesInIntegers((Operation)components[0]) == true;
                     var subtrahend = components.Select(g => g.Inputs[1]);
-                    string right = CompileOperand(subtrahend);
+                    string right = CompileArithmeticOperand(subtrahend, integerSubtract);
                     return string.Format("{0} - {1}",
-                        CompileOperand(components.Select(g => g.Inputs[0])),
+                        CompileArithmeticOperand(components.Select(g => g.Inputs[0]), integerSubtract),
                         IsSum(subtrahend.First()) ? $"({right})" : right);
                 }
 
@@ -2424,8 +2440,14 @@ public sealed class NodeCompiler
                         && !IsQuotient(multiplicand2)
                         && multiplicand2.First() is not ModuloOperation
                         && !(multiplicand2.First() is MultiplyOperation && multiplicand1.First() is not ConstantNode);
-                    string first = Compile(multiplicand1, promoteToVectorSize);
-                    string second = Compile(multiplicand2, promoteToVectorSize);
+                    // In integers, a float-typed load is its bits, as for an add.
+                    bool integerMultiply = ValueTypes.ComputesInIntegers((Operation)components[0]) == true;
+                    string first = IsFloatTypedLoad(multiplicand1, integerMultiply)
+                        ? $"asint({Compile(multiplicand1, promoteToVectorSize)})"
+                        : Compile(multiplicand1, promoteToVectorSize);
+                    string second = IsFloatTypedLoad(multiplicand2, integerMultiply)
+                        ? $"asint({Compile(multiplicand2, promoteToVectorSize)})"
+                        : Compile(multiplicand2, promoteToVectorSize);
                     // Two named values at the top go in canonical order.
                     if (_compileDepth == _topDepth
                         && multiplicand1.All(m => m is TempVariableNode) && multiplicand2.All(m => m is TempVariableNode)

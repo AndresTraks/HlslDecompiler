@@ -1084,17 +1084,31 @@ public class StatementFinalizer
         return null;
     }
 
-    // A branch ending in a loop hands out its header phi: the loop carries the
+    // A branch whose loop hands out its header phi, the statements after the loop
+    // carrying it through (`for (..) e += ..; mode = 6;`): the loop carries the
     // variable that enters it, which the body reassigns.
     private static TempVariableNode LoopCarriedVariable(IList<IStatement> body,
         KeyValuePair<RegisterComponentKey, HlslTreeNode> output)
     {
-        if (output.Value is not PhiNode { IsLoopHeader: true } || body[^1] is not LoopStatement loop
-            || !loop.Inputs.TryGetValue(output.Key, out HlslTreeNode entering))
+        if (output.Value is not PhiNode { IsLoopHeader: true })
         {
             return null;
         }
-        return (entering as TempAssignmentNode)?.TempVariable ?? GetExistingVariable(entering);
+        for (int i = body.Count - 1; i >= 0; i--)
+        {
+            if (!body[i].Outputs.TryGetValue(output.Key, out HlslTreeNode value)
+                || !ReferenceEquals(value, output.Value))
+            {
+                return null;
+            }
+            if (body[i] is LoopStatement loop)
+            {
+                return loop.Inputs.TryGetValue(output.Key, out HlslTreeNode entering)
+                    ? (entering as TempAssignmentNode)?.TempVariable ?? GetExistingVariable(entering)
+                    : null;
+            }
+        }
+        return null;
     }
 
     /// <summary>
@@ -1116,8 +1130,11 @@ public class StatementFinalizer
                 // Either an assignment, a nested if's merged variable, or what a loop
                 // that ends the branch carries.
                 var assignment = output.Value as TempAssignmentNode;
+                // A loop's counter leaving the branch is no output of the if when
+                // nothing after it reads the register: it stays the loop's own.
                 TempVariableNode branchVariable =
-                    assignment?.TempVariable ?? output.Value as TempVariableNode ?? LoopCarriedVariable(body, output)
+                    assignment?.TempVariable ?? output.Value as TempVariableNode
+                    ?? (ifStatement.Outputs.ContainsKey(output.Key) ? LoopCarriedVariable(body, output) : null)
                     ?? NestedIfVariable(body, output);
                 if (branchVariable == null)
                 {

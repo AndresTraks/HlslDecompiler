@@ -635,14 +635,6 @@ public class HlslAstWriter : HlslWriter
         new StatementVisitor(_functionStatements).Visit(order.Add);
         int position = order.FindIndex(s => ReferenceEquals(s, statement));
         List<IStatement> affected = [.. order.Skip(position)];
-        var roots = new List<HlslTreeNode>();
-        foreach (IStatement later in affected)
-        {
-            roots.AddRange(later.HeldNodes);
-            roots.AddRange(later.Outputs
-                .Where(o => !(later.Inputs.TryGetValue(o.Key, out HlslTreeNode input) && ReferenceEquals(input, o.Value)))
-                .Select(o => o.Value));
-        }
         // Templates may have rewritten a reader since the finalizer took it.
         List<HlslTreeNode> recorded = [.. statement.OldValueReadsAfter.Select(_templateMatcher.Current)];
         HashSet<HlslTreeNode> named = HlslTreeNode.NewNodeSet();
@@ -653,23 +645,36 @@ public class HlslAstWriter : HlslWriter
         var readers = new List<HlslTreeNode>();
         HashSet<HlslTreeNode> reached = HlslTreeNode.NewNodeSet();
         var seen = HlslTreeNode.NewNodeSet();
-        var pending = new Stack<HlslTreeNode>(roots.Where(root => root != null));
-        while (pending.Count != 0)
+        // The later statements first: only what they reach needs a name. What this
+        // statement alone reads is written in its place, which may be after values it
+        // computes itself.
+        foreach (IStatement later in affected.Skip(1).Append(statement))
         {
-            HlslTreeNode node = pending.Pop();
-            if (!seen.Add(node) || node is TempVariableNode)
+            var roots = new List<HlslTreeNode>(later.HeldNodes);
+            roots.AddRange(later.Outputs
+                .Where(o => !(later.Inputs.TryGetValue(o.Key, out HlslTreeNode input) && ReferenceEquals(input, o.Value)))
+                .Select(o => o.Value));
+            var pending = new Stack<HlslTreeNode>(roots.Where(root => root != null));
+            while (pending.Count != 0)
             {
-                continue;
-            }
-            if (named.Contains(node))
-            {
-                reached.Add(node);
-                continue;
-            }
-            readers.Add(node);
-            foreach (HlslTreeNode input in node.Inputs)
-            {
-                pending.Push(input);
+                HlslTreeNode node = pending.Pop();
+                if (named.Contains(node))
+                {
+                    if (!ReferenceEquals(later, statement))
+                    {
+                        reached.Add(node);
+                    }
+                    continue;
+                }
+                if (!seen.Add(node) || node is TempVariableNode)
+                {
+                    continue;
+                }
+                readers.Add(node);
+                foreach (HlslTreeNode input in node.Inputs)
+                {
+                    pending.Push(input);
+                }
             }
         }
         // A reader the later statements no longer reach (folded away) needs nothing.

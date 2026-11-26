@@ -645,6 +645,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "integer_flag_ored_into_select")]
     [TestCase("cs_5_0", "sum_read_after_its_input_reassigned")]
     [TestCase("cs_5_0", "folded_sum_read_after_its_input_reassigned")]
+    [TestCase("cs_5_0", "select_on_old_value_reading_its_own_statement")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

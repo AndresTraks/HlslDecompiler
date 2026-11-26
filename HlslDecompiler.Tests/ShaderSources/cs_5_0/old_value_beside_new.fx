@@ -27,16 +27,16 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 		if (t0.x < t1.x) {
 			t2 = float2(s[t1.x], s[t1.y]);
 		} else {
-			int t3 = 3 * t1.y - 6;
-			int t4 = (uint)(0.166666672 * ((float)t3 - sqrt((float)(t3 * t3 - 12 * (t0.x - t1.x))) + 0.00100000005) + 1);
-			int t5 = t1.y - t4 - 1;
-			uint t6 = t5 - t4;
-			t1 = uint2(t0.x - t1.x - 3 * t5 * (t4 - 1), t5);
+			int t5 = 3 * t1.y - 6;
+			int t3 = (uint)(0.166666672 * ((float)t5 - sqrt((float)(t5 * t5 - 12 * (t0.x - t1.x))) + 0.00100000005) + 1);
+			int t4 = t1.y - t3 - 1;
+			uint t6 = t4 - t3;
+			t1 = uint2(t0.x - t1.x - 3 * t4 * (t3 - 1), t4);
 			if (t1.x < 3 * t6) {
-				int t7 = -(t1.x / t6) * t6 + t1.x + t4;
-				int t8 = t1.x / t6 & 1 ? t7 : t4 - t7 + t1.y;
+				int t7 = -(t1.x / t6) * t6 + t1.x + t3;
+				int t8 = t1.x / t6 & 1 ? t7 : t3 - t7 + t1.y;
 				int t9 = (k * 2) - t8;
-				t2 = float2(s[t4 >= k ? k == 1 ? (k * 2) - t4 - 1 : (k * 2) - t4 : t4], s[t8 >= k ? k == 1 ? t9 - 1 : t9 : t8]);
+				t2 = float2(s[t3 >= k ? k == 1 ? (k * 2) - t3 - 1 : (k * 2) - t3 : t3], s[t8 >= k ? k == 1 ? t9 - 1 : t9 : t8]);
 			} else {
 				t2 = 0.5;
 			}

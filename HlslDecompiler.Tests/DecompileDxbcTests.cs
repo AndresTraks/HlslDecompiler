@@ -650,6 +650,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "new_value_read_beside_old_in_one_statement")]
     [TestCase("cs_5_0", "structured_store_of_packed_constants")]
     [TestCase("cs_5_0", "loop_carried_float_and_flag_in_one_register")]
+    [TestCase("hs_5_0", "constant_register_beside_an_equal_float")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

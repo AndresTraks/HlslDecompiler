@@ -2996,7 +2996,9 @@ public class HlslAstWriter : HlslWriter
             // Equal constants read alongside the variable's other components are
             // rewired too, including ones never compiled (other dots of a mul).
             int[] valuePositions = [.. Enumerable.Range(0, candidate.Length).Where(i => candidate[i] is not ConstantNode)];
-            for (int i = 0; i < candidate.Length; i++)
+            // With no other component, nothing is read alongside: every equal constant
+            // would be taken, a float 2 of `x + x` among a register's integer indices.
+            for (int i = 0; i < candidate.Length && valuePositions.Length != 0; i++)
             {
                 if (candidate[i] is not ConstantNode constant)
                 {

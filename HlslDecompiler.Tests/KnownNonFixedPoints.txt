@@ -58,7 +58,6 @@ reworded cs_5_0/loop_flag_declared_before
 reordered cs_5_0/old_value_beside_new
 reworded ds_5_0/isoline_curve
 reworded gs_5_0/struct_stream
-reworded hs_5_0/carried_constants
 reworded hs_5_0/output_patch_index
 reworded hs_5_0/quad_packed_weight
 reworded hs_5_0/split_control_points

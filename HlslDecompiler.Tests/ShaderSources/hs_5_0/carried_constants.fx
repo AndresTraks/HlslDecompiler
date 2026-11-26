@@ -56,7 +56,7 @@ HS_OUT main(InputPatch<HS_IN, 3> patch, uint sv_outputcontrolpointid : SV_Output
 
 	float3 t0 = normalize(eye - patch[sv_outputcontrolpointid].position);
 	float t1 = dot(t0, patch[sv_outputcontrolpointid].normal);
-	o.position = 0.100000001 * t1 * patch[sv_outputcontrolpointid].normal + patch[sv_outputcontrolpointid].position;
+	o.position = 0.100000001 * (t1 * patch[sv_outputcontrolpointid].normal) + patch[sv_outputcontrolpointid].position;
 	o.normal = normalize(0.25 * t0 + patch[sv_outputcontrolpointid].normal);
 
 	return o;

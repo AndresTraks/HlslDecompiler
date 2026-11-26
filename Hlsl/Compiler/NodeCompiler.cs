@@ -1335,6 +1335,18 @@ public sealed class NodeCompiler
         return depth == 0;
     }
 
+    // A constant ±2^k: multiplying by it scales exactly, so it rounds alike wherever it goes.
+    private static bool IsPowerOfTwoScale(HlslTreeNode node)
+    {
+        if (node is not ConstantNode constant)
+        {
+            return false;
+        }
+        int bits = System.BitConverter.SingleToInt32Bits(constant.Value);
+        int exponent = (bits >> 23) & 0xFF;
+        return (bits & 0x7FFFFF) == 0 && exponent != 0 && exponent != 0xFF;
+    }
+
     // Whether the text is exactly one function call.
     private static bool IsOneCall(string text)
     {
@@ -2448,13 +2460,18 @@ public sealed class NodeCompiler
                     // Keep `a * (b / c)`: `a * b / c` rounds differently. Every lane: one
                     // whose zero was folded away is bare beside a sum.
                     bool firstIsAssociative = multiplicand1.All(AssociativityTester.TestForMultiplication);
-                    // `%` binds like `/`: `3 * (i % 3)`, not `(3 * i) % 3`.
+                    // In integers, a float-typed load is its bits, as for an add.
+                    bool integerMultiply = ValueTypes.ComputesInIntegers((Operation)components[0]) == true;
+                    // `%` binds like `/`: `3 * (i % 3)`, not `(3 * i) % 3`. A product
+                    // on the right keeps its brackets beside a constant too: fxc multiplies
+                    // in the order written, and `0.9 * a * b` rounds as `(0.9 * a) * b`.
+                    // Integers, and a power of two's exact scaling, round alike either way.
                     bool secondIsAssociative = multiplicand2.All(AssociativityTester.TestForMultiplication)
                         && !IsQuotient(multiplicand2)
                         && multiplicand2.First() is not ModuloOperation
-                        && !(multiplicand2.First() is MultiplyOperation && multiplicand1.First() is not ConstantNode);
-                    // In integers, a float-typed load is its bits, as for an add.
-                    bool integerMultiply = ValueTypes.ComputesInIntegers((Operation)components[0]) == true;
+                        && !(multiplicand2.First() is MultiplyOperation
+                            && (multiplicand1.First() is not ConstantNode
+                                || (!integerMultiply && !multiplicand1.All(IsPowerOfTwoScale))));
                     string first = IsFloatTypedLoad(multiplicand1, integerMultiply)
                         ? $"asint({Compile(multiplicand1, promoteToVectorSize)})"
                         : Compile(multiplicand1, promoteToVectorSize);

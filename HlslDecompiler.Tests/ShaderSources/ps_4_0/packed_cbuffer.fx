@@ -30,7 +30,7 @@ float4 main(PS_IN i) : SV_Target
 	float3 t6 = normalize(eyePos - i.texcoord);
 	float t7 = 1 - saturate(dot(t6, float3(t5.x, t4.y, t5.y)));
 	float t8 = t7 * t7;
-	float t9 = 0.899999976 * t8 * t8 * t7 + 0.100000001;
+	float t9 = 0.899999976 * (t8 * t8 * t7) + 0.100000001;
 	float3 t10 = reflection.Sample(samp, 0.0299999993 * t5 + t0).xyz;
 	float3 t11 = refraction.Sample(samp, -0.0199999996 * t5 + t0).xyz;
 	return float4(lerp(t11, t10, t9) * tint.xyz, 1);

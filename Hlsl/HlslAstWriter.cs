@@ -621,6 +621,97 @@ public class HlslAstWriter : HlslWriter
         }
     }
 
+    /// <summary>
+    /// Before an assignment, names what later statements read of the old value of a
+    /// variable it reassigns (see AssignmentStatement.OldValueReadsAfter).
+    /// </summary>
+    private void NameOldValueReads(AssignmentStatement statement)
+    {
+        if (statement.OldValueReadsAfter.Count == 0)
+        {
+            return;
+        }
+        List<IStatement> order = [];
+        new StatementVisitor(_functionStatements).Visit(order.Add);
+        int position = order.FindIndex(s => ReferenceEquals(s, statement));
+        List<IStatement> affected = [.. order.Skip(position)];
+        var roots = new List<HlslTreeNode>();
+        foreach (IStatement later in affected)
+        {
+            roots.AddRange(later.HeldNodes);
+            roots.AddRange(later.Outputs
+                .Where(o => !(later.Inputs.TryGetValue(o.Key, out HlslTreeNode input) && ReferenceEquals(input, o.Value)))
+                .Select(o => o.Value));
+        }
+        // Templates may have rewritten a reader since the finalizer took it.
+        List<HlslTreeNode> recorded = [.. statement.OldValueReadsAfter.Select(_templateMatcher.Current)];
+        HashSet<HlslTreeNode> named = HlslTreeNode.NewNodeSet();
+        foreach (HlslTreeNode node in recorded)
+        {
+            named.Add(node);
+        }
+        var readers = new List<HlslTreeNode>();
+        HashSet<HlslTreeNode> reached = HlslTreeNode.NewNodeSet();
+        var seen = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>(roots.Where(root => root != null));
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (!seen.Add(node) || node is TempVariableNode)
+            {
+                continue;
+            }
+            if (named.Contains(node))
+            {
+                reached.Add(node);
+                continue;
+            }
+            readers.Add(node);
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                pending.Push(input);
+            }
+        }
+        // A reader the later statements no longer reach (folded away) needs nothing.
+        List<HlslTreeNode> reads = [.. recorded.Where(reached.Contains).Distinct(ReferenceEqualityComparer.Instance)
+            .Cast<HlslTreeNode>()];
+        // An instruction's lanes go together, as one vector.
+        foreach (IGrouping<int, HlslTreeNode> instruction in reads
+            .GroupBy(node => node.SourceInstruction == 0 ? -node.GetHashCode() - 1 : node.SourceInstruction))
+        {
+            HlslTreeNode[] lanes = [.. instruction.OrderBy(node => node.SourceComponent)];
+            TempVariableNode[] variables = CreateTempVariables(lanes);
+            HlslTreeNode[] group = [.. lanes.Select((node, i) => (HlslTreeNode)NameSubexpression(node, variables[i]))];
+            foreach (HlslTreeNode reader in readers)
+            {
+                for (int i = 0; i < reader.Inputs.Count; i++)
+                {
+                    int lane = Array.FindIndex(lanes, l => ReferenceEquals(l, reader.Inputs[i]));
+                    if (lane >= 0)
+                    {
+                        reader.Inputs[i] = variables[lane];
+                        variables[lane].Outputs.Add(reader);
+                    }
+                }
+            }
+            foreach (IStatement later in affected)
+            {
+                for (int i = 0; i < lanes.Length; i++)
+                {
+                    later.ReplaceHeldNode(lanes[i], variables[i]);
+                    foreach (var map in new[] { later.Outputs, later.Inputs })
+                    {
+                        foreach (var key in map.Where(o => ReferenceEquals(o.Value, lanes[i])).Select(o => o.Key).ToList())
+                        {
+                            map[key] = variables[i];
+                        }
+                    }
+                }
+            }
+            WriteLine(CompileAssignment(group));
+        }
+    }
+
     private void WriteStatement(IStatement statement)
     {
         IStatement outerStatement = _currentStatement;
@@ -640,6 +731,7 @@ public class HlslAstWriter : HlslWriter
         NameLoadsOverwrittenBy(statement);
         if (statement is AssignmentStatement assignmentStatement)
         {
+            NameOldValueReads(assignmentStatement);
             WriteAssignmentStatement(assignmentStatement);
         }
         else if (statement is BufferAppendStatement bufferAppend)

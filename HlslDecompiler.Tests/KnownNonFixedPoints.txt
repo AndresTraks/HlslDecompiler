@@ -148,3 +148,4 @@ reworded cs_5_0/groupshared_bits_difference
 reworded cs_5_0/groupshared_bits_selected
 reworded cs_5_0/swap_on_computed_condition
 reworded cs_5_0/groupshared_float_beside_integers
+reordered cs_5_0/sum_read_after_its_input_reassigned

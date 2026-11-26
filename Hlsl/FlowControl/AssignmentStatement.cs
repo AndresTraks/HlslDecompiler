@@ -16,6 +16,12 @@ public class AssignmentStatement : IStatement
     /// </summary>
     public Dictionary<RegisterComponentKey, List<TempAssignmentNode>> OutputDependsOnNewValueOf { get; } = [];
 
+    /// <summary>
+    /// Values read of a variable this statement reassigns, by a statement after it:
+    /// named before it, or they would read the new value.
+    /// </summary>
+    public List<HlslTreeNode> OldValueReadsAfter { get; } = [];
+
     public AssignmentStatement(IDictionary<RegisterComponentKey, HlslTreeNode> inputs)
     {
         Inputs = inputs.ToDictionary();

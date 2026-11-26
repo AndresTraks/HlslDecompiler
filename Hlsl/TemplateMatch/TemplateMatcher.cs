@@ -216,6 +216,20 @@ public class TemplateMatcher
 
     private int _reductionsLeft;
 
+    /// <summary>What each reduced node became, for those holding nodes from before.</summary>
+    public Dictionary<HlslTreeNode, HlslTreeNode> Replacements { get; } = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The node a reduction left in this one's place.</summary>
+    public HlslTreeNode Current(HlslTreeNode node)
+    {
+        var seen = HlslTreeNode.NewNodeSet();
+        while (Replacements.TryGetValue(node, out HlslTreeNode replacement) && seen.Add(node))
+        {
+            node = replacement;
+        }
+        return node;
+    }
+
     public HlslTreeNode Reduce(HlslTreeNode node)
 
     {
@@ -313,6 +327,7 @@ public class TemplateMatcher
                     Replace(node, replacement);
                     HlslTreeNode result = ReduceDepthFirst(replacement, onPath, reduced);
                     reduced[node] = result;
+                    Replacements[node] = result;
                     return result;
                 }
             }

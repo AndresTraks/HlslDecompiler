@@ -888,6 +888,11 @@ public class StatementFinalizer
                             IsBool = HoldsOnlyACondition(tempValue, tempUsages),
                         };
                     var tempAssignment = new TempAssignmentNode(tempVariable, tempValue);
+                    if (existing != null)
+                    {
+                        RecordOldValueReadsAfter((AssignmentStatement)statement, statements.Skip(i + 1).ToList(),
+                            existing, tempValue);
+                    }
                     // Only the pre-loop value declares; other phi feeds reassign.
                     bool declaresLoopVariable = tempUsages.Count != 0
                         && tempUsages.All(u => u is PhiNode phi
@@ -1016,6 +1021,60 @@ public class StatementFinalizer
                 // First in a branch, or after an if or another loop: what enters
                 // was assigned further up.
                 UseLoopVariablesInBody(loopStatement, loopStatement.Inputs, null);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The readers of a variable's old value that statements after the one
+    /// reassigning it reach: an expression no register keeps (`s = t + x; t = s / 4;
+    /// store(s)`), written out after the reassignment, would read the new value.
+    /// Only the statements following in the same body: at their place the variable
+    /// read is the value before the reassignment.
+    /// </summary>
+    private static void RecordOldValueReadsAfter(AssignmentStatement statement, List<IStatement> following,
+        TempVariableNode variable, HlslTreeNode newValue)
+    {
+        HashSet<HlslTreeNode> oldReaders = HlslTreeNode.NewNodeSet();
+        foreach (HlslTreeNode reader in variable.Outputs)
+        {
+            if (!ReferenceEquals(reader, newValue) && reader is not (PhiNode or TempAssignmentNode))
+            {
+                oldReaders.Add(reader);
+            }
+        }
+        if (oldReaders.Count == 0 || following.Count == 0)
+        {
+            return;
+        }
+        var roots = new List<HlslTreeNode>();
+        new StatementVisitor(following).Visit(later =>
+        {
+            roots.AddRange(later.HeldNodes);
+            roots.AddRange(later.Outputs
+                .Where(o => !(later.Inputs.TryGetValue(o.Key, out HlslTreeNode input) && ReferenceEquals(input, o.Value)))
+                .Select(o => o.Value));
+        });
+        var seen = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>(roots.Where(root => root != null));
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (!seen.Add(node) || ReferenceEquals(node, newValue) || node is TempVariableNode or PhiNode)
+            {
+                continue;
+            }
+            if (oldReaders.Contains(node))
+            {
+                if (!statement.OldValueReadsAfter.Any(n => ReferenceEquals(n, node)))
+                {
+                    statement.OldValueReadsAfter.Add(node);
+                }
+                continue;
+            }
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                pending.Push(input);
             }
         }
     }

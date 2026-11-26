@@ -1500,6 +1500,15 @@ public class HlslSimpleWriter : HlslWriter
         {
             return source == ComponentStorage.Integer ? $"asfloat({name})" : AsInt(name);
         }
+        // A float's bits beside an integer (a distance and its flag carried in one
+        // pair) stay bits: converting would make a number of the float's bits.
+        if (destination == ComponentStorage.Numeric && sourceIsTemp
+            && instruction.GetSourceSwizzleComponents(sourceIndex).Distinct().Any(c =>
+                _integerOperandAnalysis.HoldsFloatBits(
+                    new RegisterComponentKey(instruction.GetParamRegisterKey(sourceIndex), c))))
+        {
+            return $"asfloat({name})";
+        }
         // As wide as the move: `(float)vThreadID.xy` would be x twice.
         int length = MovedComponentCount(instruction);
         string size = length == 1 ? "" : length.ToString();

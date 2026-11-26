@@ -105,9 +105,9 @@ public class SmoothStepTemplate : NodeTemplate<MultiplyOperation>
     /// </summary>
     private static HlslTreeNode TryGetSmoothStep(SaturateOperation position)
     {
-        if (position.Value is not DivisionOperation division
-            || division.Dividend is not SubtractOperation numerator
-            || division.Divisor is not SubtractOperation denominator)
+        if (!TryGetQuotient(position.Value, out HlslTreeNode dividend, out HlslTreeNode divisor)
+            || dividend is not SubtractOperation numerator
+            || divisor is not SubtractOperation denominator)
         {
             return new SmoothStepOperation(new ConstantNode(0), new ConstantNode(1), position.Value);
         }
@@ -119,5 +119,32 @@ public class SmoothStepTemplate : NodeTemplate<MultiplyOperation>
 
         return new SmoothStepOperation(
             numerator.Subtrahend, denominator.Minuend, numerator.Minuend);
+    }
+
+    /// <summary>
+    /// a / b, or a * (1 / b) as fxc expands smoothstep in SM4: the reciprocal
+    /// divide, then a multiply.
+    /// </summary>
+    private static bool TryGetQuotient(HlslTreeNode node, out HlslTreeNode dividend, out HlslTreeNode divisor)
+    {
+        if (node is DivisionOperation division)
+        {
+            (dividend, divisor) = (division.Dividend, division.Divisor);
+            return true;
+        }
+        if (node is MultiplyOperation multiply)
+        {
+            foreach ((HlslTreeNode factor, HlslTreeNode other) in new[]
+                { (multiply.Factor1, multiply.Factor2), (multiply.Factor2, multiply.Factor1) })
+            {
+                if (factor is DivisionOperation reciprocal && ConstantMatcher.IsOne(reciprocal.Dividend))
+                {
+                    (dividend, divisor) = (other, reciprocal.Divisor);
+                    return true;
+                }
+            }
+        }
+        (dividend, divisor) = (null, null);
+        return false;
     }
 }

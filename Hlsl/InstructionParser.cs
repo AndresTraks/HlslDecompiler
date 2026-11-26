@@ -3519,7 +3519,7 @@ public class InstructionParser
                         case D3D10Opcode.GE:
                             return new GreaterEqualOperation(inputs[0], inputs[1]);
                         case D3D10Opcode.Div:
-                            return new DivisionOperation(inputs[0], inputs[1]);
+                            return new DivisionOperation(inputs[0], inputs[1]) { IsDivideInstruction = true };
                         case D3D10Opcode.And:
                             return CreateLogicalOperation(instruction.Opcode, inputs, instruction);
                         case D3D10Opcode.Or:
@@ -3653,7 +3653,7 @@ public class InstructionParser
                         case D3D10Opcode.DMul:
                             return new MultiplyOperation(inputs[0], inputs[1]);
                         case D3D10Opcode.DDiv:
-                            return new DivisionOperation(inputs[0], inputs[1]);
+                            return new DivisionOperation(inputs[0], inputs[1]) { IsDivideInstruction = true };
                         case D3D10Opcode.DMax:
                             return new MaximumOperation(inputs[0], inputs[1]);
                         case D3D10Opcode.DMin:

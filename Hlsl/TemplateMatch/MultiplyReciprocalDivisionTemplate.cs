@@ -16,7 +16,10 @@ public class MultiplyReciprocalDivisionTemplate : NodeTemplate<MultiplyOperation
     {
         return node switch
         {
-            DivisionOperation division => ConstantMatcher.IsOne(division.Dividend),
+            // A divide instruction's 1 / b was written so: fxc compiles a / b to one
+            // divide, and a * (1 / b) rounds differently.
+            DivisionOperation division => ConstantMatcher.IsOne(division.Dividend)
+                && !division.IsDivideInstruction,
             ReciprocalOperation => node.Outputs.All(reader => reader is MultiplyOperation),
             _ => false,
         };

@@ -2506,7 +2506,8 @@ public sealed class NodeCompiler
                     // rsq is parsed as 1 / sqrt for the templates; one no template
                     // took is written back as rsqrt.
                     if (ConstantMatcher.IsOne(dividend.First())
-                        && divisor.First() is SquareRootOperation)
+                        && divisor.First() is SquareRootOperation
+                        && components.First() is DivisionOperation { IsDivideInstruction: false })
                     {
                         return $"rsqrt({Compile(divisor.Select(d => d.Inputs[0]))})";
                     }

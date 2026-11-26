@@ -2255,6 +2255,9 @@ public class HlslAstWriter : HlslWriter
             // The name goes ahead of the whole statement, so it reads nothing the
             // statement assigns but the old values (`i - t.x`, not `m - n` beside it).
             HashSet<HlslTreeNode> assignedBefore = HlslTreeNode.NewNodeSet();
+            // A stale variable read here can still be of the new value: the finalizer
+            // took which (`m - n` with n assigned to t.x, beside `i - t.x`).
+            HashSet<HlslTreeNode> newValueReaders = HlslTreeNode.NewNodeSet();
             for (int j = 0; j < i; j++)
             {
                 foreach (TempAssignmentNode written in ordered[j].OfType<TempAssignmentNode>())
@@ -2263,6 +2266,19 @@ public class HlslAstWriter : HlslWriter
                     if (!stale.Contains(written.TempVariable))
                     {
                         assignedBefore.Add(written.TempVariable);
+                    }
+                    else
+                    {
+                        newValueReaders.UnionWith(written.NewValueReaders);
+                        // Templates may have folded a reader into the one reading it
+                        // (`x + -t` into `x - t`).
+                        foreach ((HlslTreeNode reduced, HlslTreeNode result) in _templateMatcher.Replacements)
+                        {
+                            if (reduced.Inputs.Any(written.NewValueReaders.Contains))
+                            {
+                                newValueReaders.Add(_templateMatcher.Current(result));
+                            }
+                        }
                     }
                 }
             }
@@ -2283,7 +2299,7 @@ public class HlslAstWriter : HlslWriter
                 }
                 foreach (HlslTreeNode input in HlslTreeNode.TraversableInputs(node).ToList())
                 {
-                    if (stale.Contains(input) && node is not TempAssignmentNode)
+                    if (stale.Contains(input) && node is not TempAssignmentNode && !newValueReaders.Contains(node))
                     {
                         if (!oldValueCopies.TryGetValue(input, out TempVariableNode copy))
                         {

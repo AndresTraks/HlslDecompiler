@@ -343,6 +343,23 @@ public class HlslSimpleWriter : HlslWriter
     }
 
     /// <summary>
+    /// A stored constant's name for the destination lanes of one member run.
+    /// </summary>
+    private string RunConstantName(D3D10Instruction instruction, int mask)
+    {
+        int? previous = _destinationMaskOverride;
+        _destinationMaskOverride = mask;
+        try
+        {
+            return StoredBits(instruction, 3) ?? GetOperandName(instruction, 3);
+        }
+        finally
+        {
+            _destinationMaskOverride = previous;
+        }
+    }
+
+    /// <summary>
     /// A register operand's name with its swizzle replaced: `r0.xyz` with `.y` is
     /// `r0.y`. A reinterpretation keeps its call around the register:
     /// `asfloat(r0.xy)` with `.x` is `asfloat(r0.x)`, not `asfloat(r0.x`.
@@ -3818,6 +3835,10 @@ public class HlslSimpleWriter : HlslWriter
                             : storePerElement == 1 && instruction.GetOperandType(3) == OperandType.Temp
                                 ? StructMemberValue(instruction, buffer,
                                     StructuredByteOffset(instruction) + values[0] * 4, picked[1..])
+                            // A constant names its variable, not its register: a scalar
+                            // in a register's w takes no swizzle.
+                            : storePerElement == 1 && instruction.GetOperandType(3) == OperandType.ConstantBuffer
+                                ? RunConstantName(instruction, values.Aggregate(0, (m, v) => m | (1 << written[v])))
                                 : Reswizzled(valueName, picked);
                         WriteLine("{0} = {1};", name, value);
                     }
@@ -4840,8 +4861,10 @@ public class HlslSimpleWriter : HlslWriter
         }
         else if (registerKey.OperandType == OperandType.ConstantBuffer)
         {
-            // Variables share registers: the component picks the variable (or member).
-            byte component = instruction.GetSourceSwizzleComponents(operandIndex)[0];
+            // Variables share registers: the component picks the variable (or member),
+            // the first one the statement's lanes read.
+            byte component = instruction.GetSourceSwizzleComponents(operandIndex)[
+                _destinationMaskOverride is int lanes ? FirstComponent(lanes) : 0];
             registerName = _registers.GetRegisterName(new RegisterComponentKey(registerKey, component));
             isPackedScalar = _registers.GetRegisterMaskedLength(
                 new RegisterComponentKey(registerKey, component)) == 1;
@@ -4924,8 +4947,16 @@ public class HlslSimpleWriter : HlslWriter
                 {
                     return ApplyModifier(modifier, registerName);
                 }
-                return ApplyModifier(modifier, registerName
-                    + instruction.GetSourceSwizzleNameForMask(operandIndex, _destinationMaskOverride.Value));
+                string laneSwizzle = instruction.GetSourceSwizzleNameForMask(operandIndex, _destinationMaskOverride.Value);
+                if (registerKey.OperandType == OperandType.ConstantBuffer)
+                {
+                    // Within the variable, not the register (Offset at cb0[1].yzw: y is .x).
+                    var first = new RegisterComponentKey(registerKey, instruction.GetSourceSwizzleComponents(operandIndex)[
+                        FirstComponent(_destinationMaskOverride.Value)]);
+                    laneSwizzle = Rebased(laneSwizzle, _registers.GetConstantComponentBase(first),
+                        _registers.GetRegisterMaskedLength(first));
+                }
+                return ApplyModifier(modifier, registerName + laneSwizzle);
             }
 
             int? maskedLength = GetSourceLength(instruction, operandIndex);

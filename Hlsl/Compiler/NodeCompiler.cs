@@ -3008,15 +3008,18 @@ public sealed class NodeCompiler
                     var value3 = CompileBranch(2);
 
                     // `cond ? 1 : 0` is int to HLSL; a float constant branch gets a
-                    // decimal point (the other is promoted by it).
+                    // decimal point (the other is promoted by it). A zero beside integers
+                    // is one of them: the same bits.
+                    bool zeroBesideIntegers(int branch) => AreIntegerConstants(components, 3 - branch)
+                        && components.All(c => c.Inputs[branch] is ConstantNode { Value: 0 });
                     if (AreConstants(components, 1) && AreConstants(components, 2)
                         && (AreFloatConstants(components, 1) || AreFloatConstants(components, 2)))
                     {
-                        if (AreFloatConstants(components, 1))
+                        if (AreFloatConstants(components, 1) && !zeroBesideIntegers(1))
                         {
                             value2 = WithDecimalPoint(value2);
                         }
-                        if (AreFloatConstants(components, 2))
+                        if (AreFloatConstants(components, 2) && !zeroBesideIntegers(2))
                         {
                             value3 = WithDecimalPoint(value3);
                         }
@@ -3090,6 +3093,11 @@ public sealed class NodeCompiler
     private static bool AreConstants(List<HlslTreeNode> components, int inputIndex)
     {
         return components.All(c => c.Inputs[inputIndex] is ConstantNode);
+    }
+
+    private static bool AreIntegerConstants(List<HlslTreeNode> components, int inputIndex)
+    {
+        return components.All(c => c.Inputs[inputIndex] is ConstantNode { IntegerValue: not null });
     }
 
     private static bool AreFloatConstants(List<HlslTreeNode> components, int inputIndex)

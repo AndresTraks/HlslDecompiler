@@ -3229,9 +3229,10 @@ public class InstructionParser
         {
             bool? consumedAsInteger = GetConsumedType(constant, _storedTypes)
                 ?? OutputTypeCarrying(constant);
-            // HLSL has no NaN literal, so NaN bits are an integer.
+            // HLSL has no NaN literal, so NaN bits are an integer; so are a denormal's,
+            // a small integer such as a 0/1 flag, which a float literal prints as 0.
             if (consumedAsInteger == null && constant.IntegerValue == null
-                && float.IsNaN(BitConverter.UInt32BitsToSingle(bits)))
+                && IntegerOperandAnalysis.IsDenormalOrNaN(bits))
             {
                 consumedAsInteger = true;
             }

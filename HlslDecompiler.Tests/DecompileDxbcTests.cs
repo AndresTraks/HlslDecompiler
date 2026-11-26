@@ -537,6 +537,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "precise_values")]
     [TestCase("vs_5_0", "precise_lane")]
     [TestCase("ps_5_0", "tbuffer_register")]
+    [TestCase("ps_5_0", "resources_named_past_a_free_slot")]
     [TestCase("ps_5_0", "sample_position_swizzle")]
     [TestCase("ps_5_0", "array_texel_offsets")]
     [TestCase("ps_5_0", "return_after_nested_if")]

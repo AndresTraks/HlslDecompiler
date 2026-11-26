@@ -870,6 +870,32 @@ public abstract class HlslWriter
             int nextTexture = 0;
             int nextSampler = 0;
             var definitions = _registers.ResourceDefinitions.ToList();
+            // Nor past a free slot below: fxc takes the lowest one no other resource
+            // of its register class names (t2 before t65, with t3 and t64 named).
+            bool IsLowestFree(ResourceDefinition resource, bool isSampler)
+            {
+                HashSet<int> taken = [];
+                foreach (ResourceDefinition other in definitions)
+                {
+                    bool otherIsSampler = other.ShaderInputType == D3DShaderInputType.Sampler;
+                    bool otherIsView = other.ShaderInputType is D3DShaderInputType.Texture or D3DShaderInputType.TBuffer
+                        or D3DShaderInputType.Structured or D3DShaderInputType.ByteAddress;
+                    if (ReferenceEquals(other, resource) || (isSampler ? !otherIsSampler : !otherIsView))
+                    {
+                        continue;
+                    }
+                    for (int i = 0; i < Math.Max(other.BindCount, 1); i++)
+                    {
+                        taken.Add(other.BindPoint + i);
+                    }
+                }
+                int lowest = 0;
+                while (taken.Contains(lowest))
+                {
+                    lowest++;
+                }
+                return resource.BindPoint == lowest;
+            }
             for (int r = 0; r < definitions.Count; r++)
             {
                 var resource = definitions[r];
@@ -899,12 +925,14 @@ public abstract class HlslWriter
                 string slot;
                 if (resource.ShaderInputType == D3DShaderInputType.Texture)
                 {
-                    slot = resource.BindPoint == nextTexture ? "" : $" : register(t{resource.BindPoint})";
+                    slot = resource.BindPoint == nextTexture && IsLowestFree(resource, isSampler: false)
+                        ? "" : $" : register(t{resource.BindPoint})";
                     nextTexture = resource.BindPoint + count;
                 }
                 else if (resource.ShaderInputType == D3DShaderInputType.Sampler)
                 {
-                    slot = resource.BindPoint == nextSampler ? "" : $" : register(s{resource.BindPoint})";
+                    slot = resource.BindPoint == nextSampler && IsLowestFree(resource, isSampler: true)
+                        ? "" : $" : register(s{resource.BindPoint})";
                     nextSampler = resource.BindPoint + count;
                 }
                 else

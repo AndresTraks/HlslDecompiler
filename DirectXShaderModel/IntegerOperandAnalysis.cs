@@ -1381,6 +1381,7 @@ public sealed class IntegerOperandAnalysis
     private bool IsIntegerIndexableTemp(int register, HashSet<RegisterComponentKey> integerRegisters)
     {
         bool anyInteger = false;
+        bool onlyImmediates = true;
         foreach (D3D10Instruction instruction in _shader.Instructions.OfType<D3D10Instruction>())
         {
             if (instruction.Opcode.IsDeclaration() || !instruction.HasDestination)
@@ -1406,6 +1407,7 @@ public sealed class IntegerOperandAnalysis
             {
                 continue;
             }
+            onlyImmediates = false;
             RegisterKey source = instruction.GetParamRegisterKey(1);
             int writeMask = instruction.GetDestinationWriteMask();
             byte[] swizzle = instruction.GetSourceSwizzleComponents(1);
@@ -1424,7 +1426,35 @@ public sealed class IntegerOperandAnalysis
                 }
             }
         }
-        return anyInteger;
+        // Immediates say nothing of their type (a table of ints is `mov x0[0].x,
+        // l(1)`): the registers its loads go to decide.
+        return anyInteger || (onlyImmediates && IsLoadedIntoIntegers(register, integerRegisters));
+    }
+
+    private bool IsLoadedIntoIntegers(int register, HashSet<RegisterComponentKey> integerRegisters)
+    {
+        foreach (D3D10Instruction load in _shader.Instructions.OfType<D3D10Instruction>())
+        {
+            if (load.Opcode != D3D10Opcode.Mov
+                || load.GetOperandType(1) != OperandType.IndexableTemp
+                || load.OperandTokens.GetOperandIndices(1)[0].Immediate != register
+                || load.GetOperandType(0) != OperandType.Temp)
+            {
+                continue;
+            }
+            RegisterKey destination = load.GetParamRegisterKey(0);
+            int writeMask = load.GetDestinationWriteMask();
+            for (int component = 0; component < 4; component++)
+            {
+                var key = new RegisterComponentKey(destination, component);
+                if ((writeMask & (1 << component)) != 0
+                    && integerRegisters.Contains(key) && !IsFloatTouched(key))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private HashSet<RegisterComponentKey> FindIntegerRegisters(ShaderModel shader)

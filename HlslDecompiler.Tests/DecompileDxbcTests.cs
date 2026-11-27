@@ -670,6 +670,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "select_of_shared_floats_read_as_float")]
     [TestCase("ps_5_0", "float_immediate_into_integer_variable")]
     [TestCase("ps_5_0", "integer_bits_beside_float_constants")]
+    [TestCase("ps_5_0", "integer_table_of_immediates")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

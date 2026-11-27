@@ -321,6 +321,12 @@ public abstract class HlslWriter
 
         string methodReturnType = GetMethodReturnType();
         string methodParameters = GetMethodParameters();
+        if (_registers.NamesOutputsAsParameters)
+        {
+            methodParameters = string.Join(", ", new[] { methodParameters }
+                .Where(parameters => parameters.Length != 0)
+                .Concat(OutputsInStructOrder().Select(output => "out " + CompileRegisterDeclaration(output))));
+        }
         string methodSemantic = GetMethodSemantic();
 
         WriteFunction($"{methodReturnType} {EntryName}({methodParameters}){methodSemantic}",
@@ -1235,6 +1241,11 @@ public abstract class HlslWriter
             return;
         }
         _registers.GroupOutputArrays();
+        // The outputs are the entry point's out parameters instead.
+        if (_registers.NamesOutputsAsParameters)
+        {
+            return;
+        }
         // One struct per stream: each stream numbers its registers from o0.
         if (_registers.HasSeveralStreams)
         {
@@ -1285,7 +1296,7 @@ public abstract class HlslWriter
 
     protected string GetMethodReturnType()
     {
-        if (_shader.Type == ShaderType.Geometry)
+        if (_shader.Type == ShaderType.Geometry || _registers.NamesOutputsAsParameters)
         {
             return "void";
         }

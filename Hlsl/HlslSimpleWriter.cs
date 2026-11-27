@@ -26,6 +26,10 @@ public class HlslSimpleWriter : HlslWriter
 
     protected override bool WritesInstructions => true;
 
+    // The local `o` written and returned; out parameters need none.
+    private bool HasOutputVariable =>
+        _registers.MethodOutputRegisters.Count != 0 && !_registers.NamesOutputsAsParameters;
+
     protected override void WriteMethodBody()
     {
         _integerOperandAnalysis = new IntegerOperandAnalysis(_phaseShader);
@@ -40,7 +44,7 @@ public class HlslSimpleWriter : HlslWriter
         _consumedSlots.Clear();
         _consumeCount = 0;
         _destinationMaskOverride = null;
-        if (_registers.MethodOutputRegisters.Count != 0)
+        if (HasOutputVariable)
         {
             if (_registers.HasSeveralStreams)
             {
@@ -110,7 +114,7 @@ public class HlslSimpleWriter : HlslWriter
             }
         }
 
-        if (_registers.MethodOutputRegisters.Count != 0 && _shader.Type != ShaderType.Geometry)
+        if (HasOutputVariable && _shader.Type != ShaderType.Geometry)
         {
             WriteLine();
             WriteLine("return {0};", _registers.OutputVariableName);
@@ -2658,7 +2662,9 @@ public class HlslSimpleWriter : HlslWriter
             return null;
         }
         D3D10RegisterKey registerKey = instruction.GetParamRegisterKey(destinationIndex.Value);
-        if (!registerKey.IsOutput)
+        // An array element at a computed index has one semantic.
+        if (!registerKey.IsOutput
+            || instruction.OperandTokens.GetOperandIndices(destinationIndex.Value) is [{ IsRelative: true }])
         {
             return null;
         }
@@ -4041,7 +4047,7 @@ public class HlslSimpleWriter : HlslWriter
                 break;
             case D3D10Opcode.RetC:
                 WriteLine("if ({0}) return{1};", ZeroTest(instruction, 0),
-                    _registers.MethodOutputRegisters.Count != 0 && _shader.Type != ShaderType.Geometry
+                    HasOutputVariable && _shader.Type != ShaderType.Geometry
                         ? " o"
                         : "");
                 break;
@@ -4049,7 +4055,7 @@ public class HlslSimpleWriter : HlslWriter
                 // Only main's last ret is the closing return, written after the body.
                 if (!ReferenceEquals(instruction, LastMainInstruction()))
                 {
-                    WriteLine(_registers.MethodOutputRegisters.Count != 0 && _shader.Type != ShaderType.Geometry
+                    WriteLine(HasOutputVariable && _shader.Type != ShaderType.Geometry
                         ? $"return {_registers.OutputVariableName};"
                         : "return;");
                 }
@@ -4380,6 +4386,20 @@ public class HlslSimpleWriter : HlslWriter
             int outputMask = instruction.GetWriteMask(operandIndex);
             return _registers.GetRegisterName(
                 new RegisterComponentKey(writtenKey, FirstComponent(outputMask)));
+        }
+        // An output array made by dcl_indexrange, written at a computed index:
+        // `o.weight[i]`, counted from the array's first register.
+        if (operandType == OperandType.Output && operandIndices.Length == 1
+            && _registers.RegisterDeclarations.TryGetValue(
+                new D3D10RegisterKey(OperandType.Output, (int)operandIndices[0].Immediate),
+                out RegisterDeclaration outputElement)
+            && (outputElement.ArrayLength > 1 || outputElement.ArrayElementIndex != 0))
+        {
+            string element = _registers.GetRegisterName(new RegisterComponentKey(
+                outputElement.RegisterKey, FirstComponent(instruction.GetWriteMask(operandIndex))));
+            string outputArray = element[..element.LastIndexOf('[')];
+            int offset = outputElement.ArrayElementIndex;
+            return $"{outputArray}[{(offset == 0 ? index : RegisterState.OffsetIndex(index, offset))}]";
         }
         // Patch constants made one array by dcl_indexrange: `constants.weights[i]`,
         // read at a computed index by a domain shader.
@@ -4839,6 +4859,13 @@ public class HlslSimpleWriter : HlslWriter
         if (ForkPhaseWrittenRegister(instruction, operandIndex) is D3D10RegisterKey writtenRegister)
         {
             registerKey = writtenRegister;
+        }
+        // An output array element written at a computed index is masked by the
+        // register its immediate names.
+        else if (registerKey.OperandType == OperandType.Output
+            && operandIndices is [{ IsRelative: true }])
+        {
+            registerKey = new D3D10RegisterKey(OperandType.Output, (int)operandIndices[0].Immediate);
         }
         string registerName;
         bool isPackedScalar = false;

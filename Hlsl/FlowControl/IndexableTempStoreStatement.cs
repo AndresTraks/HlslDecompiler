@@ -5,12 +5,16 @@ using System.Linq;
 namespace HlslDecompiler.Hlsl.FlowControl;
 
 /// <summary>
-/// `x0[i].xy = value`. A statement because what it overwrites is unknown from the
-/// index, so every earlier read of the array must stay before it.
+/// `x0[i].xy = value`, or `o.weight[i] = value` into an output array. A statement
+/// because what it overwrites is unknown from the index, so every earlier read of
+/// the array must stay before it.
 /// </summary>
 public class IndexableTempStoreStatement : IStatement
 {
     public int Register { get; }
+    /// <summary>The output array's first element when this stores into an output
+    /// array (Index counts from it), else null.</summary>
+    public RegisterDeclaration OutputArray { get; init; }
     public HlslTreeNode Index { get; set; }
     public int[] Components { get; }
     public HlslTreeNode[] Values { get; }

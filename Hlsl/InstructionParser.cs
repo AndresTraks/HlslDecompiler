@@ -303,6 +303,12 @@ public class InstructionParser
             InsertIndexableTempStore(instruction);
         }
         else if (instruction.HasDestination
+            && DynamicOutputArrayElement(instruction, instruction.GetDestinationParamIndex().Value)
+                is RegisterDeclaration outputElement)
+        {
+            InsertOutputArrayStore(instruction, outputElement);
+        }
+        else if (instruction.HasDestination
             && instruction.Opcode != D3D10Opcode.StoreStructured
             && instruction.Opcode != D3D10Opcode.StoreUAVTyped
             && instruction.Opcode != D3D10Opcode.StoreRaw
@@ -4478,6 +4484,63 @@ public class InstructionParser
             register, index, [.. destinationKeys.Select(key => key.ComponentIndex)], values, ActiveOutputs)
         {
             IsIntegerElement = _integerOperandAnalysis.IsIntegerIndexableTemp(register),
+        });
+    }
+
+    /// <summary>
+    /// The element of a dcl_indexrange output array that `o[r0.x + 1]` names by its
+    /// immediate, when the index is computed; null otherwise. Tess factor ranges
+    /// are written by unrolled hull phases at known indices instead.
+    /// </summary>
+    private RegisterDeclaration DynamicOutputArrayElement(D3D10Instruction instruction, int operandIndex)
+    {
+        if (instruction.GetOperandType(operandIndex) != OperandType.Output)
+        {
+            return null;
+        }
+        D3D10OperandTokenCollection.OperandIndex[] indices =
+            instruction.OperandTokens.GetOperandIndices(operandIndex);
+        if (indices.Length != 1 || !indices[0].IsRelative
+            || ResolveRelativeOutputKey(instruction, operandIndex) != null
+            || !_registerState.RegisterDeclarations.TryGetValue(
+                new D3D10RegisterKey(OperandType.Output, (int)indices[0].Immediate),
+                out RegisterDeclaration element)
+            || element.PatchConstantSignature != null
+            || (element.ArrayLength <= 1 && element.ArrayElementIndex == 0))
+        {
+            return null;
+        }
+        return element;
+    }
+
+    // `o.weight[i] = value`: the index counts from the array's first register.
+    private void InsertOutputArrayStore(D3D10Instruction instruction, RegisterDeclaration element)
+    {
+        int destinationIndex = instruction.GetDestinationParamIndex().Value;
+        (OperandType indexType, int indexNumber, byte indexComponent) =
+            instruction.OperandTokens.GetRelativeIndexOperand(destinationIndex, 0);
+        HlslTreeNode index = GetActiveOutput(new RegisterComponentKey(
+            new D3D10RegisterKey(indexType, indexNumber), indexComponent));
+        if (element.ArrayElementIndex != 0)
+        {
+            index = new AddOperation(index, new ConstantNode(element.ArrayElementIndex));
+        }
+        var firstKey = new D3D10RegisterKey(OperandType.Output,
+            ((D3D10RegisterKey)element.RegisterKey).Number - element.ArrayElementIndex);
+        RegisterDeclaration array = _registerState.RegisterDeclarations[firstKey];
+        RegisterComponentKey[] destinationKeys = GetDestinationKeys(instruction).ToArray();
+        HlslTreeNode[] values = [.. destinationKeys.Select(key =>
+        {
+            HlslTreeNode value = instruction.Opcode == D3D10Opcode.Mov
+                ? GetInputs(instruction, key.ComponentIndex)[0]
+                : CreateInstructionTree(instruction, key);
+            return instruction.Saturate ? new SaturateOperation(value) : value;
+        })];
+        InsertStatement(new IndexableTempStoreStatement(
+            -1, index, [.. destinationKeys.Select(key => key.ComponentIndex)], values, ActiveOutputs)
+        {
+            OutputArray = array,
+            IsIntegerElement = array.TypeName.StartsWith("int") || array.TypeName.StartsWith("uint"),
         });
     }
 

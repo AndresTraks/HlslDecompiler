@@ -57,7 +57,7 @@ public class HlslAstWriter : HlslWriter
         _doubleBitsVariables.Clear();
         _loopDepth = 0;
 
-        if (HasOutputStruct)
+        if (HasOutputStruct && !_registers.NamesOutputsAsParameters)
         {
             // One vertex variable per stream: each stream has its own struct.
             foreach (int? stream in _registers.HasSeveralStreams
@@ -88,7 +88,9 @@ public class HlslAstWriter : HlslWriter
 
     private void WriteAst(HlslAst ast)
     {
-        WriteFunctionStatements(ast.Statements, GetMethodReturnType() != "void",
+        // Out parameters are written at the return like a returned struct.
+        WriteFunctionStatements(ast.Statements,
+            GetMethodReturnType() != "void" || _registers.NamesOutputsAsParameters,
             HasOutputStruct, returnRegister: null);
     }
 
@@ -1320,17 +1322,33 @@ public class HlslAstWriter : HlslWriter
     private void WriteIndexableTempStoreStatement(IndexableTempStoreStatement store)
     {
         string index = _compiler.CompileIndexableTempIndex(Reduce(store.Index));
-        int components = _registers.IndexableTemps[store.Register].Components;
-        string mask = store.Components.Length == components
-            ? ""
-            : "." + string.Concat(store.Components.Select(c => "xyzw"[c]));
+        string mask;
+        string target;
+        if (store.OutputArray is RegisterDeclaration array)
+        {
+            // Lanes count from the element's first declared lane (`.y` of a float2 at .zw).
+            int[] lanes = [.. Enumerable.Range(0, 4).Where(c => (array.WriteMask & (1 << c)) != 0)];
+            mask = store.Components.SequenceEqual(lanes)
+                ? ""
+                : "." + string.Concat(store.Components.Select(c => "xyzw"[Array.IndexOf(lanes, c)]));
+            string first = _registers.GetRegisterName(new RegisterComponentKey(array.RegisterKey, lanes[0]));
+            target = $"{first[..first.LastIndexOf('[')]}[{index}]";
+        }
+        else
+        {
+            int components = _registers.IndexableTemps[store.Register].Components;
+            mask = store.Components.Length == components
+                ? ""
+                : "." + string.Concat(store.Components.Select(c => "xyzw"[c]));
+            target = $"x{store.Register}[{index}]";
+        }
         List<HlslTreeNode> values = [.. store.Values.Select(Reduce)];
         string value = !store.IsIntegerElement
             ? _compiler.Compile(values, store.Values.Length)
             : values.All(_compiler.IsFloatValued)
                 ? $"asint({_compiler.Compile(values, store.Values.Length)})"
                 : _compiler.CompileAsInteger(values);
-        WriteLine($"x{store.Register}[{index}]{mask} = {value};");
+        WriteLine($"{target}{mask} = {value};");
     }
 
     private void WriteClipStatement( ClipStatement clip)
@@ -1974,10 +1992,11 @@ public class HlslAstWriter : HlslWriter
         else if (condition != null)
         {
             // Earlier statements wrote the outputs; this only decides to leave.
-            WriteLine($"if ({condition}) return {_registers.OutputVariableName};");
+            WriteLine($"if ({condition}) return{ReturnedOutputs};");
         }
         else
         {
+            string outputPrefix = _registers.NamesOutputsAsParameters ? "" : _registers.OutputVariableName + ".";
             foreach (var rootGroup in TempAssignmentOrder.Sort(
                 outputs.OrderBy(o => OutputOrder(o.Key)).ThenBy(o => o.Key.ComponentIndex),
                 o => o.Value))
@@ -1985,12 +2004,21 @@ public class HlslAstWriter : HlslWriter
                 RegisterDeclaration outputRegister = _registers.GetOutputDeclaration(rootGroup.Key);
                 string componentMask = ComponentMask(outputComponents[rootGroup.Key], outputRegister);
                 string compiled = CompileOutput(rootGroup.Key, rootGroup.Value);
-                WriteLine($"{_registers.OutputVariableName}.{RegisterState.OutputFieldName(outputRegister)}{componentMask} = {compiled};");
+                WriteLine($"{outputPrefix}{RegisterState.OutputFieldName(outputRegister)}{componentMask} = {compiled};");
             }
-            WriteLine();
-            WriteLine($"return {_registers.OutputVariableName};");
+            // A void function ends without one.
+            if (!_registers.NamesOutputsAsParameters
+                || !ReferenceEquals(_functionStatements.LastOrDefault(), returnStatement))
+            {
+                WriteLine();
+                WriteLine($"return{ReturnedOutputs};");
+            }
         }
     }
+
+    // ` o`, or nothing when the outputs are out parameters.
+    private string ReturnedOutputs =>
+        _registers.NamesOutputsAsParameters ? "" : " " + _registers.OutputVariableName;
 
     // Compiled in the output's signature type. An integer output must build an intN,
     // not a floatN: int-to-float-to-int is lossy for large values.

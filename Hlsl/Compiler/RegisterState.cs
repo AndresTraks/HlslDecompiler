@@ -1751,7 +1751,9 @@ public sealed class RegisterState
                 registerComponentKey.RegisterKey, registerComponentKey.ComponentIndex);
             if (outputDeclaration != null)
             {
-                return HasOutputStruct
+                return NamesOutputsAsParameters
+                    ? OutputFieldName(outputDeclaration)
+                    : HasOutputStruct
                     ? StreamVariableName((registerComponentKey.RegisterKey as D3D10RegisterKey)?.Stream)
                         + "." + OutputFieldName(outputDeclaration)
                     : StreamVariableName((registerComponentKey.RegisterKey as D3D10RegisterKey)?.Stream);
@@ -1772,7 +1774,8 @@ public sealed class RegisterState
     public bool HasOutputStruct =>
         MethodOutputRegisters.Count > 1
         || MethodOutputRegisters.Any(output => output.ArrayLength > 1)
-        || _shaderModel.Type == ShaderType.Geometry;
+        || _shaderModel.Type == ShaderType.Geometry
+        || NamesOutputsAsParameters;
 
     private string _inputVariableName;
 
@@ -1814,7 +1817,9 @@ public sealed class RegisterState
         if (registerKey.IsOutput)
         {
             var decl = RegisterDeclarations[registerKey];
-            return HasOutputStruct
+            return NamesOutputsAsParameters
+                ? OutputFieldName(decl)
+                : HasOutputStruct
                 ? OutputVariableName + "." + OutputFieldName(decl)
                 : OutputVariableName;
         }
@@ -2880,6 +2885,26 @@ public sealed class RegisterState
         }
     }
 
+    private bool? _writesOutputAtComputedIndex;
+
+    private bool WritesOutputAtComputedIndex => _writesOutputAtComputedIndex ??=
+        _shaderModel.Instructions.OfType<D3D10Instruction>().Any(instruction =>
+            instruction.HasDestination
+            && instruction.GetOperandType(instruction.GetDestinationParamIndex().Value) == OperandType.Output
+            && instruction.OperandTokens.GetOperandIndices(instruction.GetDestinationParamIndex().Value)
+                is [{ IsRelative: true }]);
+
+    /// <summary>
+    /// fxc indexes an output at run time only as an `out` array parameter: in a
+    /// struct it must unroll the loop. So when an output is written at a computed
+    /// index, every output is an `out` parameter, in register order. A hull
+    /// shader's indexed writes are unrolled fork phases, and a geometry shader
+    /// writes through its stream.
+    /// </summary>
+    public bool NamesOutputsAsParameters =>
+        _shaderModel.Type is ShaderType.Vertex or ShaderType.Domain or ShaderType.Pixel
+        && WritesOutputAtComputedIndex;
+
     // The first element of an output array, written by itself. Not a patch
     // constant, whose index range names its fields already (`edges[0]`).
     public static string OutputFieldName(RegisterDeclaration output)
@@ -3095,9 +3120,15 @@ public sealed class RegisterState
             if (RegisterDeclarations.TryGetValue(key, out RegisterDeclaration element))
             {
                 MethodInputRegisters.Remove(element);
-                // Read by name as an element of the array, not a field of its own;
-                // only inputs, which an output range's tess factor names already are.
-                if (baseKey.OperandType == OperandType.Input)
+                // Named as an element of the array, not a field of its own. A tess
+                // factor range's elements already are (`edges[1]`).
+                bool isOutput = baseKey.OperandType == OperandType.Output
+                    && element.PatchConstantSignature == null;
+                if (isOutput)
+                {
+                    MethodOutputRegisters.Remove(element);
+                }
+                if (baseKey.OperandType == OperandType.Input || isOutput)
                 {
                     element.NameOverride = $"{first.Name}[{offset}]";
                     element.ArrayElementIndex = offset;

@@ -906,6 +906,7 @@ public abstract class HlslWriter
                 }
                 return resource.BindPoint == lowest;
             }
+            Dictionary<ResourceDefinition, ResourceArray> arrays = GroupResourceArrays(definitions);
             for (int r = 0; r < definitions.Count; r++)
             {
                 var resource = definitions[r];
@@ -915,51 +916,111 @@ public abstract class HlslWriter
                 {
                     continue;
                 }
-                // Reflection lists a resource array per element (layers[0], layers[1]);
-                // a run of them in consecutive slots is declared as one array.
                 string name = resource.Name;
                 int count = 1;
-                var element = System.Text.RegularExpressions.Regex.Match(name, @"^(\w+)\[0\]$");
-                if (element.Success)
+                int bindPoint = resource.BindPoint;
+                // An element in its array's declaration (layers[1], layers[2]).
+                bool explicitSlot = false;
+                if (arrays.TryGetValue(resource, out ResourceArray array))
                 {
-                    while (r + count < definitions.Count
-                        && definitions[r + count].Name == $"{element.Groups[1].Value}[{count}]"
-                        && definitions[r + count].ShaderInputType == resource.ShaderInputType
-                        && definitions[r + count].BindPoint == resource.BindPoint + count
-                        && ResourceTypeName(definitions[r + count]) == typeName)
+                    if (!ReferenceEquals(array.First, resource))
                     {
-                        count++;
+                        continue;
                     }
-                    name = $"{element.Groups[1].Value}[{count}]";
+                    name = array.Declarator;
+                    count = array.Length;
+                    bindPoint = array.BindPoint;
+                    explicitSlot = bindPoint != resource.BindPoint;
                 }
                 string slot;
                 if (resource.ShaderInputType == D3DShaderInputType.Texture)
                 {
-                    slot = resource.BindPoint == nextTexture && IsLowestFree(resource, isSampler: false)
-                        ? "" : $" : register(t{resource.BindPoint})";
-                    nextTexture = resource.BindPoint + count;
+                    slot = !explicitSlot && bindPoint == nextTexture && IsLowestFree(resource, isSampler: false)
+                        ? "" : $" : register(t{bindPoint})";
+                    nextTexture = bindPoint + count;
                 }
                 else if (resource.ShaderInputType == D3DShaderInputType.Sampler)
                 {
-                    slot = resource.BindPoint == nextSampler && IsLowestFree(resource, isSampler: true)
-                        ? "" : $" : register(s{resource.BindPoint})";
-                    nextSampler = resource.BindPoint + count;
+                    slot = !explicitSlot && bindPoint == nextSampler && IsLowestFree(resource, isSampler: true)
+                        ? "" : $" : register(s{bindPoint})";
+                    nextSampler = bindPoint + count;
                 }
                 else
                 {
                     bool isView = resource.ShaderInputType is D3DShaderInputType.Structured or D3DShaderInputType.ByteAddress;
-                    slot = $" : register({(isView ? 't' : 'u')}{resource.BindPoint})";
+                    slot = $" : register({(isView ? 't' : 'u')}{bindPoint})";
                 }
                 string coherent = IsGloballyCoherent(resource) ? "globallycoherent " : "";
                 WriteLine($"{coherent}{typeName} {name}{slot};");
                 declared++;
-                r += count - 1;
             }
             if (declared != 0)
             {
                 WriteLine();
             }
         }
+    }
+
+    // Declarator: the name with its lengths (`layers[4]`, `maps[2][3]`); Length: the slots.
+    private sealed record ResourceArray(string Declarator, int Length, int BindPoint, ResourceDefinition First);
+
+    /// <summary>
+    /// Reflection lists a resource array per element it binds (layers[1], layers[3]),
+    /// each at the array's slot plus its index. The elements of one name, type and
+    /// base slot are declared as one array through the last one bound, unless
+    /// another resource sits in a slot the array would cover.
+    /// </summary>
+    private Dictionary<ResourceDefinition, ResourceArray> GroupResourceArrays(
+        IList<ResourceDefinition> definitions)
+    {
+        static char RegisterClass(ResourceDefinition resource) => resource.ShaderInputType switch
+        {
+            D3DShaderInputType.Texture or D3DShaderInputType.TBuffer
+                or D3DShaderInputType.Structured or D3DShaderInputType.ByteAddress => 't',
+            D3DShaderInputType.Sampler => 's',
+            D3DShaderInputType.CBuffer => 'b',
+            _ => 'u',
+        };
+        var elements = definitions
+            .Select(resource => (resource, match: System.Text.RegularExpressions.Regex.Match(
+                resource.Name, @"^(\w+)((?:\[\d+\])+)$")))
+            .Where(e => e.match.Success && e.resource.BindCount <= 1 && ResourceTypeName(e.resource) != null)
+            .Select(e => (e.resource, name: e.match.Groups[1].Value,
+                indices: System.Text.RegularExpressions.Regex.Matches(e.match.Groups[2].Value, @"\d+")
+                    .Select(m => int.Parse(m.Value)).ToArray()))
+            .ToList();
+        var arrays = new Dictionary<ResourceDefinition, ResourceArray>(ReferenceEqualityComparer.Instance);
+        // A sampler array reflects as samplers and textures of one name.
+        foreach (var byName in elements.GroupBy(e => (e.name, e.resource.ShaderInputType, e.indices.Length)))
+        {
+            // Each dimension through its last index bound: any inner lengths that
+            // reach every element put each at its slot, with the base below fixed.
+            int[] lengths = [.. Enumerable.Range(0, byName.Key.Length)
+                .Select(d => byName.Max(e => e.indices[d]) + 1)];
+            int Flat(int[] indices) => indices.Select((index, d) =>
+                index * lengths.Skip(d + 1).Aggregate(1, (product, length) => product * length)).Sum();
+            var first = byName.MinBy(e => Flat(e.indices));
+            int bindPoint = first.resource.BindPoint - Flat(first.indices);
+            int length = lengths.Aggregate(1, (product, l) => product * l);
+            char registerClass = RegisterClass(first.resource);
+            if (bindPoint < 0
+                || byName.Any(e => e.resource.BindPoint - Flat(e.indices) != bindPoint
+                    || ResourceTypeName(e.resource) != ResourceTypeName(first.resource))
+                || definitions.Any(other => !byName.Any(e => ReferenceEquals(e.resource, other))
+                    && RegisterClass(other) == registerClass
+                    && other.BindPoint < bindPoint + length
+                    && other.BindPoint + Math.Max(other.BindCount, 1) > bindPoint))
+            {
+                continue;
+            }
+            var array = new ResourceArray(byName.Key.name + string.Concat(lengths.Select(l => $"[{l}]")),
+                length, bindPoint, first.resource);
+            foreach (var element in byName)
+            {
+                arrays[element.resource] = array;
+            }
+        }
+        return arrays;
     }
 
     // Only the UAV's declaration says so; reflection does not.

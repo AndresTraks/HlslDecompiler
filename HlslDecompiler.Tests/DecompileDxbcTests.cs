@@ -660,6 +660,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "discard_as_first_instruction")]
     [TestCase("vs_5_0", "output_array_at_computed_index")]
     [TestCase("ps_5_0", "struct_in_constants_and_buffer")]
+    [TestCase("cs_5_0", "resource_array_elements_bound_apart")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

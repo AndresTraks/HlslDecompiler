@@ -4101,12 +4101,18 @@ public sealed class NodeCompiler
             }
             // Integer constants into a float variable are fxc's untyped immediates:
             // the float their bits make (`1`, not 1065353216).
+            // Beside float constants too (`float2(1, 1.0's bits)`).
             else if (!tempAssignment.TempVariable.IsInteger && !tempAssignment.TempVariable.IsDouble
+                && components.Any(a => AssignedValue((TempAssignmentNode)a) is ConstantNode { IntegerValue: not null })
                 && components.All(a => AssignedValue((TempAssignmentNode)a) is ConstantNode { IntegerValue: int bits }
-                    && float.IsNormal(BitConverter.Int32BitsToSingle(bits)) || AssignedValue((TempAssignmentNode)a) is ConstantNode { IntegerValue: 0 }))
+                    && float.IsNormal(BitConverter.Int32BitsToSingle(bits))
+                    || AssignedValue((TempAssignmentNode)a) is ConstantNode { IntegerValue: 0 }
+                    || AssignedValue((TempAssignmentNode)a) is ConstantNode { IntegerValue: null }))
             {
-                List<string> floats = [.. components.Select(a => ConstantFormatter.Format(BitConverter.Int32BitsToSingle(
-                    ((ConstantNode)AssignedValue((TempAssignmentNode)a)).IntegerValue.Value)))];
+                List<string> floats = [.. components.Select(a => (ConstantNode)AssignedValue((TempAssignmentNode)a))
+                    .Select(constant => ConstantFormatter.Format(constant.IntegerValue is int bits
+                        ? BitConverter.Int32BitsToSingle(bits)
+                        : constant.Value))];
                 compiled = floats.Distinct().Count() == 1 ? floats[0] : $"float{floats.Count}({string.Join(", ", floats)})";
             }
             // And integers into a float variable are its bits: raw buffer dwords, or

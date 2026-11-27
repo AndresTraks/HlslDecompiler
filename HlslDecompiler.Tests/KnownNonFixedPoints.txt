@@ -155,3 +155,4 @@ reordered hs_5_0/constant_register_beside_an_equal_float
 reworded cs_5_0/reciprocal_divides_kept
 reordered cs_5_0/resource_array_elements_bound_apart
 reworded ps_5_0/float_immediate_into_integer_variable
+reworded ps_5_0/integer_bits_beside_float_constants

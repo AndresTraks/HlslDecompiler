@@ -922,16 +922,23 @@ public sealed class RegisterState
             d.RegisterKey.Equals(baseKey) && (d.WriteMask & (1 << componentIndex)) != 0);
     }
 
+    // Array elements after the first leave MethodOutputRegisters (they are not
+    // fields), but still share their registers with other fields' lanes.
+    private readonly List<RegisterDeclaration> _outputArrayElements = [];
+
+    private IEnumerable<RegisterDeclaration> OutputDeclarations =>
+        MethodOutputRegisters.Concat(_outputArrayElements);
+
     private RegisterDeclaration FindOutputDeclaration(RegisterKey registerKey, int componentIndex)
     {
-        return MethodOutputRegisters.FirstOrDefault(d =>
+        return OutputDeclarations.FirstOrDefault(d =>
             d.RegisterKey.Equals(registerKey) && (d.WriteMask & (1 << componentIndex)) != 0);
     }
 
     public bool IsPackedOutputComponent(RegisterComponentKey registerComponentKey)
     {
         return registerComponentKey.RegisterKey.IsOutput
-            && MethodOutputRegisters.Count(d => d.RegisterKey.Equals(registerComponentKey.RegisterKey)) > 1;
+            && OutputDeclarations.Count(d => d.RegisterKey.Equals(registerComponentKey.RegisterKey)) > 1;
     }
 
     /// <summary>Where a packed output starts, for rebasing its swizzle.</summary>
@@ -2925,7 +2932,8 @@ public sealed class RegisterState
     {
         GroupArrays(MethodOutputRegisters, d =>
             d.RegisterKey is D3D10RegisterKey { OperandType: OperandType.Output }
-            && d.PatchConstantSignature == null);
+            && d.PatchConstantSignature == null,
+            removed: _outputArrayElements);
     }
 
     /// <summary>
@@ -2955,7 +2963,8 @@ public sealed class RegisterState
     private static void GroupArrays(
         IList<RegisterDeclaration> declarations,
         Func<RegisterDeclaration, bool> eligible,
-        Func<RegisterDeclaration, bool> dynamicallyRead = null)
+        Func<RegisterDeclaration, bool> dynamicallyRead = null,
+        List<RegisterDeclaration> removed = null)
     {
         static int Register(RegisterDeclaration d) => ((D3D10RegisterKey)d.RegisterKey).GetGSBaseKey().Number;
         List<RegisterDeclaration> candidates = [.. declarations.Where(d => eligible(d)
@@ -2990,9 +2999,18 @@ public sealed class RegisterState
                 continue;
             }
             string name = elements[0][0].Name;
+            // After another field in its registers (at .zw): an array starts a
+            // register of its own, and only a matrix's rows pack in there.
+            OperandType operandType = ((D3D10RegisterKey)elements[0][0].RegisterKey).OperandType;
+            bool sharesRegisters = elements.Count <= 4 && (elements[0][0].WriteMask & 1) == 0
+                && elements.Any(element => declarations.Any(other =>
+                !group.Contains(other)
+                && other.RegisterKey is D3D10RegisterKey otherKey && otherKey.OperandType == operandType
+                && Register(other) == Register(element[0])));
             foreach (RegisterDeclaration first in elements[0])
             {
                 first.ArrayLength = elements.Count;
+                first.IsMatrixRows = sharesRegisters;
             }
             for (int i = 1; i < elements.Count; i++)
             {
@@ -3001,6 +3019,7 @@ public sealed class RegisterState
                     element.NameOverride = $"{name}[{i}]";
                     element.ArrayElementIndex = i;
                     declarations.Remove(element);
+                    removed?.Add(element);
                 }
             }
         }
@@ -3127,6 +3146,7 @@ public sealed class RegisterState
                 if (isOutput)
                 {
                     MethodOutputRegisters.Remove(element);
+                    _outputArrayElements.Add(element);
                 }
                 if (baseKey.OperandType == OperandType.Input || isOutput)
                 {

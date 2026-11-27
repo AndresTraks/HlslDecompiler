@@ -1565,6 +1565,15 @@ public abstract class HlslWriter
     private string CompileRegisterDeclaration(RegisterDeclaration input)
     {
         string subscript = input.ArrayLength > 1 ? $"[{input.ArrayLength}]" : "";
+        if (input.IsMatrixRows
+            && System.Text.RegularExpressions.Regex.Match(input.ValueTypeName, @"^([a-z]+?)([1-4]?)$")
+                is { Success: true } vector)
+        {
+            string modifiers = input.TypeName[..^input.ValueTypeName.Length];
+            string columns = vector.Groups[2].Value.Length == 0 ? "1" : vector.Groups[2].Value;
+            return $"{modifiers}row_major {vector.Groups[1].Value}{input.ArrayLength}x{columns} "
+                + $"{input.Name} : {input.Semantic}";
+        }
         if (_shader.CentroidInSemantic && input.ResultModifier.HasFlag(ResultModifier.Centroid))
         {
             return $"{input.InterpolationModifier}{input.ValueTypeName} {input.Name}{subscript} : {input.Semantic}_centroid";

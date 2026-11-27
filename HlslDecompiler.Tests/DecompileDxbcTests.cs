@@ -673,6 +673,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "integer_table_of_immediates")]
     [TestCase("ps_5_0", "globals_placed_by_register")]
     [TestCase("ps_5_0", "gather_programmable_immediate_offsets")]
+    [TestCase("vs_5_0", "output_arrays_sharing_registers")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

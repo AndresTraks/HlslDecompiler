@@ -216,6 +216,13 @@ public class RegisterDeclaration
     public int ArrayLength { get; set; } = 1;
 
     /// <summary>
+    /// The array is declared as a row_major matrix of ArrayLength rows: its
+    /// elements share registers with another field's lanes, which fxc packs a
+    /// matrix's rows beside but never an array's elements. `x[1]` reads the same.
+    /// </summary>
+    public bool IsMatrixRows { get; set; }
+
+    /// <summary>
     /// This register's element in the array its run was made into: 0 for the
     /// first (which carries ArrayLength), 2 for `edge[2]`.
     /// </summary>

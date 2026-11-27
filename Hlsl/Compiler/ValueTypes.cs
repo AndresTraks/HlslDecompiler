@@ -359,6 +359,18 @@ internal static class ValueTypes
                     false when (select.Source1 as ConstantNode ?? (ConstantNode)select.Source2).IntegerValue == null => false,
                     _ => null,
                 },
+            // Two integer loads make an integer (`movc` of two raw loads): the
+            // memory says, where computed arms leave it to the readers.
+            MoveConditionalOperation
+            {
+                Source1: LoadStructuredNode or ResourceLoadNode or IndexableTempLoadNode,
+                Source2: LoadStructuredNode or ResourceLoadNode or IndexableTempLoadNode,
+            } select
+                => (MadeType(select.Source1), MadeType(select.Source2)) switch
+                {
+                    (true, true) => true,
+                    _ => null,
+                },
             // A comparison makes a mask (all ones or zeroes), an integer.
             ComparisonNode => true,
             // As do conditions combined: `lt; lt; and` is a mask, not a float.

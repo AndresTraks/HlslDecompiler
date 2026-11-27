@@ -667,6 +667,7 @@ public class DecompileDxbcTests
     [TestCase("vs_5_0", "comparison_into_integer_output")]
     [TestCase("ps_5_0", "loop_steps_before_reading_its_counter")]
     [TestCase("cs_5_0", "counter_call_result_unused")]
+    [TestCase("cs_5_0", "select_of_shared_floats_read_as_float")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

@@ -10,7 +10,10 @@ public class LengthTemplate : IGroupTemplate
         {
             if (NodeGrouper.AreNodesEquivalent(dot.X, dot.Y))
             {
-                return new LengthContext(new GroupNode(new List<HlslTreeNode>(dot.X.Inputs).ToArray()));
+                return new LengthContext(new GroupNode(new List<HlslTreeNode>(dot.X.Inputs).ToArray()))
+                {
+                    IsReciprocalRoot = sqrt.IsReciprocalRoot,
+                };
             }
         }
         return null;
@@ -19,6 +22,6 @@ public class LengthTemplate : IGroupTemplate
     public HlslTreeNode Reduce(HlslTreeNode node, IGroupContext groupContext)
     {
         var lengthContext = groupContext as LengthContext;
-        return new LengthOperation(lengthContext.Value);
+        return new LengthOperation(lengthContext.Value) { IsReciprocalRoot = lengthContext.IsReciprocalRoot };
     }
 }

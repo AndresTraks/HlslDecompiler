@@ -2528,6 +2528,19 @@ public sealed class NodeCompiler
                     {
                         return $"rsqrt({Compile(divisor.Select(d => d.Inputs[0]))})";
                     }
+                    // So is one by an rsq's length that normalize did not take
+                    // (`normalize(v).xyz` of a float4 v): SM4 divides by a length. SM3
+                    // has no divide, so its a / length(v) is the rsq it was.
+                    if (!_registers.IsShaderModel3OrEarlier
+                        && divisor.First() is LengthOperation { IsReciprocalRoot: true } rootLength
+                        && divisor.All(d => ReferenceEquals(d, rootLength)))
+                    {
+                        string factor = Compile(dividend);
+                        string vector = Compile([rootLength.Inputs[0]]);
+                        return string.Format(
+                            AssociativityTester.TestForMultiplication(dividend.First()) ? "{0} * rsqrt(dot({1}, {1}))" : "({0}) * rsqrt(dot({1}, {1}))",
+                            factor, vector);
+                    }
                     // A multiply by an rsq is one too: a / sqrt(x) is a sqrt and a div.
                     if (divisor.All(d => d is SquareRootOperation { IsReciprocalRoot: true }))
                     {

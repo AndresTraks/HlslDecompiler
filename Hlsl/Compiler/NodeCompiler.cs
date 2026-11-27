@@ -4090,6 +4090,15 @@ public sealed class NodeCompiler
             {
                 compiled = $"asint({compiled})";
             }
+            // A float immediate moved into an integer variable is its bits: the
+            // variable is read back with asfloat, where 10 would be a denormal.
+            else if (tempAssignment.TempVariable.IsInteger && !tempAssignment.TempVariable.IsDouble
+                && components.All(a => AssignedValue((TempAssignmentNode)a) is ConstantNode { IntegerValue: null } constant
+                    && float.IsNormal(constant.Value)))
+            {
+                compiled = CompileIntegers([.. components.Select(a =>
+                    BitConverter.SingleToInt32Bits(((ConstantNode)AssignedValue((TempAssignmentNode)a)).Value))]);
+            }
             // Integer constants into a float variable are fxc's untyped immediates:
             // the float their bits make (`1`, not 1065353216).
             else if (!tempAssignment.TempVariable.IsInteger && !tempAssignment.TempVariable.IsDouble

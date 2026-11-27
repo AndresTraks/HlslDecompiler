@@ -32,6 +32,13 @@ public class RoundTripCostTests
             + "(icb[r0.x + 1]); written back as one int4 array indexed `t0 + 1` "
             + "it computes the three field indices with an imad. Splitting the "
             + "rows into one array per field, as before, read the wrong rows."),
+        ["ps_5_0/float_immediate_into_integer_variable"] = (36,
+            "One instruction, and it is the variable's initializer. The original "
+            + "leaves the returned value's register unset on the path that does not "
+            + "return; the decompilation declares it `int t0 = 0`, which fxc writes "
+            + "as an else that moves 0. The fixture is for the value itself: the "
+            + "10.0 moved into that int variable was written as 10, a denormal "
+            + "when read back with asfloat, rather than its bits."),
         ["cs_5_0/struct_flags"] = (12,
             "One instruction, and it is the load of the struct. The original "
             + "reads pos and life with one sixteen byte load; read back, life is "

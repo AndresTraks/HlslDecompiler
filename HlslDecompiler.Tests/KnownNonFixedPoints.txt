@@ -154,3 +154,4 @@ reworded cs_5_0/loop_carried_float_and_flag_in_one_register
 reordered hs_5_0/constant_register_beside_an_equal_float
 reworded cs_5_0/reciprocal_divides_kept
 reordered cs_5_0/resource_array_elements_bound_apart
+reworded ps_5_0/float_immediate_into_integer_variable

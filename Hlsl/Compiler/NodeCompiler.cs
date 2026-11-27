@@ -3851,7 +3851,11 @@ public sealed class NodeCompiler
                 extraArguments += CompileSampleOffsets(textureLoad.SampleOffsets, textureDefinition);
                 if (textureLoad.Controls.HasFlag(TextureLoadControls.ProgrammableOffset))
                 {
-                    extraArguments += $", {CompileAsInteger(textureLoad.Offsets.ToList())}";
+                    // An immediate offset is integer bits (`l(-9, -8)`), not floats.
+                    extraArguments += textureLoad.Offsets.All(offset => offset is ConstantNode)
+                        ? $", {CompileIntegers([.. textureLoad.Offsets.Cast<ConstantNode>().Select(constant =>
+                            constant.IntegerValue ?? BitConverter.SingleToInt32Bits(constant.Value))])}"
+                        : $", {CompileAsInteger(textureLoad.Offsets.ToList())}";
                 }
                 return $"{textureDefinition.Name}.{method}({samplerDefinition.Name}, {texcoords}{extraArguments}){swizzle}";
             }

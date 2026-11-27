@@ -157,3 +157,4 @@ reordered cs_5_0/resource_array_elements_bound_apart
 reworded ps_5_0/float_immediate_into_integer_variable
 reworded ps_5_0/integer_bits_beside_float_constants
 reordered ps_5_0/integer_table_of_immediates
+reordered ps_5_0/gather_programmable_immediate_offsets

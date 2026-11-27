@@ -3571,10 +3571,15 @@ public class HlslSimpleWriter : HlslWriter
                         _ => compares ? "GatherCmp" : "Gather",
                     };
                     string compared = compares ? $", {GetOperandName(instruction, 5)}" : "";
+                    // An immediate offset is integer bits, not floats.
+                    string offset = instruction.GetOperandType(2) == OperandType.Immediate32
+                        ? ImmediateLaneBits(instruction, 2,
+                            [.. instruction.GetSourceSwizzleComponents(2).Take(2).Select(c => (int)c)])
+                        : GetOperandName(instruction, 2);
                     WriteResult(instruction, "{0} = {1}.{2}({3}, {4}{5}, {6}){7};",
                         GetOperandName(instruction, 0), GetOperandName(instruction, 3),
                         method, GetOperandName(instruction, 4), GetOperandName(instruction, 1),
-                        compared, GetOperandName(instruction, 2),
+                        compared, offset,
                         GetResourceSwizzle(instruction));
                     break;
                 }

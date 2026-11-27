@@ -761,6 +761,10 @@ public class HlslAstWriter : HlslWriter
         {
             WriteAtomicStatement(atomic);
         }
+        else if (statement is CounterCallStatement counterCall)
+        {
+            WriteLine($"{_compiler.Compile(counterCall.Counter)};");
+        }
         else if (statement is ClipStatement clip)
         {
             WriteClipStatement(clip);

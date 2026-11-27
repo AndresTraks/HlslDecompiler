@@ -190,6 +190,7 @@ public class InstructionParser
         ParsedIdioms.Recover(_registerState,
             [_statements, .. (linkageBodies ?? []).Select(body => body.Item2)]);
         ResolvePolymorphicImmediates();
+        KeepUnreadCounterCalls();
         _registerState.PlanConstantRegisters();
         _registerState.OrderInputsByRegister();
         return new HlslAst(_statements, _registerState, _doubleValues)
@@ -198,6 +199,65 @@ public class InstructionParser
             LinkageBodies = linkageBodies,
             StandardMsadWindows = _standardMsadWindows,
         };
+    }
+
+    // Counter calls on plain UAVs and the statement each was made in.
+    private readonly List<(BufferCounterNode Counter, IStatement MadeIn)> _counterCalls = [];
+
+    /// <summary>
+    /// A counter call is a value, written where it is read; one nothing reads
+    /// still moves the counter, so it gets a statement after the one it was made in.
+    /// Read means reached from a held value or an output register.
+    /// </summary>
+    private void KeepUnreadCounterCalls()
+    {
+        if (_counterCalls.Count == 0)
+        {
+            return;
+        }
+        List<HlslTreeNode> roots = [];
+        new StatementVisitor(_statements).Visit(statement =>
+        {
+            roots.AddRange(statement.HeldNodes.Where(node => node != null));
+            roots.AddRange(statement.Outputs.Where(output => output.Key.RegisterKey.IsOutput)
+                .Select(output => output.Value));
+        });
+        foreach ((BufferCounterNode counter, IStatement madeIn) in _counterCalls)
+        {
+            if (counter.IsInputOf(roots) || FindSequence(_statements, madeIn) is not IList<IStatement> sequence)
+            {
+                continue;
+            }
+            int index = sequence.IndexOf(madeIn);
+            sequence.Insert(index + 1, new CounterCallStatement(counter, madeIn.Outputs));
+        }
+    }
+
+    // The statement list holding the statement, searched through nested blocks.
+    private static IList<IStatement> FindSequence(IList<IStatement> statements, IStatement target)
+    {
+        if (statements.Contains(target))
+        {
+            return statements;
+        }
+        foreach (IStatement statement in statements)
+        {
+            IEnumerable<IList<IStatement>> bodies = statement switch
+            {
+                IfStatement ifStatement => [ifStatement.TrueBody, ifStatement.FalseBody],
+                LoopStatement loop => [loop.Body],
+                SwitchStatement switchStatement => switchStatement.Cases.Select(c => c.Body),
+                _ => [],
+            };
+            foreach (IList<IStatement> body in bodies.Where(body => body != null))
+            {
+                if (FindSequence(body, target) is IList<IStatement> found)
+                {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private void ParseInstruction(D3D9Instruction instruction)
@@ -676,6 +736,10 @@ public class InstructionParser
                         SetActiveOutput(
                             new RegisterComponentKey(slotKey, FirstWrittenComponent(instruction)),
                             slot);
+                        if (slot is BufferCounterNode decrement)
+                        {
+                            _counterCalls.Add((decrement, ActiveStatement));
+                        }
                         break;
                     }
                 case D3D10Opcode.ImmAtomicAlloc:
@@ -693,6 +757,10 @@ public class InstructionParser
                         SetActiveOutput(
                             new RegisterComponentKey(allocKey, FirstWrittenComponent(instruction)),
                             appendSlot);
+                        if (appendSlot is BufferCounterNode increment)
+                        {
+                            _counterCalls.Add((increment, ActiveStatement));
+                        }
                         break;
                     }
                 case D3D10Opcode.AtomicIAdd:

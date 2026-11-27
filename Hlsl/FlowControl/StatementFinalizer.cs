@@ -1546,6 +1546,7 @@ public class StatementFinalizer
             || lastStatement is StoreTypedStatement
             || lastStatement is BufferAppendStatement
             || lastStatement is AtomicStatement
+            || lastStatement is CounterCallStatement
             || lastStatement is IndexableTempStoreStatement
             || lastStatement is RestartStripStatement
             || lastStatement is SyncStatement)

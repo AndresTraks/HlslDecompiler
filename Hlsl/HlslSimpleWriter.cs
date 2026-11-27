@@ -4589,6 +4589,14 @@ public class HlslSimpleWriter : HlslWriter
                 return indexed.Name;
             }
         }
+        // One matrix: the index picks its register, a row (or a column).
+        if (declaration.TypeInfo.Rows > 1 && declaration.TypeInfo.NumElements <= 1)
+        {
+            string register = elementOffset == 0 ? index : $"{index} + {elementOffset}";
+            return declaration.TypeInfo.ParameterClass == ParameterClass.MatrixRows
+                ? $"{declaration.Name}[{register}]"
+                : $"transpose({declaration.Name})[{register}]";
+        }
         if (declaration.TypeInfo.Rows > 1)
         {
             // Matrix array: the index counts registers, so divide by the row count.

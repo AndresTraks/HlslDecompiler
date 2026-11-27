@@ -3629,6 +3629,21 @@ public sealed class NodeCompiler
                         promoteToVectorSize, indexedMember.ComponentBase);
                     return $"{indexedMember.Name}{swizzle}";
                 }
+                // One matrix: the index picks its register, a row (or a column).
+                if (constantBufferArray.TypeInfo.Rows > 1 && constantBufferArray.TypeInfo.NumElements <= 1)
+                {
+                    string register = index;
+                    if (elementOffset != 0)
+                    {
+                        register = RegisterState.OffsetIndex(register, elementOffset);
+                    }
+                    int lane = swizzle.Length == 2 && swizzle[0] == '.' ? "xyzw".IndexOf(swizzle[1]) : -1;
+                    return constantBufferArray.TypeInfo.ParameterClass == ParameterClass.MatrixRows
+                        ? $"{arrayName}[{register}]{swizzle}"
+                        : lane >= 0
+                            ? $"{arrayName}[{lane}][{register}]"
+                            : $"transpose({arrayName})[{register}]{swizzle}";
+                }
                 if (constantBufferArray.TypeInfo.Rows > 1)
                 {
                     // Array of matrices: element = index / rows, then the row.

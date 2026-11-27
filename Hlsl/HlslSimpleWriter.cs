@@ -3749,7 +3749,13 @@ public class HlslSimpleWriter : HlslWriter
             case D3D10Opcode.StoreUAVTyped:
                 WriteLine("{0}[{1}] = {2};", GetOperandName(instruction, 0),
                     GetOperandName(instruction, 1),
-                    StoredBits(instruction, 2) ?? GetOperandName(instruction, 2));
+                    StoredBits(instruction, 2)
+                        // An integer view takes an immediate's bits, not a float of them.
+                        ?? (instruction.GetOperandType(2) == OperandType.Immediate32
+                            && GetConsumedKind(instruction, 2) == ValueKind.Integer
+                                ? ImmediateBits(instruction, 2)
+                                : null)
+                        ?? GetOperandName(instruction, 2));
                 break;
             case D3D10Opcode.StoreStructured:
                 {

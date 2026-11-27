@@ -1765,9 +1765,14 @@ public sealed class RegisterState
     /// <summary>"o", unless a global already has that name.</summary>
     public string OutputVariableName => _outputVariableName ??= UnusedName("o");
 
-    /// <summary>A geometry shader always writes a struct to its stream.</summary>
+    /// <summary>
+    /// A geometry shader always writes a struct to its stream. A lone output
+    /// array is a struct member too: a function cannot return an array.
+    /// </summary>
     public bool HasOutputStruct =>
-        MethodOutputRegisters.Count > 1 || _shaderModel.Type == ShaderType.Geometry;
+        MethodOutputRegisters.Count > 1
+        || MethodOutputRegisters.Any(output => output.ArrayLength > 1)
+        || _shaderModel.Type == ShaderType.Geometry;
 
     private string _inputVariableName;
 

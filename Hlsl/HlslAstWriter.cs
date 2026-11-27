@@ -870,7 +870,7 @@ public class HlslAstWriter : HlslWriter
 
         // With one output register there is no struct: the return writes the value.
         // A geometry shader still writes its struct, which it appends.
-        if (_shader.Type != ShaderType.Geometry && _registers.MethodOutputRegisters.Count <= 1)
+        if (!_registers.HasOutputStruct)
         {
             foreach (var group in tempGroups)
             {

@@ -1289,8 +1289,8 @@ public abstract class HlslWriter
         {
             return "void";
         }
-        // Always a struct: the tessellation factors span registers.
-        if (_hullFunction == HullFunction.PatchConstant)
+        // A patch constant function always has one: the tessellation factors span registers.
+        if (HasOutputStruct)
         {
             return GetOutputStructureName();
         }
@@ -1307,8 +1307,7 @@ public abstract class HlslWriter
     /// writes vertices through the stream.
     /// </summary>
     protected bool HasOutputStruct =>
-        _registers.MethodOutputRegisters.Count > 1
-        || _shader.Type == ShaderType.Geometry
+        _registers.HasOutputStruct
         || _hullFunction == HullFunction.PatchConstant;
 
     private string GetMethodSemantic()

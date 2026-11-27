@@ -731,7 +731,10 @@ public abstract class HlslWriter
             List<D3D10ConstantDeclaration> globals = [.. _registers.ConstantDeclarations
                 .OfType<D3D10ConstantDeclaration>().Where(IsGlobal)
                 .DistinctBy(declaration => declaration.Name)];
-            bool placesGlobals = globals.Count != 0 && NeedsPackOffset(globals);
+            // Only if every global can be placed: fxc puts unplaced globals after
+            // every placed register, not in their free lanes.
+            bool placesGlobals = globals.Count != 0 && NeedsPackOffset(globals)
+                && globals.All(global => global.VariableOffset % 16 == 0);
             foreach (ConstantDeclaration declaration in _registers.ConstantDeclarations)
             {
                 // Written in their blocks below.

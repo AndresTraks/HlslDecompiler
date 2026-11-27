@@ -722,18 +722,32 @@ public abstract class HlslWriter
             // The constant table lists a variable once per register set (i# and c#).
             var declaredNames = new HashSet<string>();
             int written = 0;
+            bool IsGlobal(ConstantDeclaration declaration) =>
+                !(declaration is D3D10ConstantDeclaration { IsTextureBuffer: true }
+                    || IsNamedBuffer(declaration) || IsClassMember(declaration)
+                    || IsInterfaceVariable(declaration));
+            // Globals take no packoffset, but `register(c1)` puts one at a register's
+            // start, where default packing would not (`int y; int x;` with x at c1).
+            List<D3D10ConstantDeclaration> globals = [.. _registers.ConstantDeclarations
+                .OfType<D3D10ConstantDeclaration>().Where(IsGlobal)
+                .DistinctBy(declaration => declaration.Name)];
+            bool placesGlobals = globals.Count != 0 && NeedsPackOffset(globals);
             foreach (ConstantDeclaration declaration in _registers.ConstantDeclarations)
             {
                 // Written in their blocks below.
-                if (declaration is D3D10ConstantDeclaration { IsTextureBuffer: true }
-                    || IsNamedBuffer(declaration) || IsClassMember(declaration)
-                    || IsInterfaceVariable(declaration))
+                if (!IsGlobal(declaration))
                 {
                     continue;
                 }
                 if (declaredNames.Add(declaration.Name))
                 {
-                    WriteLine(compiler.Compile(declaration));
+                    string compiled = compiler.Compile(declaration);
+                    if (placesGlobals && declaration is D3D10ConstantDeclaration { VariableOffset: int offset }
+                        && offset % 16 == 0 && !compiled.Contains(" : "))
+                    {
+                        compiled = compiled.TrimEnd(';') + $" : register(c{offset / 16});";
+                    }
+                    WriteLine(compiled);
                     written++;
                 }
             }

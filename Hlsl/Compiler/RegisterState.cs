@@ -742,7 +742,11 @@ public sealed class RegisterState
         return null;
     }
 
-    public string ApplyStructuredElementRow(RegisterKey resourceKey, string element, int byteOffset)
+    /// <param name="components">The dwords read past the offset, in the order the
+    /// load's swizzle takes them (`t0.yxz` reads the row's second dword first);
+    /// null for the row alone, which the caller swizzles.</param>
+    public string ApplyStructuredElementRow(RegisterKey resourceKey, string element, int byteOffset,
+        IList<int> components = null)
     {
         ResourceDefinition resource = FindStructuredBuffer(resourceKey);
         if (resource?.ElementType == null || resource.ElementType.Rows <= 1)
@@ -750,9 +754,21 @@ public sealed class RegisterState
             return element;
         }
         // Rows are packed tight (12 bytes for a float3x3), not a register apart.
-        int bytesPerRow = GetRegisterFloatCount(resource.ElementType) * 4;
+        int floatsPerRow = GetRegisterFloatCount(resource.ElementType);
         string matrix = $"transpose({element})";
-        return $"{matrix}[{byteOffset / bytesPerRow}]";
+        if (components == null)
+        {
+            return $"{matrix}[{byteOffset / (floatsPerRow * 4)}]";
+        }
+        List<(int Row, int Lane)> reached = [.. components.Select(c =>
+            ((byteOffset / 4 + c) / floatsPerRow, (byteOffset / 4 + c) % floatsPerRow))];
+        if (reached.Any(r => r.Row != reached[0].Row))
+        {
+            return $"float{reached.Count}({string.Join(", ", reached.Select(r => $"{matrix}[{r.Row}].{"xyzw"[r.Lane]}"))})";
+        }
+        bool wholeRow = reached.Select(r => r.Lane).SequenceEqual(Enumerable.Range(0, floatsPerRow));
+        return $"{matrix}[{reached[0].Row}]"
+            + (wholeRow ? "" : "." + string.Concat(reached.Select(r => "xyzw"[r.Lane])));
     }
     public IDictionary<RegisterKey, RegisterInputNode> Samplers { get; } = new Dictionary<RegisterKey, RegisterInputNode>();
 

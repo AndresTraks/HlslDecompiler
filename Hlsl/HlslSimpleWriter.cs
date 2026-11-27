@@ -3304,7 +3304,7 @@ public class HlslSimpleWriter : HlslWriter
                         break;
                     }
                     string readElement = _registers.NameStructuredMembers(buffer, element, offset, read)
-                        ?? _registers.ApplyStructuredElementRow(buffer, element, offset);
+                        ?? _registers.ApplyStructuredElementRow(buffer, element, offset, read);
                     // A scalar/vector element: the byte offset selects components (offset
                     // 12 of a uint4 is .w; offset 8 of a double2 is .y).
                     if (readElement == element)

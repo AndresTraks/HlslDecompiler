@@ -2847,6 +2847,20 @@ public sealed class NodeCompiler
                             memberComponents,
                             componentBase: -memberBase);
                     }
+                    // A double takes two components; the swizzle names values.
+                    int loadPerElement = _registers.GetStructuredComponentsPerElement(resourceKey);
+                    // A matrix element: the rows the lanes reach, swizzled within one
+                    // (a load may span two: 16 bytes of a float3x3).
+                    if (loadPerElement == 1)
+                    {
+                        List<int> lanes = [.. components.Select(g => ((IHasComponentIndex)g.Inputs[2]).ComponentIndex)];
+                        string rows = _registers.ApplyStructuredElementRow(resourceKey, element,
+                            load.ElementByteOffset, lanes);
+                        if (!ReferenceEquals(rows, element))
+                        {
+                            return rows;
+                        }
+                    }
                     string row = _registers.ApplyStructuredElementRow(resourceKey, element,
                         load.ElementByteOffset);
                     // For a scalar or vector element the offset selects a component
@@ -2854,8 +2868,6 @@ public sealed class NodeCompiler
                     int componentBase = ReferenceEquals(row, element)
                         ? -load.ElementByteOffset / 4
                         : 0;
-                    // A double takes two components; the swizzle names values.
-                    int loadPerElement = _registers.GetStructuredComponentsPerElement(resourceKey);
                     return row + GetAstSourceSwizzleName(
                         components.Select(g => (IHasComponentIndex)g.Inputs[2]),
                         _registers.GetRegisterMaskedLength(resourceKey) / loadPerElement,

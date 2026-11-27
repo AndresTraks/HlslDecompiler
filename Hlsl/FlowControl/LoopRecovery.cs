@@ -133,7 +133,8 @@ public static class LoopRecovery
                 }
             }
         }
-        if (increment.Assignment == null)
+        if (increment.Assignment == null
+            || (stepStatement == null && IsSteppedValueRead(loop.Body, guardIndex, increment.Assignment)))
         {
             return;
         }
@@ -242,6 +243,38 @@ public static class LoopRecovery
             }
         });
         return read;
+    }
+
+    /// <summary>
+    /// Whether the body reads the stepped value itself (`v >> 1`), not only the
+    /// variable before the step: fxc can step first (`idx >>= 1; load(idx)`), and
+    /// the for header's increment runs after the body. A read through the variable
+    /// was recorded as the step's new value reader when it was rewired.
+    /// </summary>
+    private static bool IsSteppedValueRead(IList<IStatement> body, int guardIndex, TempAssignmentNode step)
+    {
+        if (step.NewValueReaders.Count == 0)
+        {
+            return false;
+        }
+        // The guard and what computes it read the step of the iteration before.
+        List<HlslTreeNode> written = [];
+        new StatementVisitor([.. body.Skip(guardIndex + 1)]).Visit(statement =>
+        {
+            foreach (var output in statement.Outputs)
+            {
+                // Carried on unchanged is not a read.
+                if (output.Value == null || ReferenceEquals(output.Value, step)
+                    || (statement.Inputs.TryGetValue(output.Key, out HlslTreeNode input)
+                        && ReferenceEquals(input, output.Value)))
+                {
+                    continue;
+                }
+                written.Add(output.Value);
+            }
+            written.AddRange(statement.HeldNodes.Where(node => node != null));
+        });
+        return step.NewValueReaders.Any(reader => reader.IsInputOf(written));
     }
 
     private static bool IsUsedAfter(IList<IStatement> statements, int loopIndex, TempVariableNode variable)

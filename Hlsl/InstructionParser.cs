@@ -51,7 +51,9 @@ public class InstructionParser
         new(ReferenceEqualityComparer.Instance);
 
     private IStatement ActiveStatement => _currentStatements.Count != 0 ? _currentStatements.Peek() : null;
-    private IDictionary<RegisterComponentKey, HlslTreeNode> ActiveOutputs => ActiveStatement?.Outputs;
+    // Before the first statement nothing has been written yet.
+    private IDictionary<RegisterComponentKey, HlslTreeNode> ActiveOutputs =>
+        ActiveStatement?.Outputs ?? new Dictionary<RegisterComponentKey, HlslTreeNode>();
     private IList<IStatement> ActiveStatementSequence
     {
         get

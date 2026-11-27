@@ -1788,6 +1788,26 @@ public sealed class RegisterState
 
     public string InputVariableName => _inputVariableName ??= UnusedName("i");
 
+    /// <summary>
+    /// A parameter named as a constant or resource (`a` from semantic A beside a
+    /// cbuffer's `a`) would hide it: it takes a trailing underscore instead. A
+    /// struct's fields are named through the struct and clash with nothing.
+    /// </summary>
+    public void RenameSignatureClashes()
+    {
+        IEnumerable<RegisterDeclaration> parameters =
+            (MethodInputRegisters.Count == 1 ? MethodInputRegisters : [])
+            .Concat(NamesOutputsAsParameters ? MethodOutputRegisters : []);
+        foreach (RegisterDeclaration declaration in parameters)
+        {
+            if (declaration.NameOverride == null && declaration.Semantic != null
+                && UnusedName(declaration.Name) is string unused && unused != declaration.Name)
+            {
+                declaration.NameOverride = unused;
+            }
+        }
+    }
+
     private string UnusedName(string preferred)
     {
         var taken = new HashSet<string>();

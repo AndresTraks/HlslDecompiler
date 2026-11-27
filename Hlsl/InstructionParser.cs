@@ -193,6 +193,7 @@ public class InstructionParser
         KeepUnreadCounterCalls();
         _registerState.PlanConstantRegisters();
         _registerState.OrderInputsByRegister();
+        _registerState.RenameSignatureClashes();
         return new HlslAst(_statements, _registerState, _doubleValues)
         {
             PreshaderOutputs = _preshaderOutputs,

@@ -2404,7 +2404,11 @@ public class HlslAstWriter : HlslWriter
                 {
                     SourceInstruction = subtract.SourceInstruction,
                     SourceComponent = subtract.SourceComponent,
+                    ConsumesInteger = subtract.ConsumesInteger,
                 };
+                // An integer lane stays one: without facts the add reads as float,
+                // and a uint variable in it becomes asfloat.
+                ValueTypes.Inherit(subtract, add);
                 subtract.Replace(add);
                 for (int g = 0; g < registerGroups.Count; g++)
                 {

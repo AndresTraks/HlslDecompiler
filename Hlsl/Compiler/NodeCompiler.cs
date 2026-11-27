@@ -3105,6 +3105,15 @@ public sealed class NodeCompiler
             or TempAssignmentNode { TempVariable.IsBool: true };
     }
 
+    /// <summary>
+    /// Conditions an SM4 comparison wrote into an integer as its mask (all ones for
+    /// true), or null when not every value is a condition: a bool converts to 1.
+    /// </summary>
+    public string CompileConditionsAsMask(IList<HlslTreeNode> values)
+    {
+        return values.All(IsBoolean) ? CompileMaskValue([.. values]) : null;
+    }
+
     // A condition as the integer an SM4 comparison makes, bracketed:
     // `(a < b ? -1 : 0)`, all ones for true.
     private string CompileMaskValue(List<HlslTreeNode> conditions)

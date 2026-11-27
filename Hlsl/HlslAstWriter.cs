@@ -2047,6 +2047,11 @@ public class HlslAstWriter : HlslWriter
         // utof/ftou had the number been meant.
         if (outputKey.RegisterKey is D3D10RegisterKey)
         {
+            // A comparison wrote its mask, all ones for true; a bool converts to 1.
+            if (declaration.IsInteger && _compiler.CompileConditionsAsMask(values) is string mask)
+            {
+                return mask;
+            }
             if (declaration.IsInteger && values.Any(_compiler.IsFloatValued))
             {
                 string call = declaration.ComponentType == 2 ? "asint" : "asuint";

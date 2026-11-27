@@ -851,10 +851,14 @@ public abstract class HlslWriter
         if (_registers.ResourceDefinitions != null && _registers.ResourceDefinitions.Count != 0)
         {
             // Struct element types are declared before their buffers, once each.
+            // A struct a constant buffer also holds is declared with the constants.
             HashSet<string> declaredStructs = [];
             foreach (ResourceDefinition resource in StructuredElementTypes())
             {
-                if (!declaredStructs.Add(GetStructuredElementTypeName(resource)))
+                string name = GetStructuredElementTypeName(resource);
+                if (!declaredStructs.Add(name)
+                    || compiler.GetOrderedStructs().Any(declared => compiler.GetStructName(declared) == name
+                        && SameMembers(declared, resource.ElementType)))
                 {
                     continue;
                 }

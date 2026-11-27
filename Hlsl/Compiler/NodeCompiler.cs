@@ -3766,6 +3766,16 @@ public sealed class NodeCompiler
             {
                 address = CompileOffsetAddress(resourceLoad.Address.ToList())
                     ?? Compile(resourceLoad.Address, resourceLoad.Address.Count());
+                // Equal constants compile to one literal, which a texel address
+                // takes no more than a subscript does (`uav[0]` is X3120).
+                if (resourceLoad.Address.Count() > 1 && resourceLoad.Address.All(a => a is ConstantNode)
+                    && !address.Contains(','))
+                {
+                    address = $"int{resourceLoad.Address.Count()}("
+                        + string.Join(", ", resourceLoad.Address.Cast<ConstantNode>().Select(constant =>
+                            (constant.IntegerValue ?? (int)constant.Value).ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                        + ")";
+                }
             }
             finally
             {

@@ -1501,9 +1501,9 @@ public class StatementFinalizer
 
     private void SetReturnStatement(IList<IStatement> statements)
     {
-        IStatement lastStatement = statements.Last();
+        IStatement lastStatement = statements.LastOrDefault();
 
-        if (lastStatement is ReturnStatement)
+        if (lastStatement is null or ReturnStatement)
         {
             return;
         }

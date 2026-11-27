@@ -3499,6 +3499,12 @@ public sealed class NodeCompiler
                 {
                     // Fields of different semantics: picked by the index, one by one.
                     string fieldIndex = CompileAsInteger([relativeAddress.FieldIndex]);
+                    // An expression is tested whole: `(i < 4 ? 1 : 0) == 0`, not a
+                    // ternary whose last branch is the test.
+                    if (fieldIndex.Contains(' ') && !IsBracketed(fieldIndex) && !IsOneCall(fieldIndex))
+                    {
+                        fieldIndex = $"({fieldIndex})";
+                    }
                     string select = null;
                     for (int register = rangeEnd; register >= vertexKey.Number; register--)
                     {

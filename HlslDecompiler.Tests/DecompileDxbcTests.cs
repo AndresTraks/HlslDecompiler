@@ -653,6 +653,7 @@ public class DecompileDxbcTests
     [TestCase("hs_5_0", "constant_register_beside_an_equal_float")]
     [TestCase("cs_5_0", "reciprocal_divides_kept")]
     [TestCase("ps_5_0", "normalized_float4_read_as_float3")]
+    [TestCase("hs_5_0", "control_point_field_picked_by_index")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

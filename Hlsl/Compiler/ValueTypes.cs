@@ -475,6 +475,16 @@ internal static class ValueTypes
     /// </summary>
     private static bool IsIntegerMadeReadAsFloat(HlslTreeNode value)
     {
-        return Made(value) == true && Consumed(value) == false;
+        // A select of two computed integers read as a float is bits too (a float's
+        // exponent rounded up with `and` and `iadd`); typed only here, as an
+        // integer made it would retype the selects its integer readers sign.
+        bool? made = Made(value) ?? (value is MoveConditionalOperation
+            {
+                Source1: not ConstantNode and var first, Source2: not ConstantNode and var second,
+            } && IsComputedInteger(first) && IsComputedInteger(second) ? true : null);
+        return made == true && Consumed(value) == false;
     }
+
+    private static bool IsComputedInteger(HlslTreeNode value) =>
+        Made(value) == true || value is TempVariableNode { IsInteger: true };
 }

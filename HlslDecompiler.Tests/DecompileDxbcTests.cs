@@ -663,6 +663,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "resource_array_elements_bound_apart")]
     [TestCase("cs_5_0", "immediate_into_integer_view")]
     [TestCase("cs_5_0", "immediate_into_integer_members")]
+    [TestCase("ps_5_0", "minimum_precision_bits_in_integer_temps")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

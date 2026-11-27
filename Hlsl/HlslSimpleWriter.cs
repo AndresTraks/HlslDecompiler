@@ -2483,9 +2483,34 @@ public class HlslSimpleWriter : HlslWriter
         if (IsReinterpretedResult(instruction, destinationIndex)
             && GetDoubleRegisterOperandName(instruction, destinationIndex) == null)
         {
+            // A minimum precision input makes the expression min16float, which
+            // asint takes no overload for; fxc computed it at full precision.
+            if (ReadsMinimumPrecisionInput(instruction, destinationIndex))
+            {
+                format = Wrapped(format, "(float)");
+            }
             format = Wrapped(format, "asint");
         }
         WriteLine(format, args);
+    }
+
+    // An input or constant declared at minimum precision float.
+    private bool ReadsMinimumPrecisionInput(D3D10Instruction instruction, int destinationIndex)
+    {
+        return Enumerable.Range(0, instruction.OperandTokens.OperandCount).Any(operand =>
+            operand != destinationIndex
+            && instruction.GetOperandType(operand) switch
+            {
+                OperandType.Input => _registers.RegisterDeclarations.TryGetValue(
+                        instruction.GetParamRegisterKey(operand), out RegisterDeclaration input)
+                    && input.MinPrecision != 0,
+                OperandType.ConstantBuffer => !instruction.OperandTokens.GetOperandIndices(operand)
+                        .Any(index => index.IsRelative)
+                    && _registers.FindConstant(instruction.GetParamRegisterKey(operand),
+                        instruction.GetSourceSwizzleComponents(operand)[0])?.TypeInfo.ParameterType
+                        is ParameterType.Min16Float or ParameterType.Min10Float,
+                _ => false,
+            });
     }
 
     /// <summary>

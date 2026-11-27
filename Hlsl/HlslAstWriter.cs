@@ -1029,6 +1029,15 @@ public class HlslAstWriter : HlslWriter
                 ? $"asfloat({_compiler.CompileAsInteger(values)})"
                 : _compiler.CompileAsInteger(values);
         }
+        // A literal into integers is its bits: as a float, a small integer's bits
+        // are a denormal its literal loses.
+        if (destinationHoldsIntegers == true && values.All(v => v is ConstantNode))
+        {
+            string[] bits = [.. values.Cast<ConstantNode>().Select(constant =>
+                (constant.IntegerValue ?? BitConverter.SingleToInt32Bits(constant.Value))
+                    .ToString(System.Globalization.CultureInfo.InvariantCulture))];
+            return bits.Length == 1 ? bits[0] : $"int{bits.Length}({string.Join(", ", bits)})";
+        }
         // asuint only where the graph says float; an unknown value is left as is.
         // Into floats the store is a float context, so bare bits are reinterpreted.
         // Into integers, an untyped select is compiled as an integer select.

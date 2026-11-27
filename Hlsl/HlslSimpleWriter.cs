@@ -2336,6 +2336,12 @@ public class HlslSimpleWriter : HlslWriter
         return ImmediateBits(instruction, 3);
     }
 
+    private string ImmediateLaneBits(D3D10Instruction instruction, int operandIndex, int[] lanes)
+    {
+        string[] bits = [.. lanes.Select(lane => instruction.GetParamInt(operandIndex, lane).ToString(_culture))];
+        return bits.Length == 1 ? bits[0] : $"int{bits.Length}({string.Join(", ", bits)})";
+    }
+
     private string ImmediateBits(D3D10Instruction instruction, int operandIndex)
     {
         D3D10RegisterKey registerKey = instruction.GetParamRegisterKey(operandIndex);
@@ -3856,9 +3862,17 @@ public class HlslSimpleWriter : HlslWriter
                             : storePerElement == 1 && instruction.GetOperandType(3) == OperandType.Temp
                                 ? StructMemberValue(instruction, buffer,
                                     StructuredByteOffset(instruction) + values[0] * 4, picked[1..])
+                            // An immediate is written for the run's lanes, as its bits
+                            // into an integer member: a literal takes no swizzle.
+                            : storePerElement == 1 && instruction.GetOperandType(3) == OperandType.Immediate32
+                                && _registers.IsIntegerStructuredMember(
+                                    buffer, StructuredByteOffset(instruction) + values[0] * 4) == true
+                                ? ImmediateLaneBits(instruction, 3,
+                                    [.. values.Select(v => (int)valueSwizzle[written[v]])])
                             // A constant names its variable, not its register: a scalar
                             // in a register's w takes no swizzle.
-                            : storePerElement == 1 && instruction.GetOperandType(3) == OperandType.ConstantBuffer
+                            : storePerElement == 1
+                                && instruction.GetOperandType(3) is OperandType.ConstantBuffer or OperandType.Immediate32
                                 ? RunConstantName(instruction, values.Aggregate(0, (m, v) => m | (1 << written[v])))
                                 : Reswizzled(valueName, picked);
                         WriteLine("{0} = {1};", name, value);

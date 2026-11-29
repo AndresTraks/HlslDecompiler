@@ -576,7 +576,15 @@ public class NodeGrouper
         {
             ConstantDeclaration first = _registers.FindConstant(key, input1.RegisterComponentKey.ComponentIndex);
             ConstantDeclaration second = _registers.FindConstant(key, input2.RegisterComponentKey.ComponentIndex);
-            return first == null || second == null || ReferenceEquals(first, second);
+            if (first == null || second == null)
+            {
+                return true;
+            }
+            // In a struct, one member: d.c and e share a register.
+            return ReferenceEquals(first, second)
+                && (first.TypeInfo.MemberInfo == null
+                    || _registers.GetRegisterName(input1.RegisterComponentKey)
+                        == _registers.GetRegisterName(input2.RegisterComponentKey));
         }
         if (key.OperandType == OperandType.Input)
         {

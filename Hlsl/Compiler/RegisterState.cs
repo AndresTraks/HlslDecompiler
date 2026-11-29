@@ -1550,10 +1550,15 @@ public sealed class RegisterState
         }
         int target = register * 4 + componentIndex;
         int offset = 0;
+        bool placed = HasMemberOffsets(typeInfo);
         foreach (ShaderStructMemberInfo info in typeInfo.MemberInfo)
         {
             int width = GetTypeWidth(info.TypeInfo);
-            if (target >= offset + width)
+            if (placed)
+            {
+                offset = info.ByteOffset / 4;
+            }
+            if (target >= MemberEnd(typeInfo, info, offset, width, placed))
             {
                 offset += width;
                 continue;
@@ -1596,10 +1601,15 @@ public sealed class RegisterState
     {
         member = null;
         int offset = 0;
+        bool placed = HasMemberOffsets(typeInfo);
         foreach (ShaderStructMemberInfo info in typeInfo.MemberInfo)
         {
             int width = GetTypeWidth(info.TypeInfo);
-            if (target < offset + width)
+            if (placed)
+            {
+                offset = info.ByteOffset / 4;
+            }
+            if (target < MemberEnd(typeInfo, info, offset, width, placed))
             {
                 string memberName = $"{name}.{info.Name}";
                 int elements = Math.Max(info.TypeInfo.NumElements, 1);
@@ -1624,6 +1634,25 @@ public sealed class RegisterState
             offset += width;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Whether the reflection placed the members (a DXBC struct does; a constant
+    /// table's members all read 0). Packing puts a struct member, or a vector that
+    /// would cross a register, at the next register, which widths alone miss.
+    /// </summary>
+    private static bool HasMemberOffsets(ShaderTypeInfo typeInfo) =>
+        typeInfo.MemberInfo.Any(member => member.ByteOffset != 0);
+
+    // Where a member's floats end: a placed one at the next member, as the next
+    // may pack into a struct's unused tail (`float2 e` at 20 after a struct at 16).
+    private static int MemberEnd(ShaderTypeInfo typeInfo, ShaderStructMemberInfo member,
+        int offset, int width, bool placed)
+    {
+        int index = typeInfo.MemberInfo.IndexOf(member);
+        return placed && index + 1 < typeInfo.MemberInfo.Count
+            ? Math.Min(offset + width, typeInfo.MemberInfo[index + 1].ByteOffset / 4)
+            : offset + width;
     }
 
     // Floats a type occupies in a cbuffer. A struct is rounded up to a register.

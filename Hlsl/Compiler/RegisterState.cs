@@ -1786,8 +1786,9 @@ public sealed class RegisterState
     }
 
     /// <summary>
-    /// Whether an if writes an output on one branch only, with no value before
-    /// it or after: no single expression can be returned for it.
+    /// Whether an if writes an output on one branch only, and the other branch
+    /// leaves it unwritten or as it was before the if: no single expression can
+    /// be returned for it.
     /// </summary>
     public bool WritesOutputOnSomePaths { get; set; }
 

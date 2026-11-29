@@ -40,6 +40,8 @@ public class InstructionParser
     // Output components one branch of an if wrote and the other did not, with
     // nothing written before: the join has no value for them.
     private readonly HashSet<RegisterComponentKey> _outputsWrittenOnOnePath = [];
+    // Joins of an output one branch writes and the other keeps from before the if.
+    private readonly HashSet<HlslTreeNode> _keptOutputJoins = HlslTreeNode.NewNodeSet();
 
     /// <summary>
     /// Components holding a double's high word (the double is keyed one below).
@@ -106,6 +108,7 @@ public class InstructionParser
         _integerOperandAnalysis = new IntegerOperandAnalysis(shader);
         _registerState = new RegisterState(shader);
         _outputsWrittenOnOnePath.Clear();
+        _keptOutputJoins.Clear();
         _statements = [];
         _currentStatements = new Stack<IStatement>();
 
@@ -133,9 +136,11 @@ public class InstructionParser
                 ParseInstruction(shader.Instructions[_instructionPointer] as D3D10Instruction);
                 _instructionPointer++;
             }
-            // Still without a value at the end: the write is kept only where it
-            // happens, so the outputs live in a variable instead of a return.
-            _registerState.WritesOutputOnSomePaths = _outputsWrittenOnOnePath.Any(key => !ActiveOutputs.ContainsKey(key));
+            // Still without a value at the end, or ending as a join where one path
+            // keeps what was written before the if: neither is one expression to
+            // return, so the outputs live in a variable written where they are.
+            _registerState.WritesOutputOnSomePaths = _outputsWrittenOnOnePath.Any(key => !ActiveOutputs.ContainsKey(key))
+                || ActiveOutputs.Any(output => output.Key.RegisterKey.IsOutput && ReachesKeptOutputJoin(output.Value));
             if (_registerState.Linkage.HasLinkage)
             {
                 // Each body is parsed as its own method against main's declarations.
@@ -2206,6 +2211,7 @@ public class InstructionParser
                     continue;
                 }
                 ifStatement.Outputs[registerComponent] = NewIfJoin(trueNode, parentNode);
+                KeepOutputJoin(registerComponent, ifStatement.Outputs[registerComponent]);
             }
             else if (registerComponent.RegisterKey.IsOutput)
             {
@@ -2231,6 +2237,7 @@ public class InstructionParser
                         continue;
                     }
                     ifStatement.Outputs[registerComponent] = NewIfJoin(falseNode, parentNode);
+                    KeepOutputJoin(registerComponent, ifStatement.Outputs[registerComponent]);
                 }
                 else if (registerComponent.RegisterKey.IsOutput)
                 {
@@ -2240,6 +2247,18 @@ public class InstructionParser
             }
         }
     }
+
+    private void KeepOutputJoin(RegisterComponentKey key, HlslTreeNode join)
+    {
+        if (key.RegisterKey.IsOutput)
+        {
+            _keptOutputJoins.Add(join);
+        }
+    }
+
+    // Whether the value is such a join, or joins one with another branch's write.
+    private bool ReachesKeptOutputJoin(HlslTreeNode value) =>
+        value is PhiNode phi && (_keptOutputJoins.Contains(phi) || phi.Inputs.Any(ReachesKeptOutputJoin));
 
     private PhiNode NewIfJoin(HlslTreeNode a, HlslTreeNode b)
     {

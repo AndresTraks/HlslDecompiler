@@ -434,6 +434,21 @@ public sealed class NodeCompiler
     }
 
     /// <summary>
+    /// fma has only double overloads, which plain literals do not pick (X3013):
+    /// when every operand is one, the first is marked double, `fma(0.5L, ...)`.
+    /// </summary>
+    public static string FusedMultiplyAdd(string a, string b, string c)
+    {
+        static bool IsLiteral(string text) =>
+            System.Text.RegularExpressions.Regex.IsMatch(text, @"^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$");
+        if (IsLiteral(a) && IsLiteral(b) && IsLiteral(c))
+        {
+            a += "L";
+        }
+        return $"fma({a}, {b}, {c})";
+    }
+
+    /// <summary>
     /// A minimum precision float input or constant cast to float: asint and
     /// asuint take no min16float, and fxc read its bits at full precision.
     /// </summary>
@@ -2953,7 +2968,7 @@ public sealed class NodeCompiler
                 }
 
             case FusedMultiplyAddOperation _:
-                return string.Format("fma({0}, {1}, {2})",
+                return FusedMultiplyAdd(
                     Compile(components.Select(g => g.Inputs[0])),
                     Compile(components.Select(g => g.Inputs[1])),
                     Compile(components.Select(g => g.Inputs[2])));

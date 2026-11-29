@@ -3476,9 +3476,9 @@ public class HlslSimpleWriter : HlslWriter
                     GetOperandName(instruction, 1), GetOperandName(instruction, 2));
                 break;
             case D3D10Opcode.DFMA:
-                WriteResult(instruction, "{0} = fma({1}, {2}, {3});", GetOperandName(instruction, 0),
-                    GetOperandName(instruction, 1), GetOperandName(instruction, 2),
-                    GetOperandName(instruction, 3));
+                WriteResult(instruction, "{0} = {1};", GetOperandName(instruction, 0),
+                    NodeCompiler.FusedMultiplyAdd(GetOperandName(instruction, 1),
+                        GetOperandName(instruction, 2), GetOperandName(instruction, 3)));
                 break;
             case D3D10Opcode.DRCP:
                 WriteResult(instruction, "{0} = rcp({1});", GetOperandName(instruction, 0),

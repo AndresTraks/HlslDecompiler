@@ -4700,13 +4700,17 @@ public class HlslAstWriter : HlslWriter
             {
                 continue;
             }
-            HlslTreeNode[] values = [.. lanes.Select(i => group[i])];
+            // A value in several lanes (`r0.xxxx`) is named once.
+            HlslTreeNode[] values = [.. lanes.Select(i => group[i]).Distinct<HlslTreeNode>(ReferenceEqualityComparer.Instance)];
             TempVariableNode[] variables = CreateTempVariables(values);
             assignments.Add([.. values.Select((node, i) => (HlslTreeNode)NameSubexpression(node, variables[i]))]);
-            for (int i = 0; i < lanes.Count; i++)
+            foreach (TempVariableNode variable in variables)
             {
-                variables[i].IsPrecise = true;
-                group[lanes[i]] = variables[i];
+                variable.IsPrecise = true;
+            }
+            foreach (int lane in lanes)
+            {
+                group[lane] = variables[Array.FindIndex(values, value => ReferenceEquals(value, group[lane]))];
             }
         }
         HashSet<HlslTreeNode> reachable = HlslTreeNode.NewNodeSet();

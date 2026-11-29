@@ -686,6 +686,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "output_kept_on_some_paths")]
     [TestCase("ps_5_0", "bool_set_in_later_branch")]
     [TestCase("cs_5_0", "condition_register_reused_for_value")]
+    [TestCase("vs_5_0", "precise_value_in_every_lane")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

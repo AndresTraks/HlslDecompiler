@@ -690,6 +690,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "input_struct_named_as_constant")]
     [TestCase("ps_5_0", "one_row_matrices")]
     [TestCase("ps_5_0", "nested_struct_constant_members")]
+    [TestCase("cs_5_0", "structured_vector_lanes_stored")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

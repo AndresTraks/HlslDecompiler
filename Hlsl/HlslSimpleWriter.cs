@@ -3846,6 +3846,8 @@ public class HlslSimpleWriter : HlslWriter
                             ? $".{storeName}"
                             : "")
                             + _registers.ThreadGroupSharedStoreMask(
+                                buffer, StructuredByteOffset(instruction), written)
+                            + _registers.StructuredVectorStoreMask(
                                 buffer, StructuredByteOffset(instruction), written);
                         if (WriteDoubleBitsStore(instruction, $"{element}{storedMember}"))
                         {

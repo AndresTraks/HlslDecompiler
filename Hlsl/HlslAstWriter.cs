@@ -1224,6 +1224,8 @@ public class HlslAstWriter : HlslWriter
         string sharedMember = ThreadGroupSharedMemberName(bufferKey,
             storeStructured.ElementByteOffset)
             + _registers.ThreadGroupSharedStoreMask(bufferKey,
+                storeStructured.ElementByteOffset, storeStructured.Components)
+            + _registers.StructuredVectorStoreMask(bufferKey,
                 storeStructured.ElementByteOffset, storeStructured.Components);
         WriteLine($"{compiledDestination}[{compiledAddress}]{sharedMember} = {compiledValue};");
     }

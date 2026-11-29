@@ -2147,6 +2147,28 @@ public sealed class RegisterState
     /// (`g0[i].xy` of a uint3), or "" where it writes it whole or the element is a
     /// dword. Relative to the struct member where the element is a struct.
     /// </summary>
+    /// <summary>
+    /// The lanes a store writes of a structured buffer's vector element, `.xyz`
+    /// of a float4; "" when it writes the whole element or the element is not
+    /// a plain vector.
+    /// </summary>
+    public string StructuredVectorStoreMask(RegisterKey resourceKey, int byteOffset, IList<int> components)
+    {
+        if (FindStructuredElementType(resourceKey) is not ShaderTypeInfo
+            {
+                MemberInfo: null, Rows: <= 1, NumElements: <= 1, Columns: > 1,
+                // A double takes two dwords a lane: its stores stay whole.
+                ParameterType: not ParameterType.Double,
+            } element)
+        {
+            return "";
+        }
+        int[] lanes = [.. components.Select(c => byteOffset / 4 + c)];
+        return lanes.SequenceEqual(Enumerable.Range(0, element.Columns))
+            ? ""
+            : "." + string.Concat(lanes.Select(lane => "xyzw"[lane]));
+    }
+
     public string ThreadGroupSharedStoreMask(RegisterKey resourceKey, int byteOffset, IList<int> components)
     {
         if (resourceKey is not D3D10RegisterKey { OperandType: OperandType.ThreadGroupSharedMemory }

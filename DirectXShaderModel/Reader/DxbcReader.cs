@@ -564,11 +564,13 @@ public class DxbcReader : BinaryReader
     /// <summary>
     /// A resource declared inside a struct or a namespace is reflected by its
     /// path, `globals.tex` or `Samplers::Point`, which is no identifier: the dots
-    /// and colons become underscores. An array subscript stays.
+    /// and colons become underscores, as does a subscript inside the path
+    /// (`x[1].s` is x_1_s). A subscript at the end, an array of resources, stays.
     /// </summary>
     private static string ResourceIdentifier(string name)
     {
-        return System.Text.RegularExpressions.Regex.Replace(name, "::|[.:]", "_");
+        string path = System.Text.RegularExpressions.Regex.Replace(name, @"\[(\d+)\](?=[.:])", "_$1");
+        return System.Text.RegularExpressions.Regex.Replace(path, "::|[.:]", "_");
     }
 
     // A texel offset is four bits, signed.

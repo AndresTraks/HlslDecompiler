@@ -863,12 +863,18 @@ public class StatementFinalizer
                     // A reused register is a new variable when the type differs, or
                     // when the value does not read the old one (`t = t + x` does),
                     // unless it feeds a phi over the existing variable.
-                    // A mask into a join a bool already took over (its readers now
-                    // read the bool): the branch's write is to that bool.
+                    // A value into a join a bool already took over (its readers now
+                    // read the bool): the branch's write is to that variable. A mask
+                    // is the bool's value; anything else makes it an int holding the
+                    // mask and the value's bits.
                     bool joinsTakenBool = existing is { IsBool: true }
-                        && IsMask(tempValue, HlslTreeNode.NewNodeSet(), out _)
                         && tempUsages.Any(u => u is PhiNode { IsLoopHeader: false, Outputs.Count: 0 } phi
                             && Merges(phi, existing));
+                    if (joinsTakenBool && !IsMask(tempValue, HlslTreeNode.NewNodeSet(), out _))
+                    {
+                        existing.IsBool = false;
+                        existing.IsInteger = true;
+                    }
                     if (existing != null && !joinsTakenBool
                         && ((isIntegerValue != null && existing.IsInteger != isIntegerValue
                                 // A loop carries the variable; a branch join takes the

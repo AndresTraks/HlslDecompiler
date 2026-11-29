@@ -1201,7 +1201,7 @@ public class HlslAstWriter : HlslWriter
         }
         IList<(string Name, int[] Values)> runs = _registers.FindStructuredMemberRuns(
             bufferKey, $"{compiledDestination}[{compiledAddress}]",
-            storeStructured.ElementByteOffset, storeStructured.Components);
+            storeStructured.ElementByteOffset, storeStructured.Components, forStore: true);
         if (runs != null)
         {
             foreach ((string name, int[] values) in runs)

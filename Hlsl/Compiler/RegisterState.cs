@@ -367,8 +367,11 @@ public sealed class RegisterState
     /// One run per member register reached, named with its swizzle, plus the indices
     /// of the components that go there. Null where the element is not a struct.
     /// </summary>
+    /// <param name="forStore">Names to assign to: `transpose(m)[1]` is no l-value,
+    /// so a column of a column major matrix is its elements, `m._m01_m11`.</param>
     public IList<(string Name, int[] Values)> FindStructuredMemberRuns(
-        RegisterKey resourceKey, string element, int byteOffset, IList<int> components)
+        RegisterKey resourceKey, string element, int byteOffset, IList<int> components,
+        bool forStore = false)
     {
         if (ThreadGroupSharedMemberRuns(resourceKey, element, byteOffset, components) is { } sharedRuns)
         {
@@ -427,6 +430,12 @@ public sealed class RegisterState
             string one = typeInfo.NumElements > 1
                 ? $"{member}[{run.Register / perElement}]"
                 : member;
+            if (forStore && isMatrix && typeInfo.ParameterClass != ParameterClass.MatrixRows)
+            {
+                int column = run.Register % perElement;
+                return ($"{one}.{string.Concat(run.InRegister.Select(row => $"_m{row}{column}"))}",
+                    run.Values.ToArray());
+            }
             string name = isMatrix
                 ? MatrixRegisterName(typeInfo, one, run.Register % perElement)
                 : one;

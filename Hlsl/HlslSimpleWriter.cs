@@ -3836,7 +3836,7 @@ public class HlslSimpleWriter : HlslWriter
                         break;
                     }
                     IList<(string Name, int[] Values)> runs = _registers.FindStructuredMemberRuns(
-                        buffer, element, StructuredByteOffset(instruction), written);
+                        buffer, element, StructuredByteOffset(instruction), written, forStore: true);
                     if (runs == null)
                     {
                         // A groupshared struct member, as for the load.

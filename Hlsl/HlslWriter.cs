@@ -707,10 +707,15 @@ public abstract class HlslWriter
         IList<ShaderTypeInfo> structs = compiler.GetOrderedStructs();
         for (int i = 0; i < structs.Count; i++)
         {
-            WriteLine($"struct {compiler.GetStructName(structs[i])}");
+            // A derived struct holds its base as a first member named $super.
+            ShaderStructMemberInfo baseMember = RegisterState.IsBaseMember(structs[i].MemberInfo[0])
+                ? structs[i].MemberInfo[0]
+                : null;
+            WriteLine($"struct {compiler.GetStructName(structs[i])}"
+                + (baseMember == null ? "" : $" : {compiler.GetStructName(baseMember.TypeInfo)}"));
             WriteLine("{");
             indent = "\t";
-            foreach (var member in structs[i].MemberInfo)
+            foreach (var member in structs[i].MemberInfo.Where(m => m != baseMember))
             {
                 WriteLine(compiler.Compile(member));
             }

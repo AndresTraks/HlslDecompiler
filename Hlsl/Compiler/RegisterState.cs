@@ -659,7 +659,8 @@ public sealed class RegisterState
                     : member.Name;
                 return inner == null
                     ? null
-                    : (inner.Value.Member, $"{name}.{inner.Value.Path}", inner.Value.ByteOffset);
+                    : (inner.Value.Member, IsBaseMember(member) ? inner.Value.Path : $"{name}.{inner.Value.Path}",
+                        inner.Value.ByteOffset);
             }
             return (member, member.Name, offset);
         }
@@ -1226,7 +1227,7 @@ public sealed class RegisterState
             int registers = GetD3D9MemberRegisterCount(info.TypeInfo);
             if (register < offset + registers)
             {
-                string memberName = $"{name}.{info.Name}";
+                string memberName = MemberPath(name, info);
                 int within = register - offset;
                 if (info.TypeInfo.MemberInfo != null)
                 {
@@ -1573,7 +1574,7 @@ public sealed class RegisterState
                 continue;
             }
             int within = target - offset;
-            string memberName = $"{name}.{info.Name}";
+            string memberName = MemberPath(name, info);
             int elements = Math.Max(info.TypeInfo.NumElements, 1);
             if (elements <= 1)
             {
@@ -1620,7 +1621,7 @@ public sealed class RegisterState
             }
             if (target < MemberEnd(typeInfo, info, offset, width, placed))
             {
-                string memberName = $"{name}.{info.Name}";
+                string memberName = MemberPath(name, info);
                 int elements = Math.Max(info.TypeInfo.NumElements, 1);
                 int elementStart = offset;
                 // An array member starts where the element does, which is what a
@@ -1663,6 +1664,16 @@ public sealed class RegisterState
             ? Math.Min(offset + width, typeInfo.MemberInfo[index + 1].ByteOffset / 4)
             : offset + width;
     }
+
+    /// <summary>
+    /// A derived struct's base, held as a first member named $super: its members
+    /// are the derived struct's own (`b.a`, not `b.$super.a`).
+    /// </summary>
+    public static bool IsBaseMember(ShaderStructMemberInfo member) =>
+        member.Name == "$super" && member.TypeInfo.MemberInfo != null;
+
+    private static string MemberPath(string name, ShaderStructMemberInfo member) =>
+        IsBaseMember(member) ? name : $"{name}.{member.Name}";
 
     // Floats a type occupies in a cbuffer. A struct is rounded up to a register.
     private static int GetTypeWidth(ShaderTypeInfo typeInfo)

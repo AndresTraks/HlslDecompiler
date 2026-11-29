@@ -693,6 +693,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "structured_vector_lanes_stored")]
     [TestCase("ps_5_0", "fused_multiply_add_of_literals")]
     [TestCase("cs_5_0", "structured_matrix_columns_stored")]
+    [TestCase("gs_5_0", "input_array_named_as_constant")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

@@ -1432,7 +1432,7 @@ public abstract class HlslWriter
             string instanceId = _registers.GSInstanceIdDeclaration == null
                 ? ""
                 : $"{CompileRegisterDeclaration(_registers.GSInstanceIdDeclaration)}, ";
-            return $"{primitive} {GetInputStructureName()} i[{vertexCount}], {primitiveId}{instanceId}{stream}";
+            return $"{primitive} {GetInputStructureName()} {_registers.InputArrayName}[{vertexCount}], {primitiveId}{instanceId}{stream}";
         }
         if (_shader.Type == ShaderType.Hull)
         {

@@ -787,7 +787,7 @@ public sealed class RegisterState
     public IList<RegisterDeclaration> MethodInputRegisters { get; } = [];
 
     public string InputArrayName =>
-        _shaderModel.Type is ShaderType.Domain or ShaderType.Hull ? "patch" : "i";
+        _shaderModel.Type is ShaderType.Domain or ShaderType.Hull ? "patch" : InputVariableName;
 
     /// <summary>
     /// Control point outputs (`vocp[1][0].w`) read back by the hull shader's patch

@@ -37,6 +37,9 @@ public class InstructionParser
     // The phis that join an if's branches, so a loop the join enters can tell
     // them from a loop's own phis (SeedLoopHeaderPhis).
     private readonly HashSet<HlslTreeNode> _ifJoins = HlslTreeNode.NewNodeSet();
+    // Output components one branch of an if wrote and the other did not, with
+    // nothing written before: the join has no value for them.
+    private readonly HashSet<RegisterComponentKey> _outputsWrittenOnOnePath = [];
 
     /// <summary>
     /// Components holding a double's high word (the double is keyed one below).
@@ -102,6 +105,7 @@ public class InstructionParser
         _shaderModel = shader;
         _integerOperandAnalysis = new IntegerOperandAnalysis(shader);
         _registerState = new RegisterState(shader);
+        _outputsWrittenOnOnePath.Clear();
         _statements = [];
         _currentStatements = new Stack<IStatement>();
 
@@ -129,6 +133,9 @@ public class InstructionParser
                 ParseInstruction(shader.Instructions[_instructionPointer] as D3D10Instruction);
                 _instructionPointer++;
             }
+            // Still without a value at the end: the write is kept only where it
+            // happens, so the outputs live in a variable instead of a return.
+            _registerState.WritesOutputOnSomePaths = _outputsWrittenOnOnePath.Any(key => !ActiveOutputs.ContainsKey(key));
             if (_registerState.Linkage.HasLinkage)
             {
                 // Each body is parsed as its own method against main's declarations.
@@ -2200,9 +2207,10 @@ public class InstructionParser
                 }
                 ifStatement.Outputs[registerComponent] = NewIfJoin(trueNode, parentNode);
             }
-            else
+            else if (registerComponent.RegisterKey.IsOutput)
             {
-                // Variable is assigned only in true branch, not passing output forward
+                // Assigned only in the true branch: nothing to pass forward.
+                _outputsWrittenOnOnePath.Add(registerComponent);
             }
         }
 
@@ -2224,9 +2232,10 @@ public class InstructionParser
                     }
                     ifStatement.Outputs[registerComponent] = NewIfJoin(falseNode, parentNode);
                 }
-                else
+                else if (registerComponent.RegisterKey.IsOutput)
                 {
-                    // Variable is assigned only in false branch, not passing output forward
+                    // Assigned only in the false branch: nothing to pass forward.
+                    _outputsWrittenOnOnePath.Add(registerComponent);
                 }
             }
         }

@@ -1785,6 +1785,12 @@ public sealed class RegisterState
         return GetRegisterName(registerComponentKey.RegisterKey);
     }
 
+    /// <summary>
+    /// Whether an if writes an output on one branch only, with no value before
+    /// it or after: no single expression can be returned for it.
+    /// </summary>
+    public bool WritesOutputOnSomePaths { get; set; }
+
     private string _outputVariableName;
 
     /// <summary>"o", unless a global already has that name.</summary>
@@ -1792,10 +1798,12 @@ public sealed class RegisterState
 
     /// <summary>
     /// A geometry shader always writes a struct to its stream. A lone output
-    /// array is a struct member too: a function cannot return an array.
+    /// array is a struct member too: a function cannot return an array. So is
+    /// an output only some paths write, written where it is.
     /// </summary>
     public bool HasOutputStruct =>
         MethodOutputRegisters.Count > 1
+        || WritesOutputOnSomePaths
         || MethodOutputRegisters.Any(output => output.ArrayLength > 1)
         || _shaderModel.Type == ShaderType.Geometry
         || NamesOutputsAsParameters;

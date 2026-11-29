@@ -473,6 +473,8 @@ public abstract class HlslWriter
         {
             RegisterState.ShareImmediateConstantBufferReads(
                 hull.ControlPoint.Ast.RegisterState, hull.PatchConstant.Ast.RegisterState);
+            hull.ControlPoint.Ast.RegisterState.ReturnsControlPointStruct =
+                hull.PatchConstant.Ast.RegisterState.ControlPointOutputRegisters.Count != 0;
         }
 
         // Structs come from the control point phase: patch constant phases

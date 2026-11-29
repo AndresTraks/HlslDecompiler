@@ -1834,6 +1834,13 @@ public sealed class RegisterState
     /// </summary>
     public bool WritesOutputOnSomePaths { get; set; }
 
+    /// <summary>
+    /// A hull shader's control points the patch constant function reads as an
+    /// OutputPatch: the control point function must return that struct, even
+    /// for one output (X3659).
+    /// </summary>
+    public bool ReturnsControlPointStruct { get; set; }
+
     private string _outputVariableName;
 
     /// <summary>"o", unless a global already has that name.</summary>
@@ -1847,6 +1854,7 @@ public sealed class RegisterState
     public bool HasOutputStruct =>
         MethodOutputRegisters.Count > 1
         || WritesOutputOnSomePaths
+        || ReturnsControlPointStruct
         || MethodOutputRegisters.Any(output => output.ArrayLength > 1)
         || _shaderModel.Type == ShaderType.Geometry
         || NamesOutputsAsParameters;

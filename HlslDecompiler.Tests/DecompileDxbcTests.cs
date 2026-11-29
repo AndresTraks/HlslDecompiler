@@ -684,6 +684,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "converted_value_repeated_in_constructor")]
     [TestCase("ps_5_0", "output_written_on_some_paths")]
     [TestCase("ps_5_0", "output_kept_on_some_paths")]
+    [TestCase("ps_5_0", "bool_set_in_later_branch")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

@@ -1295,6 +1295,10 @@ public sealed class RegisterState
         return found && member.IsMatrix;
     }
 
+    // A float1x3 is a matrix too, though one row: `m.x` does not reach it.
+    private static bool IsMatrix(ShaderTypeInfo typeInfo) =>
+        typeInfo.Rows > 1 || typeInfo.ParameterClass is ParameterClass.MatrixRows or ParameterClass.MatrixColumns;
+
     /// <summary>One register per column, or per row if row major.</summary>
     public static int MatrixRegisterCount(ShaderTypeInfo typeInfo)
     {
@@ -1360,7 +1364,7 @@ public sealed class RegisterState
         // By the component's own declaration: a scalar packed after an int3x3's
         // rows (cb0[2].w) is in the matrix's register but not the matrix.
         if (key.RegisterKey is D3D10RegisterKey { OperandType: OperandType.ConstantBuffer }
-            && FindConstantOfComponent(key) is { TypeInfo.Rows: <= 1 })
+            && FindConstantOfComponent(key) is { } component && !IsMatrix(component.TypeInfo))
         {
             return GetRegisterName(key) + swizzle;
         }
@@ -1385,7 +1389,7 @@ public sealed class RegisterState
             })
         {
             declaration = FindConstant(registerKey);
-            if (declaration == null || declaration.TypeInfo.Rows <= 1)
+            if (declaration == null || !IsMatrix(declaration.TypeInfo))
             {
                 return null;
             }
@@ -1397,7 +1401,7 @@ public sealed class RegisterState
             } d3d10RegisterKey)
         {
             declaration = FindConstant(registerKey);
-            if (declaration == null || declaration.TypeInfo.Rows <= 1
+            if (declaration == null || !IsMatrix(declaration.TypeInfo)
                 || d3d10RegisterKey.ConstantBufferOffset == null)
             {
                 return null;
@@ -1739,7 +1743,7 @@ public sealed class RegisterState
             {
                 return member;
             }
-            if (declaration != null && declaration.TypeInfo.Rows == 1)
+            if (declaration != null && declaration.TypeInfo.Rows == 1 && !IsMatrix(declaration.TypeInfo))
             {
                 return GetConstantBufferName(declaration, d3d10RegisterKey);
             }
@@ -1928,7 +1932,7 @@ public sealed class RegisterState
             {
                 case OperandType.ConstantBuffer:
                     var declaration = FindConstant(registerKey);
-                    if (declaration.TypeInfo.Rows == 1)
+                    if (declaration.TypeInfo.Rows == 1 && !IsMatrix(declaration.TypeInfo))
                     {
                         return GetConstantBufferName(declaration, d3d10RegisterKey);
                     }

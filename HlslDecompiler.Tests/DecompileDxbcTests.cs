@@ -688,6 +688,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "condition_register_reused_for_value")]
     [TestCase("vs_5_0", "precise_value_in_every_lane")]
     [TestCase("ps_5_0", "input_struct_named_as_constant")]
+    [TestCase("ps_5_0", "one_row_matrices")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

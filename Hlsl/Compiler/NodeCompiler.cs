@@ -433,6 +433,36 @@ public sealed class NodeCompiler
             && type != "float";
     }
 
+    /// <summary>
+    /// A minimum precision float input or constant cast to float: asint and
+    /// asuint take no min16float, and fxc read its bits at full precision.
+    /// </summary>
+    private string AtFullPrecision(IEnumerable<HlslTreeNode> components, string compiled, int promoteToVectorSize = 0)
+    {
+        if (!components.Any(IsMinimumPrecisionFloatRead))
+        {
+            return compiled;
+        }
+        int size = Math.Max(components.Count(), promoteToVectorSize);
+        return $"({(size == 1 ? "float" : $"float{size}")}){compiled}";
+    }
+
+    private bool IsMinimumPrecisionFloatRead(HlslTreeNode node)
+    {
+        if (node is not RegisterInputNode input)
+        {
+            return false;
+        }
+        RegisterKey key = input.RegisterComponentKey.RegisterKey;
+        if (key is D3D10RegisterKey { OperandType: OperandType.ConstantBuffer } constantKey)
+        {
+            return _registers.FindConstant(constantKey, input.RegisterComponentKey.ComponentIndex)?.TypeInfo.ParameterType
+                is ParameterType.Min16Float or ParameterType.Min10Float;
+        }
+        return _registers.RegisterDeclarations.TryGetValue(key, out RegisterDeclaration declaration)
+            && declaration.MinPrecision is 1 or 2;
+    }
+
     private string CompileUnrecorded(List<HlslTreeNode> components, int promoteToVectorSize)
     {
         if (components.Count == 0)
@@ -471,7 +501,8 @@ public sealed class NodeCompiler
             _readingAsFloat = true;
             try
             {
-                return $"{(_assigningToUnsigned ? "asuint" : "asint")}({CompileUnrecorded(components, promoteToVectorSize)})";
+                string input = AtFullPrecision(components, CompileUnrecorded(components, promoteToVectorSize), promoteToVectorSize);
+                return $"{(_assigningToUnsigned ? "asuint" : "asint")}({input})";
             }
             finally
             {
@@ -1446,7 +1477,7 @@ public sealed class NodeCompiler
         }
         if (IsFloatValued(list[0]))
         {
-            return $"asint({Compile(list)})";
+            return $"asint({AtFullPrecision(list, Compile(list))})";
         }
         // A select's float branch is bits here too.
         bool wasAssigningToInteger = _assigningToInteger;
@@ -2643,7 +2674,7 @@ public sealed class NodeCompiler
                     else if (convert.SourceUnsigned != null && convert.TargetType is "float" or "double"
                         && value.All(IsFloatValued))
                     {
-                        compiledValue = $"{(convert.SourceUnsigned == true ? "asuint" : "asint")}({Compile(value)})";
+                        compiledValue = $"{(convert.SourceUnsigned == true ? "asuint" : "asint")}({AtFullPrecision(value, Compile(value))})";
                     }
                     else
                     {
@@ -3006,7 +3037,7 @@ public sealed class NodeCompiler
                             // Mixed, so each float component is reinterpreted by itself.
                             string reinterpret = _assigningToUnsigned ? "asuint" : "asint";
                             List<string> parts = [.. nodes.Select(n => n is not ConstantNode && IsFloatValued(n)
-                                ? $"{reinterpret}({CompileAsFloat([n])})"
+                                ? $"{reinterpret}({AtFullPrecision([n], CompileAsFloat([n]))})"
                                 : IsBoolean(n) ? CompileMaskValue([n])
                                 : CompileAsInteger([n]))];
                             return $"{(_assigningToUnsigned ? "uint" : "int")}{parts.Count}({string.Join(", ", parts)})";
@@ -3039,7 +3070,8 @@ public sealed class NodeCompiler
                         _readingAsFloat = intoInteger;
                         try
                         {
-                            return $"{call}({Compile(nodes, components.Count)})";
+                            string compiled = Compile(nodes, components.Count);
+                            return $"{call}({(intoInteger ? AtFullPrecision(nodes, compiled, components.Count) : compiled)})";
                         }
                         finally
                         {

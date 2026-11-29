@@ -2487,7 +2487,9 @@ public class HlslSimpleWriter : HlslWriter
             // asint takes no overload for; fxc computed it at full precision.
             if (ReadsMinimumPrecisionInput(instruction, destinationIndex))
             {
-                format = Wrapped(format, "(float)");
+                // Sized to the result: `(float)` would keep a vector's first lane.
+                int count = BitOperations.PopCount((uint)instruction.GetDestinationWriteMask());
+                format = Wrapped(format, count == 1 ? "(float)" : $"(float{count})");
             }
             format = Wrapped(format, "asint");
         }
@@ -5752,7 +5754,11 @@ public class HlslSimpleWriter : HlslWriter
             parts.Add(variable);
         }
 
-        string type = _integerOperandAnalysis.IsIntegerOperand(instruction) ? "int" : "float";
+        // A float moved into an int register is reinterpreted as a whole after,
+        // so its parts stay floats: `int2(a, b)` would convert them.
+        bool movedAsBits = IsReinterpretedResult(instruction, instruction.GetDestinationParamIndex() ?? 0)
+            && DeclaredTypeOf(instruction, operandIndex) == DeclaredType.Float;
+        string type = _integerOperandAnalysis.IsIntegerOperand(instruction) && !movedAsBits ? "int" : "float";
         name = $"{type}{components.Length}({string.Join(", ", parts)})";
         return true;
     }

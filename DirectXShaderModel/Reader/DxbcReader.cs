@@ -133,7 +133,7 @@ public class DxbcReader : BinaryReader
                             continue;
                         }
 
-                        var description = new D3D10ConstantDeclaration(name, registerNumber, variableSize, variableOffset, typeInfo, elementOffset)
+                        var description = new D3D10ConstantDeclaration(ResourceIdentifier(name), registerNumber, variableSize, variableOffset, typeInfo, elementOffset)
                         {
                             BufferName = bufferName,
                             IsTextureBuffer = bufferType == D3DCbufferType.Tbuffer,
@@ -159,7 +159,7 @@ public class DxbcReader : BinaryReader
                     string name = ReadStringNullTerminated();
 
                     var resourceDefinition = new ResourceDefinition(
-                        name,
+                        ResourceIdentifier(name),
                         shaderInputType,
                         resourceReturnType,
                         resourceViewDimension,
@@ -559,6 +559,16 @@ public class DxbcReader : BinaryReader
         {
             Name = name,
         };
+    }
+
+    /// <summary>
+    /// A resource declared inside a struct or a namespace is reflected by its
+    /// path, `globals.tex` or `Samplers::Point`, which is no identifier: the dots
+    /// and colons become underscores. An array subscript stays.
+    /// </summary>
+    private static string ResourceIdentifier(string name)
+    {
+        return System.Text.RegularExpressions.Regex.Replace(name, "::|[.:]", "_");
     }
 
     // A texel offset is four bits, signed.

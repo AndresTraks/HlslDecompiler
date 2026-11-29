@@ -696,6 +696,7 @@ public class DecompileDxbcTests
     [TestCase("gs_5_0", "input_array_named_as_constant")]
     [TestCase("hs_5_0", "one_output_control_point_read")]
     [TestCase("ps_5_0", "derived_struct_members")]
+    [TestCase("ps_5_0", "resource_in_struct_and_namespace")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

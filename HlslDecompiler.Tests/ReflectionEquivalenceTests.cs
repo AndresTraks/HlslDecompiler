@@ -22,6 +22,12 @@ public class ReflectionEquivalenceTests
     // A listed writer that starts declaring the same fails, so its entry gets removed.
     private static readonly Dictionary<string, (string Writer, string Reason)[]> KnownDifferences = new()
     {
+        ["ps_5_0/resource_in_struct_and_namespace"] = [("ast",
+            "The struct's reflected type counts the texture it held as a member (1x2); "
+            + "the texture is declared outside, as material_albedo, since the "
+            + "reflected path material.albedo is no identifier, so the struct keeps "
+            + "only its float (1x1). Its offset, size and members are the same."),
+            ("instruction", "As for the AST writer: the texture is declared outside the struct.")],
         ["ps_2_0/partial_precision_output_copy"] = [("instruction",
             "The inputs t1-t3 are declared dcl where the original's were dcl_pp. The "
             + "instruction writer declares r0 a float4, as the texture fetch into it is "

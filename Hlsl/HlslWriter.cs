@@ -1495,7 +1495,7 @@ public abstract class HlslWriter
             return CompileRegisterDeclaration(input);
         }
 
-        return GetInputStructureName() + " i";
+        return GetInputStructureName() + " " + _registers.InputVariableName;
     }
 
     /// <summary>

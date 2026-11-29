@@ -1765,7 +1765,7 @@ public sealed class RegisterState
                     : inputDeclaration.Name;
                 return MethodInputRegisters.Count == 1 || NamesInputsAsParameters
                     ? inputName
-                    : "i." + inputName;
+                    : InputVariableName + "." + inputName;
             }
         }
         if (registerComponentKey.RegisterKey.IsOutput)
@@ -1950,7 +1950,7 @@ public sealed class RegisterState
                     {
                         return inputName;
                     }
-                    return "i." + inputName;
+                    return InputVariableName + "." + inputName;
                 case OperandType.InputThreadID:
                 case OperandType.InputThreadGroupID:
                 case OperandType.InputThreadIDInGroup:
@@ -1959,7 +1959,7 @@ public sealed class RegisterState
                 case OperandType.InputInnerCoverage:
                     {
                         string threadName = RegisterDeclarations[registerKey].Name;
-                        return MethodInputRegisters.Count == 1 ? threadName : "i." + threadName;
+                        return MethodInputRegisters.Count == 1 ? threadName : InputVariableName + "." + threadName;
                     }
                 case OperandType.InputPrimitiveID:
                 case OperandType.InputGSInstanceID:

@@ -681,6 +681,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "matrix_register_at_computed_index")]
     [TestCase("ps_5_0", "typed_view_read_at_constant_texel")]
     [TestCase("ps_5_0", "minimum_precision_bits_at_full_precision")]
+    [TestCase("ps_5_0", "converted_value_repeated_in_constructor")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

@@ -2019,9 +2019,10 @@ public sealed class NodeCompiler
                     : vector.Inputs.Count;
             case MultiplyOperation:
                 return MaxBroadcastWidth(node.Inputs, requested);
-            // A cast names a vector type: `(float2)`.
-            case ConvertOperation:
-                return requested;
+            // One value in every lane is a scalar cast, `(float)`; only a half
+            // cast may leave its operand bare, as wide as that comes out.
+            case ConvertOperation convert:
+                return convert.TargetType == "half" ? requested : 1;
             case MoveConditionalOperation or CompareOperation:
                 // The branches carry the width, not the condition.
                 return MaxBroadcastWidth(node.Inputs.Skip(1), requested);

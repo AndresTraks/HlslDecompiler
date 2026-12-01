@@ -5660,10 +5660,7 @@ public class HlslSimpleWriter : HlslWriter
             }
             return $"{array.Name}[{index}]";
         }
-        int register = instruction.GetParamInt(1, 0);
-        return declarations
-            .FirstOrDefault(d => d.VariableOffset / 16 == register)
-            ?.Name;
+        return _registers.TextureBufferRegisterName(buffer.Name, instruction.GetParamInt(1, 0));
     }
 
     // Includes tbuffers, which ld reads like any other buffer.

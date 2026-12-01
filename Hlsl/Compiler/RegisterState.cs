@@ -1522,6 +1522,40 @@ public sealed class RegisterState
     }
 
     /// <summary>
+    /// What a tbuffer load of one register reads: the variable starting there,
+    /// or the member of a struct variable the register falls in (`var.res.foo`).
+    /// Null when nothing there can be named.
+    /// </summary>
+    public string TextureBufferRegisterName(string bufferName, int register)
+    {
+        foreach (D3D10ConstantDeclaration variable in ConstantDeclarations.OfType<D3D10ConstantDeclaration>()
+            .Where(d => d.IsTextureBuffer && d.BufferName == bufferName))
+        {
+            int first = variable.VariableOffset / ConstantRegisterSizeInBytes;
+            if (variable.TypeInfo.MemberInfo == null || variable.TypeInfo.NumElements > 1)
+            {
+                if (first == register)
+                {
+                    return variable.Name;
+                }
+                continue;
+            }
+            int last = (variable.VariableOffset + variable.VariableSize - 1) / ConstantRegisterSizeInBytes;
+            if (register < first || register > last)
+            {
+                continue;
+            }
+            // A struct: the member the register's first lane is, read whole.
+            return variable.VariableOffset % ConstantRegisterSizeInBytes == 0
+                && TryGetStructMemberAt(variable, variable.Name, register - first, 0, out StructMemberAccess member)
+                && member.ComponentBase == 0 && !member.IsMatrix && member.TypeInfo.NumElements <= 1
+                    ? member.Name
+                    : null;
+        }
+        return null;
+    }
+
+    /// <summary>
     /// For an element picked at run time: `instances[id]` read as cb0[r0.x + 5],
     /// where 5 is the register within the element.
     /// </summary>

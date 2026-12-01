@@ -4310,15 +4310,11 @@ public sealed class NodeCompiler
             return TryCompileTextureBufferArrayLoad(resourceLoad, buffer, swizzle, out compiled);
         }
         int register = element.IntegerValue ?? (int)element.Value;
-        D3D10ConstantDeclaration variable = _registers.ConstantDeclarations
-            .OfType<D3D10ConstantDeclaration>()
-            .Where(d => d.IsTextureBuffer && d.BufferName == buffer.Name)
-            .FirstOrDefault(d => d.VariableOffset / BytesPerConstantRegister == register);
-        if (variable == null)
+        if (_registers.TextureBufferRegisterName(buffer.Name, register) is not string variable)
         {
             return false;
         }
-        compiled = $"{variable.Name}{swizzle}";
+        compiled = $"{variable}{swizzle}";
         return true;
     }
 

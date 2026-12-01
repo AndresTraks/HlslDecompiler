@@ -4758,10 +4758,8 @@ public class InstructionParser
                 // compute at the input's precision, and fxc then folds even precise
                 // arithmetic. The cast keeps it full. A comparison computes at its
                 // operands' precision, so it stays as read.
-                if (operandType == OperandType.Input && input is RegisterInputNode
-                    && instruction.IsFullPrecisionArithmetic
-                    && _registerState.RegisterDeclarations.TryGetValue(inputKey.RegisterKey, out RegisterDeclaration declared)
-                    && declared.MinPrecision is 1 or 2)
+                if (input is RegisterInputNode && instruction.IsFullPrecisionArithmetic
+                    && IsMinimumPrecisionFloat(inputKey))
                 {
                     input = new ConvertOperation(input, "float");
                 }
@@ -4771,6 +4769,17 @@ public class InstructionParser
             }
         }
         return inputs;
+    }
+
+    // An input or constant declared min16float or min10float.
+    private bool IsMinimumPrecisionFloat(RegisterComponentKey key)
+    {
+        return key.RegisterKey is D3D10RegisterKey { OperandType: OperandType.ConstantBuffer } constantKey
+            ? _registerState.FindConstant(constantKey, key.ComponentIndex)?.TypeInfo.ParameterType
+                is ParameterType.Min16Float or ParameterType.Min10Float
+            : key.RegisterKey is D3D10RegisterKey { OperandType: OperandType.Input }
+                && _registerState.RegisterDeclarations.TryGetValue(key.RegisterKey, out RegisterDeclaration declared)
+                && declared.MinPrecision is 1 or 2;
     }
 
     /// <summary>

@@ -64,16 +64,12 @@ public class ReflectionEquivalenceTests
             "The same merge of the b210 and b120 phases, from the instruction writer's "
             + "phase-by-phase copy of them: fxc finds the six alike and runs one "
             + "phase per component twice.")],
-        ["cs_5_0/min16_groupshared"] = [("ast",
+        ["cs_5_0/min16_groupshared"] = [("instruction",
             "dcl_globalFlags without enableMinimumPrecision. The original's only "
             + "min16 values are a groupshared read and the sum it goes into, both "
-            + "temporaries. The AST writer declares the read min16, but the sum "
-            + "also reads a full precision value, so HLSL promotes it to float and "
-            + "fxc computes it all at full precision; with nothing at minimum "
-            + "precision left, it drops the flag (MinPrecisionTests lists it too)."),
-            ("instruction",
-            "The same flag: the instruction writer declares its registers float4, "
-            + "so nothing is computed at minimum precision either.")],
+            + "temporaries; the instruction writer computes the sum at full "
+            + "precision, and with nothing at minimum precision left, fxc drops "
+            + "the flag.")],
         ["cs_5_0/group_shared_tile"] = [("ast",
             "dcl_tgsm_structured where the original declared dcl_tgsm_raw. Raw "
             + "groupshared wider than one dword is the one declaration HLSL has no "

@@ -4758,10 +4758,24 @@ public class InstructionParser
                 // compute at the input's precision, and fxc then folds even precise
                 // arithmetic. The cast keeps it full. A comparison computes at its
                 // operands' precision, so it stays as read.
-                if (input is RegisterInputNode && instruction.IsFullPrecisionArithmetic
-                    && IsMinimumPrecisionFloat(inputKey))
+                if (instruction.IsFullPrecisionArithmetic
+                    && (input is RegisterInputNode && IsMinimumPrecisionFloat(inputKey)
+                        // A temp the original holds at minimum precision says so on the
+                        // operand: r0 {min16f as def32}.
+                        || operandType == OperandType.Temp
+                            && instruction.GetOperandMinPrecision(inputParameterIndex) is 1 or 2))
                 {
                     input = new ConvertOperation(input, "float");
+                }
+                // The reverse: minimum precision arithmetic converts a full precision
+                // operand down ({def32 as min16f}); HLSL would compute at full.
+                else if (instruction.IsFloatArithmetic
+                    && instruction.GetOperandMinPrecision(0) is 1 or 2
+                    && instruction.GetOperandMinPrecision(inputParameterIndex) == 0
+                    && !(input is RegisterInputNode && IsMinimumPrecisionFloat(inputKey)))
+                {
+                    input = new ConvertOperation(input,
+                        RegisterSignature.MinPrecisionTypeName(instruction.GetOperandMinPrecision(0)));
                 }
                 D3D10OperandModifier modifier = instruction.GetOperandModifier(inputParameterIndex);
                 input = ApplyModifier(input, modifier);

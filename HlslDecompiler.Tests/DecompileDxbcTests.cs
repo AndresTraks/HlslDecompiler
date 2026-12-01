@@ -703,6 +703,8 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "unset_local_written_in_loop_branches")]
     [TestCase("ps_5_0", "minimum_precision_input_at_full_precision")]
     [TestCase("ps_5_0", "minimum_precision_constant_at_full_precision")]
+    [TestCase("ps_5_0", "minimum_precision_conversions_between_temps")]
+    [TestCase("ps_5_0", "minimum_precision_temp_read_at_full_precision")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

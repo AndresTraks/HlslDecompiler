@@ -16,5 +16,5 @@ void main(CS_IN i)
 	g0[i.sv_groupindex] = t0;
 	GroupMemoryBarrierWithGroupSync();
 	min16float4 t1 = g0[i.sv_groupindex + 1 & 63];
-	dst[i.sv_dispatchthreadid.x] = t0 + t1;
+	dst[i.sv_dispatchthreadid.x] = (min16float4)t0 + t1;
 }

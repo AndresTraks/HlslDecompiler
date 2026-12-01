@@ -42,6 +42,7 @@ public class HlslSimpleWriter : HlslWriter
         _loopVariableIndex = -1;
         _allocatedSlots.Clear();
         _consumedSlots.Clear();
+        _tempMinimumPrecisions.Clear();
         _consumeCount = 0;
         _destinationMaskOverride = null;
         if (HasOutputVariable)
@@ -231,6 +232,14 @@ public class HlslSimpleWriter : HlslWriter
         string scalarType = isAddressRegister || IsIntegerTempRegister(registerKey, writeMask)
             ? "int"
             : IsHalfTempRegister(registerKey) ? "half" : "float";
+        // Written only at one minimum precision: declared at it, as the original
+        // computed there (an int one only as an int, a float only as a float).
+        if (MinimumPrecisionOfTemp(registerKey) is int precision
+            && RegisterSignature.MinPrecisionTypeName(precision) is string minimum
+            && scalarType == "float" && precision is 1 or 2)
+        {
+            scalarType = minimum;
+        }
         // A register is as wide as the highest component written to it: `mova a0.xy`
         // loads two indices, and a temp written only to `.xy` needs no more than two.
         // A temp passed to a class method is as wide as the method's parameter.
@@ -1204,6 +1213,44 @@ public class HlslSimpleWriter : HlslWriter
     /// Whether every write of a register is _pp, so it can be declared half. One
     /// full-precision write is enough to keep it float.
     /// </summary>
+    private readonly Dictionary<RegisterKey, int?> _tempMinimumPrecisions = [];
+
+    /// <summary>
+    /// The one minimum precision every write of a temp has (each destination's own
+    /// precision); null when any write is at full precision or they differ.
+    /// </summary>
+    private int? MinimumPrecisionOfTemp(RegisterKey registerKey)
+    {
+        if (registerKey is not D3D10RegisterKey { OperandType: OperandType.Temp })
+        {
+            return null;
+        }
+        if (_tempMinimumPrecisions.TryGetValue(registerKey, out int? cached))
+        {
+            return cached;
+        }
+        int? precision = null;
+        foreach (D3D10Instruction instruction in _phaseShader.Instructions.OfType<D3D10Instruction>())
+        {
+            foreach (int destination in GetDestinationParamIndices(instruction))
+            {
+                if (!instruction.GetParamRegisterKey(destination).Equals(registerKey))
+                {
+                    continue;
+                }
+                int written = instruction.GetOperandMinPrecision(destination);
+                if (written == 0 || (precision != null && precision != written))
+                {
+                    _tempMinimumPrecisions[registerKey] = null;
+                    return null;
+                }
+                precision = written;
+            }
+        }
+        _tempMinimumPrecisions[registerKey] = precision;
+        return precision;
+    }
+
     private bool IsHalfTempRegister(RegisterKey registerKey)
     {
         bool written = false;
@@ -2511,6 +2558,7 @@ public class HlslSimpleWriter : HlslWriter
                 OperandType.Input => _registers.RegisterDeclarations.TryGetValue(
                         instruction.GetParamRegisterKey(operand), out RegisterDeclaration input)
                     && input.MinPrecision != 0,
+                OperandType.Temp => MinimumPrecisionOfTemp(instruction.GetParamRegisterKey(operand)) is 1 or 2,
                 OperandType.ConstantBuffer => !instruction.OperandTokens.GetOperandIndices(operand)
                         .Any(index => index.IsRelative)
                     && _registers.FindConstant(instruction.GetParamRegisterKey(operand),
@@ -4853,10 +4901,11 @@ public class HlslSimpleWriter : HlslWriter
         // cast, as the original converted it ({min16f as def32}); else HLSL
         // computes at the input's precision.
         if (!_castingMinimumPrecisionInput && operandIndex != (instruction.GetDestinationParamIndex() ?? -1)
-            && registerKey.OperandType == OperandType.Input
             && instruction.IsFullPrecisionArithmetic
-            && _registers.RegisterDeclarations.TryGetValue(registerKey, out RegisterDeclaration declared)
-            && declared.MinPrecision is 1 or 2)
+            && (registerKey.OperandType == OperandType.Input
+                    && _registers.RegisterDeclarations.TryGetValue(registerKey, out RegisterDeclaration declared)
+                    && declared.MinPrecision is 1 or 2
+                || MinimumPrecisionOfTemp(registerKey) is 1 or 2))
         {
             _castingMinimumPrecisionInput = true;
             try

@@ -5,7 +5,7 @@ float4 main(min16float4 color : COLOR) : SV_Target
 {
 	float4 o;
 
-	float4 r0;
+	min16float4 r0;
 	int2 r1;
 	r0 = color;
 	r1.x = 0;

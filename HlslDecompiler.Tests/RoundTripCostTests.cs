@@ -39,6 +39,13 @@ public class RoundTripCostTests
             + "as an else that moves 0. The fixture is for the value itself: the "
             + "10.0 moved into that int variable was written as 10, a denormal "
             + "when read back with asfloat, rather than its bits."),
+        ["ps_5_0/unset_local_written_in_loop_branches"] = (22,
+            "Three instructions, the local's initializer. The original leaves the "
+            + "local unset in the loop until an if writes it, and reads it only where "
+            + "one did; the decompilation starts it at 0 each iteration, which fxc "
+            + "writes as a move and an else. The fixture is for the value: the two "
+            + "ifs' writes were separate variables, one declared in its branch and "
+            + "never read."),
         ["cs_5_0/condition_register_reused_for_value"] = (13,
             "Two instructions, an else that moves 0. The original leaves the value "
             + "unset where the condition was false, so the register keeps the "

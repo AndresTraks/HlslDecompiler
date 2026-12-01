@@ -875,6 +875,17 @@ public class StatementFinalizer
                         existing.IsBool = false;
                         existing.IsInteger = true;
                     }
+                    // Declared by a zero only joins read (a register read before any
+                    // write, 0 in either type): it takes the joined value's type.
+                    if (existing != null && isIntegerValue is bool joinedType && existing.IsInteger != joinedType
+                        && !existing.IsBool
+                        && _zeroDeclared.TryGetValue(existing, out TempAssignmentNode zero)
+                        && zero.NewValueReaders.All(reader => reader is PhiNode { IsLoopHeader: false })
+                        && tempUsages.Any(u => u is PhiNode { IsLoopHeader: false } phi && JoinsWith(phi, existing)))
+                    {
+                        existing.IsInteger = joinedType;
+                        existing.IsUnsigned = false;
+                    }
                     if (existing != null && !joinsTakenBool
                         && ((isIntegerValue != null && existing.IsInteger != isIntegerValue
                                 // A loop carries the variable; a branch join takes the
@@ -900,6 +911,11 @@ public class StatementFinalizer
                             IsBool = HoldsOnlyACondition(tempValue, tempUsages),
                         };
                     var tempAssignment = new TempAssignmentNode(tempVariable, tempValue);
+                    if (existing == null && tempValue is ConstantNode { Value: 0 }
+                        && tempUsages.Count != 0 && tempUsages.All(u => u is PhiNode { IsLoopHeader: false }))
+                    {
+                        _zeroDeclared[tempVariable] = tempAssignment;
+                    }
                     if (existing != null)
                     {
                         RecordOldValueReadsAfter((AssignmentStatement)statement, statements.Skip(i + 1).ToList(),
@@ -1798,6 +1814,11 @@ public class StatementFinalizer
             }
         });
     }
+
+    // Variables a zero declares that only joins read: a temp read before any
+    // write, which has no type of its own.
+    private readonly Dictionary<TempVariableNode, TempAssignmentNode> _zeroDeclared =
+        new(ReferenceEqualityComparer.Instance);
 
     // Merges, for SplitUncarriedLoopValues to revisit.
     private readonly List<(LoopStatement Loop, IStatement PreLoop, TempVariableNode Carried,

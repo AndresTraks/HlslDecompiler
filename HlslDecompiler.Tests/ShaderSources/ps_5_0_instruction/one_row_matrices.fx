@@ -8,9 +8,9 @@ float4 main(float4 v : V) : SV_Target
 	float2 r0;
 	r0 = v.yy * b[0].xy;
 	o.w = dot(r0.xy, v.zw);
-	o.x = v.x * transpose(a)[0].x;
-	o.y = v.x * transpose(a)[1].x;
-	o.z = v.x * transpose(a)[2].x;
+	o.x = v.x * transpose(a)[0];
+	o.y = v.x * transpose(a)[1];
+	o.z = v.x * transpose(a)[2];
 
 	return o;
 }

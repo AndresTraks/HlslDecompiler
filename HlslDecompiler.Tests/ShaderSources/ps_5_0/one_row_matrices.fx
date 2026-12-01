@@ -3,5 +3,5 @@ float1x3 a;
 
 float4 main(float4 v : V) : SV_Target
 {
-	return float4(v.x * a[0][0], v.x * a[0][1], v.x * a[0][2], dot(v.yy * b[0], v.zw));
+	return float4(v.x * transpose(a)[0], v.x * transpose(a)[1], v.x * transpose(a)[2], dot(v.yy * b[0], v.zw));
 }

@@ -916,6 +916,11 @@ public sealed class RegisterState
             {
                 return memberWidth;
             }
+            // A column major matrix register holds a column, as long as the rows.
+            if (declaration != null && declaration.TypeInfo.ParameterClass == ParameterClass.MatrixColumns)
+            {
+                return declaration.TypeInfo.Rows;
+            }
             if (declaration != null && declaration.TypeInfo.Columns >= 1
                 && declaration.TypeInfo.Columns <= 4)
             {
@@ -1378,7 +1383,7 @@ public sealed class RegisterState
         {
             return GetRegisterName(key) + swizzle;
         }
-        return TryGetMatrixRegister(key.RegisterKey) is (ShaderTypeInfo typeInfo, string name, int register)
+        return TryGetMatrixRegister(key.RegisterKey, key.ComponentIndex) is (ShaderTypeInfo typeInfo, string name, int register)
             ? MatrixRegisterComponents(typeInfo, name, register, swizzle)
             : GetRegisterName(key) + swizzle;
     }
@@ -1388,8 +1393,10 @@ public sealed class RegisterState
     /// of its registers it is. For a cbuffer, RegisterIndex is the buffer, so the
     /// offset comes from VariableOffset.
     /// </summary>
+    /// <param name="componentIndex">The component read, for a one-register matrix
+    /// packed after a scalar (`float x; float2x1 m;` puts m at c0.yz).</param>
     private (ShaderTypeInfo TypeInfo, string Name, int Register)? TryGetMatrixRegister(
-        RegisterKey registerKey)
+        RegisterKey registerKey, int? componentIndex = null)
     {
         int registerOffset;
         ConstantDeclaration declaration;
@@ -1410,7 +1417,8 @@ public sealed class RegisterState
                 OperandType: OperandType.ConstantBuffer
             } d3d10RegisterKey)
         {
-            declaration = FindConstant(registerKey);
+            declaration = (componentIndex is int component ? FindConstant(d3d10RegisterKey, component) : null)
+                ?? FindConstant(registerKey);
             if (declaration == null || !IsMatrix(declaration.TypeInfo)
                 || d3d10RegisterKey.ConstantBufferOffset == null)
             {
@@ -1829,6 +1837,13 @@ public sealed class RegisterState
             if (declaration != null && declaration.TypeInfo.Rows == 1 && !IsMatrix(declaration.TypeInfo))
             {
                 return GetConstantBufferName(declaration, d3d10RegisterKey);
+            }
+            // A matrix sharing its register with a scalar before it (c0.yz).
+            if (declaration != null && IsMatrix(declaration.TypeInfo)
+                && TryGetMatrixRegister(d3d10RegisterKey, registerComponentKey.ComponentIndex)
+                    is (ShaderTypeInfo matrix, string matrixName, int matrixRegister))
+            {
+                return MatrixRegisterName(matrix, matrixName, matrixRegister);
             }
         }
         if (registerComponentKey.RegisterKey is D3D10RegisterKey inputRegisterKey

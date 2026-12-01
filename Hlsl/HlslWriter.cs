@@ -1518,8 +1518,11 @@ public abstract class HlslWriter
             int size = member.VariableSize;
             // Arrays, matrices and structs start a register; a scalar or vector
             // packs in unless it would cross a register boundary.
+            // A matrix in one register (float2x1, row_major float1x2) packs as a
+            // vector does; one spanning registers starts one.
             bool beginsARegister = member.TypeInfo.NumElements > 1
-                || member.TypeInfo.Rows > 1
+                || (member.TypeInfo.ParameterClass is ParameterClass.MatrixRows or ParameterClass.MatrixColumns
+                    && RegisterState.MatrixRegisterCount(member.TypeInfo) > 1)
                 || member.TypeInfo.MemberInfo != null;
             if (beginsARegister
                 || cursor / RegisterSize != (cursor + size - 1) / RegisterSize)

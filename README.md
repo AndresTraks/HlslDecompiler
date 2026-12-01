@@ -50,6 +50,5 @@ mad oC0.yzw, v0.xxx, c0.xyy, c0.yxz
 | `--asm` | Write the disassembly instead of HLSL |
 | `--instructions` | Write HLSL one statement per instruction |
 | `--flow-attributes` | Mark every `if` `[branch]` and every loop `[loop]` |
-| `--min-precision` | Declare variables at `min16float` and other minimum precision the original declared, at some instruction cost |
 | `--verbose` | Print the stack trace when decompiling fails |
 | `-h`, `--help` | Show the options |

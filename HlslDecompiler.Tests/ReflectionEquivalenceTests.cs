@@ -67,9 +67,10 @@ public class ReflectionEquivalenceTests
         ["cs_5_0/min16_groupshared"] = [("ast",
             "dcl_globalFlags without enableMinimumPrecision. The original's only "
             + "min16 values are a groupshared read and the sum it goes into, both "
-            + "temporaries, which the AST writer declares full precision by default; "
-            + "with nothing at minimum precision left, fxc drops the flag. "
-            + "--min-precision keeps the temporaries min16 (MinPrecisionTests)."),
+            + "temporaries. The AST writer declares the read min16, but the sum "
+            + "also reads a full precision value, so HLSL promotes it to float and "
+            + "fxc computes it all at full precision; with nothing at minimum "
+            + "precision left, it drops the flag (MinPrecisionTests lists it too)."),
             ("instruction",
             "The same flag: the instruction writer declares its registers float4, "
             + "so nothing is computed at minimum precision either.")],

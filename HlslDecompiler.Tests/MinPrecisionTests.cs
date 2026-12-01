@@ -7,8 +7,7 @@ using System.Linq;
 namespace HlslDecompiler.Tests;
 
 /// <summary>
-/// With <see cref="Hlsl.HlslAstWriter.KeepsMinimumPrecision"/>, the recompile computes
-/// at minimum precision as often as the original: as many operands carry a
+/// The recompile computes at minimum precision as often as the original: as many operands carry a
 /// min16float, min10float, min16int or min16uint precision.
 /// </summary>
 [TestFixture]
@@ -59,7 +58,7 @@ public class MinPrecisionTests
         string hlslFilename = Path.Combine("MinPrecision", profile, baseFilename + ".fx");
         string objectFilename = Path.ChangeExtension(hlslFilename, ".fxo");
         FileUtil.MakeFolder(hlslFilename);
-        new Hlsl.HlslAstWriter(original) { KeepsMinimumPrecision = true }.Write(hlslFilename);
+        new Hlsl.HlslAstWriter(original).Write(hlslFilename);
         string failure = RecompileTests.RunFxc(profile, hlslFilename, objectFilename);
         Assert.That(failure, Is.Null, $"The output does not compile:\n{failure}");
         int actual = CountMinPrecisionOperands(RecompileTests.ReadShaderModel(objectFilename));

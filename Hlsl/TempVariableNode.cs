@@ -42,7 +42,7 @@ public class TempVariableNode : HlslTreeNode, IHasComponentIndex
     public string MatrixTypeName { get; set; }
 
     // Declared at the minimum precision its writes had (as HlslTreeNode.MinPrecision),
-    // with --min-precision; zero for full.
+    // zero for full.
     public int DeclaredMinPrecision { get; set; }
 
     public string TypeName => MatrixTypeName ?? (IsBool

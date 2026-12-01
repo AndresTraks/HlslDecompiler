@@ -234,7 +234,6 @@ class Program
             return new HlslAstWriter(shader)
             {
                 WritesFlowAttributes = options.WritesFlowAttributes,
-                KeepsMinimumPrecision = options.KeepsMinimumPrecision,
             };
         }
         return new HlslSimpleWriter(shader) { WritesFlowAttributes = options.WritesFlowAttributes };

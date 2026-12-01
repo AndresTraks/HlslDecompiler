@@ -35,13 +35,6 @@ public class HlslAstWriter : HlslWriter
     private IList<IStatement> _functionStatements;
     private VariableLiveness _liveness;
 
-    /// <summary>
-    /// Whether a variable holding minimum precision values is declared at that
-    /// precision (`min16float`). Off, it is full precision, which the original
-    /// allowed too and fxc compiles without the conversions back to 32 bits.
-    /// </summary>
-    public bool KeepsMinimumPrecision { get; init; }
-
     public HlslAstWriter(ShaderModel shader)
         : base(shader)
     {
@@ -360,12 +353,14 @@ public class HlslAstWriter : HlslWriter
     }
 
     /// <summary>
-    /// With <see cref="KeepsMinimumPrecision"/>, declares the variables of a group
-    /// whose every value was written at one minimum precision at that precision.
+    /// Declares the variables of a group whose every value was written at one
+    /// minimum precision at that precision (`min16float`). Full precision would
+    /// compute differently on hardware that honours the minimum, as the original
+    /// does there.
     /// </summary>
     private void MarkMinimumPrecision(HlslTreeNode[] group)
     {
-        if (!KeepsMinimumPrecision || !group.All(node => node is TempAssignmentNode))
+        if (!group.All(node => node is TempAssignmentNode))
         {
             return;
         }

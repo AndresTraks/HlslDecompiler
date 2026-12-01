@@ -970,6 +970,20 @@ public class D3D10Instruction : Instruction
     }
 
     /// <summary>
+    /// Float arithmetic whose destination is full precision: it computes at full
+    /// precision whatever its operands were declared ({min16f as def32}). A
+    /// comparison, whose result is a mask, computes at its operands' precision.
+    /// </summary>
+    public bool IsFullPrecisionArithmetic =>
+        Opcode is D3D10Opcode.Add or D3D10Opcode.Mul or D3D10Opcode.Mad
+            or D3D10Opcode.Div or D3D10Opcode.Dp2 or D3D10Opcode.Dp3 or D3D10Opcode.Dp4
+            or D3D10Opcode.Min or D3D10Opcode.Max or D3D10Opcode.Sqrt or D3D10Opcode.Rsq
+            or D3D10Opcode.Rcp or D3D10Opcode.Exp or D3D10Opcode.Log or D3D10Opcode.Frc
+            or D3D10Opcode.RoundNe or D3D10Opcode.RoundNi or D3D10Opcode.RoundPi or D3D10Opcode.RoundZ
+            or D3D10Opcode.SinCos
+        && GetOperandMinPrecision(0) == 0;
+
+    /// <summary>
     /// The operand's minimum precision, encoded as a signature's: 0 full, 1 min16float,
     /// 2 min10float, 4 min16int, 5 min16uint.
     /// </summary>

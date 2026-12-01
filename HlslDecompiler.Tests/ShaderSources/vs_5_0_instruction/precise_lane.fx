@@ -9,7 +9,7 @@ struct VS_OUT
 
 VS_OUT main(float4 position : POSITION)
 {
-	VS_OUT o;
+	precise VS_OUT o;
 
 	precise float4 r0;
 	r0 = position * a;

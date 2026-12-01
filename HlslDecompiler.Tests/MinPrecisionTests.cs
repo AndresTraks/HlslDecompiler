@@ -24,6 +24,11 @@ public class MinPrecisionTests
             + "Texture2D<min16float4>, which neither the bytecode nor the reflection "
             + "records (both say float4). The decompilation samples a float4 texture, "
             + "and fxc converts it into the min16float4 variable instead.",
+        ["ps_5_0/minimum_precision_bits_in_integer_temps"] =
+            "One operand: the sign test. The original compares the min16 input "
+            + "with its own negation (lt v0.x, -v0.x, both min16); the decompilation "
+            + "writes a < 0, and fxc compares with a full precision 0. Zero is exact "
+            + "at either precision, so the test is the same.",
         ["cs_5_0/min16_groupshared"] =
             "The sum reads a full precision load beside a min16 one, which the "
             + "original converted down ({def32 as min16f}). Without a cast on that "

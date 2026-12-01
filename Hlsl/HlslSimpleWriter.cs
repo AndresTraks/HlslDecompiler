@@ -56,7 +56,12 @@ public class HlslSimpleWriter : HlslWriter
             }
             else
             {
-                WriteLine("{0} {1};", _shader.Type == ShaderType.Geometry
+                // Precise when a [precise] instruction writes an output, as for a
+                // temp: else fxc folds the precise values into it.
+                bool isPrecise = _phaseShader.Instructions.OfType<D3D10Instruction>().Any(instruction =>
+                    instruction.PreciseMask != 0 && instruction.HasDestination
+                    && instruction.GetOperandType(instruction.GetDestinationParamIndex() ?? 0) == OperandType.Output);
+                WriteLine("{0}{1} {2};", isPrecise ? "precise " : "", _shader.Type == ShaderType.Geometry
                     ? GetOutputStructureName() : GetMethodReturnType(),
                     _registers.OutputVariableName);
             }
@@ -4839,9 +4844,37 @@ public class HlslSimpleWriter : HlslWriter
         return dword == 0 ? element : $"{element} + {dword}";
     }
 
+    private bool _castingMinimumPrecisionInput;
+
     private string GetOperandName(D3D10Instruction instruction, int operandIndex)
     {
         D3D10RegisterKey registerKey = instruction.GetParamRegisterKey(operandIndex);
+        // A minimum precision float input read by full precision arithmetic is
+        // cast, as the original converted it ({min16f as def32}); else HLSL
+        // computes at the input's precision.
+        if (!_castingMinimumPrecisionInput && operandIndex != (instruction.GetDestinationParamIndex() ?? -1)
+            && registerKey.OperandType == OperandType.Input
+            && instruction.IsFullPrecisionArithmetic
+            && _registers.RegisterDeclarations.TryGetValue(registerKey, out RegisterDeclaration declared)
+            && declared.MinPrecision is 1 or 2)
+        {
+            _castingMinimumPrecisionInput = true;
+            try
+            {
+                int width = instruction.Opcode switch
+                {
+                    D3D10Opcode.Dp2 => 2,
+                    D3D10Opcode.Dp3 => 3,
+                    D3D10Opcode.Dp4 => 4,
+                    _ => BitOperations.PopCount((uint)instruction.GetDestinationWriteMask()),
+                };
+                return $"({(width == 1 ? "float" : $"float{width}")})({GetOperandName(instruction, operandIndex)})";
+            }
+            finally
+            {
+                _castingMinimumPrecisionInput = false;
+            }
+        }
         // cb[this.x][this.y + row] reads the class's own members.
         LinkageModel.ClassInfo classInfo = null;
         int classRow = 0;

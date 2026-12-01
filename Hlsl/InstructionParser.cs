@@ -4753,6 +4753,18 @@ public class InstructionParser
                 {
                     input = ReadDoublePair(instruction, inputParameterIndex, componentIndex, input);
                 }
+                // A minimum precision float input read by full precision arithmetic
+                // ({min16f as def32}, or no precision on the operand): HLSL would
+                // compute at the input's precision, and fxc then folds even precise
+                // arithmetic. The cast keeps it full. A comparison computes at its
+                // operands' precision, so it stays as read.
+                if (operandType == OperandType.Input && input is RegisterInputNode
+                    && instruction.IsFullPrecisionArithmetic
+                    && _registerState.RegisterDeclarations.TryGetValue(inputKey.RegisterKey, out RegisterDeclaration declared)
+                    && declared.MinPrecision is 1 or 2)
+                {
+                    input = new ConvertOperation(input, "float");
+                }
                 D3D10OperandModifier modifier = instruction.GetOperandModifier(inputParameterIndex);
                 input = ApplyModifier(input, modifier);
                 inputs[i] = input;

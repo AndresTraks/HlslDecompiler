@@ -6,7 +6,7 @@ struct VS_OUT
 
 VS_OUT main(float4 a : A)
 {
-	VS_OUT o;
+	precise VS_OUT o;
 
 	precise float4 r0;
 	precise float4 r1;

@@ -308,7 +308,11 @@ public sealed class RegisterState
         List<string> named = [.. runs.Select(r => r.Name)];
         // A float constructor would round double members, and convert integer ones.
         List<int> addresses = [.. components.Select(c => byteOffset + c * 4)];
+        // Double only for double members: an element holding a double elsewhere
+        // still has float and integer members.
         string constructor = GetStructuredComponentsPerElement(resourceKey) == 2
+                && addresses.All(a => FindStructuredTypeAt(resourceKey, a) is var (type, _)
+                    && type.ParameterType == ParameterType.Double)
             ? "double"
             : addresses.All(a => IsIntegerStructuredMember(resourceKey, a) == true)
                 ? addresses.All(a => IsUnsignedStructuredMember(resourceKey, a) == true) ? "uint" : "int"

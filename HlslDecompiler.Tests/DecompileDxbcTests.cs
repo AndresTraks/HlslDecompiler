@@ -705,6 +705,8 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "minimum_precision_constant_at_full_precision")]
     [TestCase("ps_5_0", "minimum_precision_conversions_between_temps")]
     [TestCase("ps_5_0", "minimum_precision_temp_read_at_full_precision")]
+    [TestCase("ps_5_0", "packed_inputs_stored_and_joined")]
+    [TestCase("cs_5_0", "struct_member_atomic_at_held_offset")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

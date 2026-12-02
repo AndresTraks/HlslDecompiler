@@ -538,25 +538,28 @@ public class HlslSimpleWriter : HlslWriter
         }
         RegisterKey addressKey = instruction.GetParamRegisterKey(addressIndex);
         int component = instruction.GetSourceSwizzleComponents(addressIndex)[1];
+        // The nearest write before it, in the same straight run of instructions:
+        // past a branch or a loop, another write may reach it instead.
         D3D10Instruction write = null;
-        foreach (Instruction candidate in _phaseShader.Instructions)
+        int index = _phaseShader.Instructions.IndexOf(instruction);
+        for (int i = index - 1; i >= 0 && write == null; i--)
         {
-            if (candidate is not D3D10Instruction d3d10)
+            if (_phaseShader.Instructions[i] is not D3D10Instruction d3d10
+                || d3d10.Opcode is D3D10Opcode.If or D3D10Opcode.Else or D3D10Opcode.EndIf
+                    or D3D10Opcode.Loop or D3D10Opcode.EndLoop or D3D10Opcode.Break or D3D10Opcode.BreakC
+                    or D3D10Opcode.Continue or D3D10Opcode.ContinueC or D3D10Opcode.Swtich
+                    or D3D10Opcode.Case or D3D10Opcode.Default or D3D10Opcode.EndSwitch
+                    or D3D10Opcode.Label or D3D10Opcode.Ret or D3D10Opcode.RetC)
             {
                 return false;
             }
             foreach (int destination in GetDestinationParamIndices(d3d10))
             {
-                if (!Equals(d3d10.GetParamRegisterKey(destination), addressKey)
-                    || (d3d10.GetWriteMask(destination) & (1 << component)) == 0)
+                if (Equals(d3d10.GetParamRegisterKey(destination), addressKey)
+                    && (d3d10.GetWriteMask(destination) & (1 << component)) != 0)
                 {
-                    continue;
+                    write = d3d10;
                 }
-                if (write != null)
-                {
-                    return false;
-                }
-                write = d3d10;
             }
         }
         if (write == null || write.Opcode != D3D10Opcode.Mov
@@ -3457,11 +3460,55 @@ public class HlslSimpleWriter : HlslWriter
             case D3D10Opcode.Mov:
                 // Joins two 32-bit words into the double shadow.
                 if (_joinedDoubleMovs.Contains(instruction)
+                    && !GetOperandName(instruction, 1).Contains('(')
                     && SplitTwoComponentName(GetOperandName(instruction, 1))
                         is (string lowWord, string highWord))
                 {
                     WriteResult(instruction, "{0} = asdouble({1}, {2});",
                         GetOperandName(instruction, 0), lowWord, highWord);
+                    break;
+                }
+                // Two doubles, or words a constructor packs (`int4(i.a, i.b)`): each
+                // word is named by itself, the low words and the high words paired.
+                if (_joinedDoubleMovs.Contains(instruction)
+                    && BitOperations.PopCount((uint)instruction.GetDestinationWriteMask()) is 2 or 4)
+                {
+                    List<string> words = [];
+                    int mask = instruction.GetDestinationWriteMask();
+                    int? previousMask = _destinationMaskOverride;
+                    try
+                    {
+                        for (int lane = 0; lane < 4; lane++)
+                        {
+                            if ((mask & (1 << lane)) == 0)
+                            {
+                                continue;
+                            }
+                            // An input lane by its own element: v0.z may be i.b.x.
+                            if (instruction.GetOperandType(1) == OperandType.Input)
+                            {
+                                var laneKey = new RegisterComponentKey(instruction.GetParamRegisterKey(1),
+                                    instruction.GetSourceSwizzleComponents(1)[lane]);
+                                string element = _registers.GetRegisterName(laneKey);
+                                if (_registers.GetRegisterMaskedLength(laneKey) > 1)
+                                {
+                                    element += "." + "xyzw"[laneKey.ComponentIndex - _registers.GetInputComponentBase(laneKey)];
+                                }
+                                words.Add($"asuint({element})");
+                                continue;
+                            }
+                            _destinationMaskOverride = 1 << lane;
+                            words.Add($"asuint({GetOperandName(instruction, 1)})");
+                        }
+                    }
+                    finally
+                    {
+                        _destinationMaskOverride = previousMask;
+                    }
+                    string joined = words.Count == 2
+                        ? $"asdouble({words[0]}, {words[1]})"
+                        : $"asdouble(uint2({words[0]}, {words[2]}), uint2({words[1]}, {words[3]}))";
+                    WriteResult(instruction, "{0} = {1};", GetOperandName(instruction, 0), joined);
                     break;
                 }
                 // A double's words moved out of its shadow into an output register.
@@ -3961,6 +4008,11 @@ public class HlslSimpleWriter : HlslWriter
                             : storePerElement == 1
                                 && instruction.GetOperandType(3) is OperandType.ConstantBuffer or OperandType.Immediate32
                                 ? RunConstantName(instruction, values.Aggregate(0, (m, v) => m | (1 << written[v])))
+                            // A constructor over packed inputs (`float2(i.a, i.b)`) holds
+                            // the written lanes in order: the run picks its positions.
+                            : System.Text.RegularExpressions.Regex.IsMatch(valueName, @"^[a-z]+[1-4]\(")
+                                ? valueName + (values.Length == written.Count ? ""
+                                    : "." + string.Concat(values.Select(v => "xyzw"[v])))
                                 : Reswizzled(valueName, picked);
                         WriteLine("{0} = {1};", name, value);
                     }
@@ -4646,15 +4698,17 @@ public class HlslSimpleWriter : HlslWriter
                 return indexed.Name;
             }
         }
-        // One matrix: the index picks its register, a row (or a column).
-        if (declaration.TypeInfo.Rows > 1 && declaration.TypeInfo.NumElements <= 1)
+        // One matrix: the index picks its register, a row (or a column). By
+        // class: a float1x3 is one row but three registers.
+        bool isMatrix = declaration.TypeInfo.ParameterClass is ParameterClass.MatrixRows or ParameterClass.MatrixColumns;
+        if (isMatrix && declaration.TypeInfo.NumElements <= 1)
         {
             string register = elementOffset == 0 ? index : $"{index} + {elementOffset}";
             return declaration.TypeInfo.ParameterClass == ParameterClass.MatrixRows
                 ? $"{declaration.Name}[{register}]"
                 : $"transpose({declaration.Name})[{register}]";
         }
-        if (declaration.TypeInfo.Rows > 1)
+        if (isMatrix)
         {
             // Matrix array: the index counts registers, so divide by the row count.
             // An offset past one element is the next element (`cb0[r1.y + 4]`).

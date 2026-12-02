@@ -329,8 +329,12 @@ public class HlslSimpleWriter : HlslWriter
         foreach ((string name, int[] values) in runs)
         {
             string picked = string.Concat(values.Select(v => "xyzw"[swizzle[components[v]]]));
-            WriteLine($"{name} = {StructMemberValue(store, buffer,
-                byteOffset + components[values[0]] * 4, picked)};");
+            // A constant or input names its own lanes (`f4.d`, a struct member): cutting
+            // its name at a dot would drop the member.
+            string value = store.GetOperandType(3) == OperandType.Temp
+                ? StructMemberValue(store, buffer, byteOffset + components[values[0]] * 4, picked)
+                : RunConstantName(store, values.Aggregate(0, (mask, v) => mask | (1 << components[v])));
+            WriteLine($"{name} = {value};");
         }
         if (isLast)
         {

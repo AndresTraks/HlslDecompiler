@@ -766,7 +766,84 @@ public class HlslSimpleWriter : HlslWriter
             : component;
         return _registers.IsDoubleStructuredMember(
             instruction.GetParamRegisterKey(resourceOperand),
-            elementByteOffset + elementComponent * 4);
+            elementByteOffset + elementComponent * 4)
+            && !(resourceOperand == 3 && LoadsDoubleWordsApart(instruction));
+    }
+
+    /// <summary>
+    /// Whether a structured load reads a double member's words other than as
+    /// whole (low, high) pairs: fxc may load the low word with one instruction
+    /// and the high word with the next. Each word is then taken with asuint.
+    /// </summary>
+    private bool LoadsDoubleWordsApart(D3D10Instruction instruction)
+    {
+        if (instruction.Opcode != D3D10Opcode.LdStructured
+            || instruction.GetOperandType(2) != OperandType.Immediate32)
+        {
+            return false;
+        }
+        RegisterKey resourceKey = instruction.GetParamRegisterKey(3);
+        if (!_registers.HasDoubleStructuredMember(resourceKey))
+        {
+            return false;
+        }
+        int offset = instruction.GetParamInt(2, 0);
+        byte[] swizzle = instruction.GetSourceSwizzleComponents(3);
+        int mask = DestinationMask(instruction);
+        List<int> words = [.. Enumerable.Range(0, 4)
+            .Where(c => (mask & (1 << c)) != 0)
+            .Select(c => offset + swizzle[c] * 4)
+            .Where(address => _registers.IsDoubleStructuredMember(resourceKey, address))];
+        for (int i = 0; i < words.Count; i += 2)
+        {
+            if (_registers.IsDoubleStructuredMemberUpperHalf(resourceKey, words[i])
+                || i + 1 == words.Count
+                || words[i + 1] != words[i] + 4)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Loads a double member's words one lane at a time, each split off with asuint:
+    /// `{ uint2 bits; asuint(e.d, bits.x, bits.y); r0.x = asint(bits.x); }`.
+    /// </summary>
+    private void WriteDoubleWordLoads(D3D10Instruction instruction, RegisterKey buffer,
+        string element, int offset)
+    {
+        byte[] swizzle = instruction.GetSourceSwizzleComponents(3);
+        int mask = DestinationMask(instruction);
+        int? previous = _destinationMaskOverride;
+        try
+        {
+            for (int component = 0; component < 4; component++)
+            {
+                if ((mask & (1 << component)) == 0)
+                {
+                    continue;
+                }
+                int word = swizzle[component];
+                string member = _registers.NameStructuredMembers(buffer, element, offset, [word]) ?? element;
+                string half = _registers.IsDoubleStructuredMemberUpperHalf(buffer, offset + word * 4)
+                    ? "bits.y" : "bits.x";
+                _destinationMaskOverride = 1 << component;
+                string value = GetStorage(instruction, 0, component) == ComponentStorage.Integer
+                    ? $"asint({half})" : $"asfloat({half})";
+                WriteLine("{");
+                indent += "\t";
+                WriteLine("uint2 bits;");
+                WriteLine("asuint({0}, bits.x, bits.y);", member);
+                WriteLine("{0} = {1};", GetOperandName(instruction, 0), value);
+                indent = indent[..^1];
+                WriteLine("}");
+            }
+        }
+        finally
+        {
+            _destinationMaskOverride = previous;
+        }
     }
 
     /// <summary>
@@ -3359,6 +3436,12 @@ public class HlslSimpleWriter : HlslWriter
                         WriteResult(instruction, "{0} = {1};", GetOperandName(instruction, 0), dynamicRead);
                         break;
                     }
+                    if (LoadsDoubleWordsApart(instruction)
+                        && _registers.IsDoubleStructuredMember(buffer, offset + read[0] * 4))
+                    {
+                        WriteDoubleWordLoads(instruction, buffer, element, offset);
+                        break;
+                    }
                     if (loadPerElement == 1
                         && MixedStructuredLoad(instruction, buffer, element, offset, read) is string mixed)
                     {
@@ -3390,6 +3473,15 @@ public class HlslSimpleWriter : HlslWriter
                         readElement = string.Format("asdouble({0}.{1}, {0}.{2})", element,
                             "xyzw"[(read[0] + offset / 4) % 4],
                             "xyzw"[(read[1] + offset / 4) % 4]);
+                    }
+                    // The float run of a load split around a double: the whole load's
+                    // kind is mixed, so WriteResult cannot tell it into an int register.
+                    else if (_destinationMaskOverride != null && loadPerElement == 1
+                        && GetProducedKind(instruction) == ValueKind.Unknown
+                        && GetStorage(instruction, 0, FirstComponent(writeMask)) == ComponentStorage.Integer
+                        && read.All(c => _registers.IsIntegerStructuredMember(buffer, offset + c * 4) == false))
+                    {
+                        readElement = AsInt(readElement);
                     }
                     WriteResult(instruction, "{0} = {1};", GetOperandName(instruction, 0), readElement);
                     break;

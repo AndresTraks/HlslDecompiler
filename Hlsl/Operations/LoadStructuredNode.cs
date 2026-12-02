@@ -35,5 +35,9 @@ public class LoadStructuredNode : Operation
     // type, and an atomic's operand bypasses the node graph's readers.
     public bool? IsUnsignedElement { get; init; }
 
+    // A double member: one load can reach it and the floats after it, which are
+    // two variables, not one vector.
+    public bool IsDoubleElement { get; init; }
+
     public override string Mnemonic => IsRaw ? "ld_raw" : "ld_structured";
 }

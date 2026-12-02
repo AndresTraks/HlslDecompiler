@@ -3711,6 +3711,9 @@ public class InstructionParser
                                             instruction.GetParamRegisterKey(3), memberByteOffset),
                                     IsUnsignedElement = _registerState.IsUnsignedStructuredMember(
                                         instruction.GetParamRegisterKey(3), memberByteOffset),
+                                    IsDoubleElement = instruction.GetOperandType(3) != OperandType.ThreadGroupSharedMemory
+                                        && _registerState.IsDoubleStructuredMember(
+                                            instruction.GetParamRegisterKey(3), memberByteOffset),
                                 };
                             }
                         case D3D10Opcode.LdRaw:

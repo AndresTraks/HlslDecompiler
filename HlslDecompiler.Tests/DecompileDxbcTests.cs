@@ -708,6 +708,8 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "packed_inputs_stored_and_joined")]
     [TestCase("cs_5_0", "struct_member_atomic_at_held_offset")]
     [TestCase("cs_5_0", "constant_struct_appended")]
+    [TestCase("cs_5_0", "double_words_loaded_apart")]
+    [TestCase("cs_5_0", "double_and_floats_loaded_together")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

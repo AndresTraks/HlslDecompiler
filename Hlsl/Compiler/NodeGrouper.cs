@@ -260,7 +260,8 @@ public class NodeGrouper
 
         if (node1 is LoadStructuredNode load1 && node2 is LoadStructuredNode load2)
         {
-            if (load1.ElementByteOffset != load2.ElementByteOffset)
+            if (load1.ElementByteOffset != load2.ElementByteOffset
+                || load1.IsDoubleElement != load2.IsDoubleElement)
             {
                 return false;
             }

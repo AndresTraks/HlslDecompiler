@@ -710,6 +710,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "constant_struct_appended")]
     [TestCase("cs_5_0", "double_words_loaded_apart")]
     [TestCase("cs_5_0", "double_and_floats_loaded_together")]
+    [TestCase("cs_5_0", "upper_doubles_of_vector_element")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

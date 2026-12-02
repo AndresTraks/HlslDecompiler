@@ -3451,13 +3451,14 @@ public class HlslSimpleWriter : HlslWriter
                     string readElement = _registers.NameStructuredMembers(buffer, element, offset, read)
                         ?? _registers.ApplyStructuredElementRow(buffer, element, offset, read);
                     // A scalar/vector element: the byte offset selects components (offset
-                    // 12 of a uint4 is .w; offset 8 of a double2 is .y).
+                    // 12 of a uint4 is .w; offset 8 of a double2 is .y, offset 16 of a
+                    // double3 .z: dwords are counted into doubles before any wrap).
                     if (readElement == element)
                     {
                         var names = new List<char>();
                         foreach (int component in read)
                         {
-                            names.Add("xyzw"[(component + offset / 4) % 4 / loadPerElement]);
+                            names.Add("xyzw"[(component + offset / 4) / loadPerElement % 4]);
                         }
                         // Omitted only when it is the identity swizzle.
                         string picked = new string([.. names]);

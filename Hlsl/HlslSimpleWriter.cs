@@ -4174,12 +4174,21 @@ public class HlslSimpleWriter : HlslWriter
                         WriteLine("{0}.{1}({2}, {3});", resource, method, address, arguments);
                         break;
                     }
+                    // Raw groupshared is declared as dwords: the byte address is an
+                    // element index, as a raw load's.
+                    bool isRawGroupShared = IsGroupSharedOperand(instruction, first)
+                        && _registers.RawThreadGroupSharedMemory.Contains(
+                            instruction.GetParamRegisterKey(first).Number);
+                    if (isRawGroupShared)
+                    {
+                        address = GroupSharedElement(instruction, first + 1, 0);
+                    }
                     string target = _registers.GroupSharedElementReference(
                         instruction.GetParamRegisterKey(first), resource, address);
                     // On a struct element, address.y's byte offset picks the member
                     // (without it, X3013).
-                    int? memberOffset =
-                        instruction.GetOperandType(first + 1) == OperandType.Immediate32
+                    int? memberOffset = isRawGroupShared ? null
+                        : instruction.GetOperandType(first + 1) == OperandType.Immediate32
                             ? instruction.GetParamInt(first + 1, 1)
                             : TryGetAddressOffsetConstant(instruction, first + 1, out int held)
                                 ? held
@@ -4194,6 +4203,8 @@ public class HlslSimpleWriter : HlslWriter
                         {
                             target = memberRuns[0].Name;
                         }
+                        target = _registers.StructuredMatrixElement(
+                            instruction.GetParamRegisterKey(first), target, memberOffset.Value) ?? target;
                         target = _registers.ThreadGroupSharedLane(
                             instruction.GetParamRegisterKey(first), target, memberOffset.Value) ?? target;
                     }

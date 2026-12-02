@@ -100,6 +100,12 @@ public class ReflectionEquivalenceTests
             "The tile's same array-for-raw spelling, from the instruction writer: "
             + "one store and one load per dword of the float4 where the original "
             + "moves it whole.")],
+        ["cs_5_0/atomics_on_matrix_and_raw_shared"] = [("ast",
+            "dcl_tgsm_structured 4, 4 where the original declared dcl_tgsm_raw 16: "
+            + "a groupshared uint4 spelled as an array of dwords, as in "
+            + "cs_5_0/group_shared_tile. The atomic reaches the same dword."),
+            ("instruction",
+            "The same array-for-raw spelling of the uint4, from the instruction writer.")],
         ["cs_5_0/group_shared_float4_bits"] = [("ast",
             "dcl_tgsm_structured 4, 4 where the original declared dcl_tgsm_raw 16 - "
             + "a groupshared float4, the raw spelling HLSL does not have, as in "

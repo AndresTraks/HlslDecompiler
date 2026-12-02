@@ -817,8 +817,17 @@ public class InstructionParser
                             : null;
                         // Shares the node with coordinates[0] so rewrites hit both.
                         HlslTreeNode address = coordinates?[0] ?? GetInputs(instruction, 0)[first];
+                        // Raw groupshared is declared as dwords: the byte address is
+                        // an element index, as a raw load's.
+                        bool isRawGroupShared = IsGroupSharedResource(instruction, first)
+                            && _registerState.RawThreadGroupSharedMemory.Contains(resourceKey.RegisterKey.Number);
+                        if (isRawGroupShared)
+                        {
+                            address = GroupSharedElementOfByteAddress(address, 0);
+                        }
                         HlslTreeNode elementByteOffset =
                             _registerState.IsRawResource(resourceKey.RegisterKey) || coordinates != null
+                                || isRawGroupShared
                             ? null
                             : GetInputs(instruction, 1)[first];
                         TempVariableNode original = keepsOriginal

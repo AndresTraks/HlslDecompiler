@@ -784,6 +784,28 @@ public sealed class RegisterState
         return $"{matrix}[{reached[0].Row}]"
             + (wholeRow ? "" : "." + string.Concat(reached.Select(r => "xyzw"[r.Lane])));
     }
+
+    /// <summary>
+    /// The one matrix element (`m._m11`) at a byte offset of a structured buffer
+    /// whose element is a matrix: an atomic's target, which transpose() cannot be.
+    /// Null for any other element.
+    /// </summary>
+    public string StructuredMatrixElement(RegisterKey resourceKey, string element, int byteOffset)
+    {
+        ShaderTypeInfo type = FindStructuredBuffer(resourceKey)?.ElementType;
+        if (type == null || type.Rows <= 1 || type.MemberInfo is { Count: > 0 } || byteOffset % 4 != 0)
+        {
+            return null;
+        }
+        // Stored a row at a time if row_major, else a column at a time.
+        int perStored = GetRegisterFloatCount(type);
+        int stored = byteOffset / 4 / perStored;
+        int lane = byteOffset / 4 % perStored;
+        return type.ParameterClass == ParameterClass.MatrixRows
+            ? $"{element}._m{stored}{lane}"
+            : $"{element}._m{lane}{stored}";
+    }
+
     public IDictionary<RegisterKey, RegisterInputNode> Samplers { get; } = new Dictionary<RegisterKey, RegisterInputNode>();
 
     public IDictionary<RegisterKey, RegisterDeclaration> RegisterDeclarations { get; } = new Dictionary<RegisterKey, RegisterDeclaration>();

@@ -142,6 +142,10 @@ public class RoundTripCostTests
             + "had one. The fixture is here for the register fxc reuses for a "
             + "product's x and the second loop's sample: the dot is not a loop "
             + "variable, and the product reads mul(texcoord, (float4x3)m)."),
+        ["cs_5_0/atomics_on_matrix_and_raw_shared"] = (20,
+            "Six instructions: the groupshared uint4 spelled as an array of "
+            + "dwords, as in cs_5_0/group_shared_tile, so its clear and its load "
+            + "are four stores and four loads where the original had one of each."),
         ["cs_5_0/group_shared_tile"] = (23,
             "Eight instructions, and the price of having no spelling for the "
             + "declaration. The original keeps a float4 and a uint2 in raw "

@@ -1311,6 +1311,8 @@ public class HlslAstWriter : HlslWriter
         {
             element = runs[0].Name;
         }
+        element = _registers.StructuredMatrixElement(resourceKey, element, GetElementByteOffset(atomic))
+            ?? element;
         element = _registers.ThreadGroupSharedLane(resourceKey, element, GetElementByteOffset(atomic))
             ?? element;
         WriteLine($"{atomic.MethodName}({element}, {arguments});");

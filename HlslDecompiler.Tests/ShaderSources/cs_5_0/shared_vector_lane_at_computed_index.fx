@@ -1,0 +1,15 @@
+RWStructuredBuffer<uint> result : register(u0);
+
+groupshared int4 g0;
+
+[numthreads(4, 1, 1)]
+void main(uint3 sv_groupthreadid : SV_GroupThreadID)
+{
+	int t0 = sv_groupthreadid.x * 4;
+	g0[(uint)t0 >> 2] = 3 * sv_groupthreadid.x;
+	uint t1 = 12 - t0;
+	GroupMemoryBarrierWithGroupSync();
+	InterlockedAdd(g0[t1 >> 2], 5);
+	GroupMemoryBarrierWithGroupSync();
+	result[sv_groupthreadid.x] = g0.x;
+}

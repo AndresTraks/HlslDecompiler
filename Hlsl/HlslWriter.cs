@@ -1132,9 +1132,15 @@ public abstract class HlslWriter
                 continue;
             }
             string size = components == 1 ? "" : components.ToString(CultureInfo.InvariantCulture);
+            // Its dwords are a vector's lanes.
+            if (_registers.VectorThreadGroupSharedMemory.Contains(register))
+            {
+                size = elements.ToString(CultureInfo.InvariantCulture);
+            }
             // No subscript where fxc declared it raw: an array of one comes back
             // as a structured declaration.
             string bounds = _registers.IsGroupSharedScalar(register)
+                    || _registers.VectorThreadGroupSharedMemory.Contains(register)
                 ? ""
                 : $"[{elements}]";
             WriteLine($"groupshared {type}{size} {_registers.GroupSharedName(register)}{bounds};");

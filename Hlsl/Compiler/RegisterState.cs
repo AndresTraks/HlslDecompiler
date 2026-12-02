@@ -2702,6 +2702,10 @@ public sealed class RegisterState
         if (isRaw)
         {
             RawThreadGroupSharedMemory.Add(registerKey.Number);
+            if (elements is >= 2 and <= 4)
+            {
+                VectorThreadGroupSharedMemory.Add(registerKey.Number);
+            }
         }
         else if (_shaderModel.Instructions.OfType<D3D10Instruction>().Any(instruction =>
             instruction.Opcode is D3D10Opcode.LdStructured or D3D10Opcode.StoreStructured
@@ -2738,9 +2742,30 @@ public sealed class RegisterState
             && IsGroupSharedScalar(key.Number);
     }
 
+    /// <summary>
+    /// Raw groupshared of two to four dwords: a non-array vector variable
+    /// (`groupshared uint4 g0;`), which fxc declares raw as the original did. Its
+    /// dwords are lanes, `g0.z` at a literal address and `g0[i]` at a computed one.
+    /// </summary>
+    public ISet<int> VectorThreadGroupSharedMemory { get; } = new HashSet<int>();
+
+    public bool IsGroupSharedVector(RegisterKey registerKey)
+    {
+        return registerKey is D3D10RegisterKey { OperandType: OperandType.ThreadGroupSharedMemory } key
+            && VectorThreadGroupSharedMemory.Contains(key.Number);
+    }
+
     public string GroupSharedElementReference(RegisterKey registerKey, string name, string index)
     {
-        return IsGroupSharedScalar(registerKey) ? name : $"{name}[{index}]";
+        if (IsGroupSharedScalar(registerKey))
+        {
+            return name;
+        }
+        if (IsGroupSharedVector(registerKey) && int.TryParse(index, out int dword) && dword is >= 0 and < 4)
+        {
+            return $"{name}.{"xyzw"[dword]}";
+        }
+        return $"{name}[{index}]";
     }
 
     public void DeclareUnorderedAccessView(D3D10RegisterKey registerKey, uint stride)

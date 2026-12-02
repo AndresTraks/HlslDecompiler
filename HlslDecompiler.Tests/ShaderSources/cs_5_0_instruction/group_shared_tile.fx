@@ -1,8 +1,8 @@
 StructuredBuffer<float4> input : register(t0);
 RWStructuredBuffer<float4> output : register(u0);
 
-groupshared int g0[4];
-groupshared int g1[2];
+groupshared int4 g0;
+groupshared int2 g1;
 
 struct CS_IN
 {
@@ -19,20 +19,20 @@ void main(CS_IN i)
 		r0.xy = asint(input[0].xy);
 		r0.z = asint(input[1].x);
 		r0.w = 1065353216;
-		g0[0] = r0.x;
-		g0[1] = r0.y;
-		g0[2] = r0.z;
-		g0[3] = r0.w;
-		g1[0] = 3;
-		g1[1] = 0;
+		g0.x = r0.x;
+		g0.y = r0.y;
+		g0.z = r0.z;
+		g0.w = r0.w;
+		g1.x = 3;
+		g1.y = 0;
 	}
 	GroupMemoryBarrierWithGroupSync();
-	r0.x = g0[0];
-	r0.y = g0[1];
-	r0.z = g0[2];
-	r0.w = g0[3];
-	r1.x = g1[0];
-	r1.y = g1[1];
+	r0.x = g0.x;
+	r0.y = g0.y;
+	r0.z = g0.z;
+	r0.w = g0.w;
+	r1.x = g1.x;
+	r1.y = g1.y;
 	r1.zw = int2(0, 0);
 	r0 = asint(asfloat(r0) * float4(2, 2, 2, 2) + asfloat(r1));
 	output[i.sv_dispatchthreadid.x] = asfloat(r0);

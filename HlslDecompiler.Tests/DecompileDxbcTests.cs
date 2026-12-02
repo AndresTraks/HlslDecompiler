@@ -712,6 +712,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "double_and_floats_loaded_together")]
     [TestCase("cs_5_0", "upper_doubles_of_vector_element")]
     [TestCase("cs_5_0", "atomics_on_matrix_and_raw_shared")]
+    [TestCase("cs_5_0", "shared_vector_lane_at_computed_index")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

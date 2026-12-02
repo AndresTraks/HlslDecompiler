@@ -638,8 +638,9 @@ public class InstructionParser
                     {
                         var registerKey = instruction.GetParamRegisterKey(0);
                         // fxc uses raw for a non-array groupshared variable; it is
-                        // modelled as dword elements and RegisterState.IsGroupSharedScalar
-                        // decides whether it can be written without a subscript.
+                        // modelled as dword elements, written as a scalar or as a
+                        // vector's lanes up to four (RegisterState.IsGroupSharedScalar,
+                        // IsGroupSharedVector) and as an array past that.
                         uint bytes = instruction.GetParamIndexImmediate32(1, 0);
                         _registerState.DeclareThreadGroupSharedMemory(registerKey,
                             sizeof(uint), bytes / sizeof(uint), isRaw: true);

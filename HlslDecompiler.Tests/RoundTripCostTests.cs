@@ -142,47 +142,18 @@ public class RoundTripCostTests
             + "had one. The fixture is here for the register fxc reuses for a "
             + "product's x and the second loop's sample: the dot is not a loop "
             + "variable, and the product reads mul(texcoord, (float4x3)m)."),
-        ["cs_5_0/atomics_on_matrix_and_raw_shared"] = (20,
-            "Six instructions: the groupshared uint4 spelled as an array of "
-            + "dwords, as in cs_5_0/group_shared_tile, so its clear and its load "
-            + "are four stores and four loads where the original had one of each."),
-        ["cs_5_0/group_shared_tile"] = (23,
-            "Eight instructions, and the price of having no spelling for the "
-            + "declaration. The original keeps a float4 and a uint2 in raw "
-            + "groupshared - one sixteen byte and one eight byte dcl_tgsm_raw, two "
-            + "store_raw and two ld_raw. HLSL has no raw array (a raw variable "
-            + "wider than one dword cannot be declared at all), so the "
-            + "decompilation says so as arrays of dword elements, and fxc "
-            + "compiles the four accesses to those as one store and one load per "
-            + "element: six store_structured and six ld_structured where the "
-            + "original had two of each. The same bytes, named a dword at a time."),
-        ["cs_5_0/group_shared_addzero"] = (24,
-            "Eight instructions, and the same missing raw spelling as "
-            + "cs_5_0/group_shared_tile: the float4 and the uint2 of groupshared "
-            + "come back as arrays of dword elements, and fxc compiles their "
-            + "accesses one dword at a time - six stores and six loads where the "
-            + "original had two store_raw and two ld_raw. What the fixture is for "
-            + "costs nothing: an `add 0.0` folded to nothing still reads the tile's "
-            + "dwords as floats, and the asfloats it says so with recompile to the "
-            + "bit moves the original's adds were."),
-        ["cs_5_0/group_shared_round2"] = (24,
-            "Seven instructions for the tile's missing raw spelling and the "
-            + "schedule built around it: four stores and four loads of the float4's "
-            + "elements where the original moved it whole (store_raw and ld_raw), "
-            + "and fxc, handed the whole-register operand no more, splits its one "
-            + "four-lane mad into three - while the mov that carried the 1.0 into "
-            + "the register folds away, since a per-element store can hold the "
-            + "immediate itself. The bounds were an array already and cost nothing."),
-        ["cs_5_0/group_shared_float4_bits"] = (16,
-            "Five instructions, all of them the missing raw spelling of "
-            + "cs_5_0/group_shared_tile: the float4 comes back as an array of four "
-            + "dwords, stored and loaded one element at a time - four "
-            + "store_structured and four ld_structured where the original had one "
-            + "store_raw and one ld_raw, the mov that carried the 1.0 folding into "
-            + "its store. What the fixture is for costs nothing: the four int "
-            + "elements read back through asfloat(int4(...)) recompile to the bit "
-            + "moves the original made, where a float4 constructor inside the "
-            + "asfloat was an itof."),
+        ["cs_5_0/shared_vector_lane_at_computed_index"] = (11,
+            "One instruction in the address. Raw groupshared is reached by byte "
+            + "address, so the lane the original computed as id << 2 comes back "
+            + "as (id * 4) >> 2, and fxc keeps the multiply as an imad where the "
+            + "original had the shift. The groupshared uint4 itself is declared "
+            + "raw and reached by lane, as the original did."),
+        ["cs_5_0/group_shared_round2"] = (19,
+            "Two instructions in the arithmetic. The original computes all four "
+            + "lanes with one mad (2, 2, 2, 1) over a sum and a product it prepared; "
+            + "the decompilation writes the lanes as four sums, and fxc compiles "
+            + "them as three mads and two adds. The groupshared float4 is stored "
+            + "and loaded whole, raw, as the original did."),
         ["ps_3_0/loop_counter_reuse"] = (53,
             "A loop over smoothstep, sign, fmod and clamp, and fxc unrolls it three "
             + "times over: the decompiled source marks a loop [loop] only where fxc "

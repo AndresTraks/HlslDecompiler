@@ -70,51 +70,6 @@ public class ReflectionEquivalenceTests
             + "temporaries; the instruction writer computes the sum at full "
             + "precision, and with nothing at minimum precision left, fxc drops "
             + "the flag.")],
-        ["cs_5_0/group_shared_tile"] = [("ast",
-            "dcl_tgsm_structured where the original declared dcl_tgsm_raw. Raw "
-            + "groupshared wider than one dword is the one declaration HLSL has no "
-            + "spelling for - raw is a variable without a subscript, and a subscript "
-            + "makes it structured - so the decompilation keeps the same bytes as an "
-            + "array of dwords and fxc declares the array. The words and what is "
-            + "stored in them are the same; only the declaration differs."),
-            ("instruction",
-            "The same array-for-raw spelling of the two variables, from the "
-            + "instruction writer: one store per dword of the raw one rather than "
-            + "the one store of several the original makes.")],
-        ["cs_5_0/group_shared_addzero"] = [("ast",
-            "The same dcl_tgsm_structured for dcl_tgsm_raw as cs_5_0/group_shared_tile: "
-            + "a float4 and a uint2 of raw groupshared, spelled as arrays of dword "
-            + "elements because HLSL has no raw array. The bytes and what is stored "
-            + "in them are the same; only the declaration differs."),
-            ("instruction",
-            "The same array-for-raw spelling of the two variables, from the "
-            + "instruction writer: one store and one load per dword where the "
-            + "original moves the whole registers at once.")],
-        ["cs_5_0/group_shared_round2"] = [("ast",
-            "dcl_tgsm_structured 4, 4 where the original declared dcl_tgsm_raw 16 - "
-            + "the tile's missing raw spelling again, as in cs_5_0/group_shared_tile. "
-            + "The bounds were declared an array and keep their declaration; the one "
-            + "variable HLSL cannot spell raw is the float4. The bytes and their "
-            + "values are the same; only the declaration differs."),
-            ("instruction",
-            "The tile's same array-for-raw spelling, from the instruction writer: "
-            + "one store and one load per dword of the float4 where the original "
-            + "moves it whole.")],
-        ["cs_5_0/atomics_on_matrix_and_raw_shared"] = [("ast",
-            "dcl_tgsm_structured 4, 4 where the original declared dcl_tgsm_raw 16: "
-            + "a groupshared uint4 spelled as an array of dwords, as in "
-            + "cs_5_0/group_shared_tile. The atomic reaches the same dword."),
-            ("instruction",
-            "The same array-for-raw spelling of the uint4, from the instruction writer.")],
-        ["cs_5_0/group_shared_float4_bits"] = [("ast",
-            "dcl_tgsm_structured 4, 4 where the original declared dcl_tgsm_raw 16 - "
-            + "a groupshared float4, the raw spelling HLSL does not have, as in "
-            + "cs_5_0/group_shared_tile. The four dwords and what is stored in them "
-            + "are the same; only the declaration differs."),
-            ("instruction",
-            "The same array-for-raw spelling of the float4, from the instruction "
-            + "writer: one store and one load per dword where the original moves "
-            + "the whole register at once.")],
     };
 
     public static IEnumerable<TestCaseData> Shaders()

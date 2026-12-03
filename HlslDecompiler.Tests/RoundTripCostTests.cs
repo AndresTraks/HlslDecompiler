@@ -159,6 +159,11 @@ public class RoundTripCostTests
             + "register, and it moved both lanes of it in one mov; the "
             + "decompilation names them as an array element and a matrix row, two "
             + "variables, and fxc moves each by itself."),
+        ["cs_5_0/carry_of_unsigned_add"] = (8,
+            "One instruction for the carry. HLSL has no carry out of an add, so "
+            + "uaddc's comes back as a comparison, sum < a ? 1 : 0, which fxc "
+            + "compiles as an ult and an and beside the iadd, where the original "
+            + "had the one uaddc. The sums and their values are the same."),
         ["cs_5_0/group_shared_round2"] = (19,
             "Two instructions in the arithmetic. The original computes all four "
             + "lanes with one mad (2, 2, 2, 1) over a sum and a product it prepared; "

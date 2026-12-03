@@ -3916,6 +3916,31 @@ public class HlslSimpleWriter : HlslWriter
                     }
                     break;
                 }
+            case D3D10Opcode.UAddC:
+                {
+                    // The sum and the carry, 1 or 0; either may be null. HLSL has no
+                    // carry: it is whether the sum wrapped below a.
+                    string a = AsUint(instruction, 2);
+                    string b = AsUint(instruction, 3);
+                    bool wantsResult = instruction.GetOperandType(0) != OperandType.Null;
+                    bool wantsCarry = instruction.GetOperandType(1) != OperandType.Null;
+                    // The result may overwrite an operand the carry still reads.
+                    if (wantsResult && wantsCarry)
+                    {
+                        a = KeptOperand(instruction, 2, 0, "uint", "first", a);
+                        b = KeptOperand(instruction, 3, 0, "uint", "second", b);
+                    }
+                    if (wantsResult)
+                    {
+                        WriteResult(instruction, "{0} = {1} + {2};", GetOperandName(instruction, 0), a, b);
+                    }
+                    if (wantsCarry)
+                    {
+                        WriteResult(instruction, 1, "{0} = ({1} + {2} < {1}) ? 1 : 0;",
+                            GetOperandName(instruction, 1), a, b);
+                    }
+                    break;
+                }
             case D3D10Opcode.Or:
                 WriteBitwise(instruction, "|");
                 break;

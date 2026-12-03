@@ -450,6 +450,9 @@ public class InstructionParser
                 case D3D10Opcode.Udiv:
                     ParseIntegerDivideInstruction(instruction);
                     break;
+                case D3D10Opcode.UAddC:
+                    ParseCarryInstruction(instruction);
+                    break;
                 case D3D10Opcode.SwapC:
                     ParseSwapInstruction(instruction);
                     break;
@@ -1615,6 +1618,53 @@ public class InstructionParser
                 newOutputs[new RegisterComponentKey(destinationKey, component)] = destinationIndex == 0
                     ? new DivisionOperation(dividend, divisor) { ConsumesInteger = true }
                     : new ModuloOperation(dividend, divisor) { ConsumesInteger = true };
+            }
+        }
+
+        foreach (var output in newOutputs)
+        {
+            SetActiveOutput(output.Key, output.Value);
+        }
+    }
+
+    // uaddc sum, carry, a, b (AddUint64); either destination may be null. HLSL has
+    // no carry: it is 1 where the sum wrapped below a, else 0.
+    private void ParseCarryInstruction(D3D10Instruction instruction)
+    {
+        const int FirstIndex = 2;
+        const int SecondIndex = 3;
+        var newOutputs = new Dictionary<RegisterComponentKey, HlslTreeNode>();
+
+        for (int destinationIndex = 0; destinationIndex <= 1; destinationIndex++)
+        {
+            if (instruction.GetOperandType(destinationIndex) == OperandType.Null)
+            {
+                continue;
+            }
+
+            var destinationKey = instruction.GetParamRegisterKey(destinationIndex);
+            int writeMask = instruction.GetWriteMask(destinationIndex);
+            _registerState.DeclareRegisterWrite(destinationKey, writeMask);
+
+            for (int component = 0; component < 4; component++)
+            {
+                if ((writeMask & (1 << component)) == 0)
+                {
+                    continue;
+                }
+
+                HlslTreeNode a = GetInputComponent(instruction, FirstIndex, component);
+                HlslTreeNode b = GetInputComponent(instruction, SecondIndex, component);
+                HlslTreeNode result = new AddOperation(a, b) { ConsumesInteger = true };
+                if (destinationIndex == 1)
+                {
+                    var wrapped = new ComparisonNode(result, a, IfComparison.LT, isInteger: true, isUnsigned: true);
+                    result = new MoveConditionalOperation(wrapped, new ConstantNode(1), new ConstantNode(0))
+                    {
+                        ConsumesInteger = true,
+                    };
+                }
+                newOutputs[new RegisterComponentKey(destinationKey, component)] = result;
             }
         }
 

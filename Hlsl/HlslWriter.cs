@@ -742,6 +742,7 @@ public abstract class HlslWriter
             // every placed register, not in their free lanes.
             bool placesGlobals = globals.Count != 0 && NeedsPackOffset(globals)
                 && globals.All(global => global.VariableOffset % 16 == 0);
+            WriteReservedConstantBuffers(globals);
             foreach (ConstantDeclaration declaration in _registers.ConstantDeclarations)
             {
                 // Written in their blocks below.
@@ -1078,6 +1079,42 @@ public abstract class HlslWriter
     {
         return _registers.Linkage != null
             && _registers.Linkage.Classes.Any(c => c.Members.Contains(declaration));
+    }
+
+    /// <summary>
+    /// fxc gives $Globals the lowest slot no explicitly bound buffer takes, and a
+    /// bound buffer the shader never reads still takes its slot (and is then left
+    /// out of the bytecode). Each slot below $Globals that no buffer written here
+    /// takes is held by an unused placeholder, so $Globals binds where it did.
+    /// </summary>
+    private void WriteReservedConstantBuffers(IList<D3D10ConstantDeclaration> globals)
+    {
+        if (globals.Count == 0)
+        {
+            return;
+        }
+        int globalsSlot = globals[0].RegisterIndex;
+        var taken = _registers.ConstantDeclarations.OfType<D3D10ConstantDeclaration>()
+            .Where(d => !d.IsTextureBuffer && d.BufferName != "$Globals")
+            .Select(d => (int)d.RegisterIndex)
+            .ToHashSet();
+        bool any = false;
+        for (int slot = 0; slot < globalsSlot; slot++)
+        {
+            if (taken.Contains(slot))
+            {
+                continue;
+            }
+            WriteLine($"cbuffer Reserved{slot} : register(b{slot})");
+            WriteLine("{");
+            WriteLine($"\tfloat4 reserved{slot};");
+            WriteLine("};");
+            any = true;
+        }
+        if (any)
+        {
+            WriteLine();
+        }
     }
 
     // A named constant buffer, as against $Globals and the interface slots.

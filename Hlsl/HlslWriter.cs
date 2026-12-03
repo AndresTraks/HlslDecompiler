@@ -897,6 +897,21 @@ public abstract class HlslWriter
                 WriteLine("};");
                 WriteLine();
             }
+            // row_major cannot be said inside a template argument, only by a typedef.
+            bool typedefs = false;
+            foreach (ResourceDefinition resource in _registers.ResourceDefinitions
+                .Where(r => RowMajorElementTypeName(r) != null)
+                .DistinctBy(r => (r.Name, r.BindPoint)))
+            {
+                ShaderTypeInfo element = resource.ElementType;
+                WriteLine($"typedef row_major {element.ParameterType.ToString().ToLower()}"
+                    + $"{element.Rows}x{element.Columns} {RowMajorElementTypeName(resource)};");
+                typedefs = true;
+            }
+            if (typedefs)
+            {
+                WriteLine();
+            }
 
             int declared = 0;
             // fxc binds an unregistered texture or sampler to the next free slot, so
@@ -1179,6 +1194,21 @@ public abstract class HlslWriter
         return char.ToUpperInvariant(resource.Name[0]) + resource.Name[1..] + "Element";
     }
 
+    /// <summary>
+    /// The typedef naming a structured buffer's row_major matrix element, made
+    /// from the buffer's name; null for any other element.
+    /// </summary>
+    private static string RowMajorElementTypeName(ResourceDefinition resource)
+    {
+        return resource.ElementType is { Rows: > 1, ParameterClass: ParameterClass.MatrixRows } element
+                && element.MemberInfo is null or { Count: 0 }
+                && resource.ShaderInputType is D3DShaderInputType.Structured
+                    or D3DShaderInputType.UavRWStructured or D3DShaderInputType.UavRWStucturedWithCounter
+                    or D3DShaderInputType.UavAppendStructured or D3DShaderInputType.UavConsumeStructured
+            ? char.ToUpperInvariant(resource.Name[0]) + resource.Name[1..] + "Element"
+            : null;
+    }
+
     private static bool SameMembers(ShaderTypeInfo a, ShaderTypeInfo b)
     {
         return ReferenceEquals(a, b)
@@ -1195,6 +1225,10 @@ public abstract class HlslWriter
         if (resource.ElementType?.MemberInfo != null && resource.ElementType.MemberInfo.Count != 0)
         {
             return GetStructuredElementTypeName(resource);
+        }
+        if (RowMajorElementTypeName(resource) is string rowMajor)
+        {
+            return rowMajor;
         }
         if (resource.ElementType != null)
         {

@@ -769,7 +769,9 @@ public sealed class RegisterState
         }
         // Rows are packed tight (12 bytes for a float3x3), not a register apart.
         int floatsPerRow = GetRegisterFloatCount(resource.ElementType);
-        string matrix = $"transpose({element})";
+        // Stored a column at a time, read as transpose's rows; a row_major element
+        // is stored by its own rows.
+        string matrix = IsRowMajorStructuredMatrix(resourceKey) ? element : $"transpose({element})";
         if (components == null)
         {
             return $"{matrix}[{byteOffset / (floatsPerRow * 4)}]";
@@ -792,18 +794,53 @@ public sealed class RegisterState
     /// </summary>
     public string StructuredMatrixElement(RegisterKey resourceKey, string element, int byteOffset)
     {
-        ShaderTypeInfo type = FindStructuredBuffer(resourceKey)?.ElementType;
-        if (type == null || type.Rows <= 1 || type.MemberInfo is { Count: > 0 } || byteOffset % 4 != 0)
+        ShaderTypeInfo type = StructuredMatrixElementType(resourceKey);
+        if (type == null || byteOffset % 4 != 0)
         {
             return null;
         }
-        // Stored a row at a time if row_major, else a column at a time.
+        return $"{element}.{MatrixElementName(type, byteOffset / 4)}";
+    }
+
+    // A structured buffer's element where it is a matrix itself, not a struct.
+    private ShaderTypeInfo StructuredMatrixElementType(RegisterKey resourceKey)
+    {
+        ShaderTypeInfo type = FindStructuredBuffer(resourceKey)?.ElementType;
+        return type is { Rows: > 1, MemberInfo: null or { Count: 0 }, NumElements: <= 1 }
+            && type.ParameterType != ParameterType.Double
+            ? type
+            : null;
+    }
+
+    // `_m12`: the matrix element at a dword. Stored a row at a time if row_major,
+    // else a column at a time.
+    private static string MatrixElementName(ShaderTypeInfo type, int dword)
+    {
         int perStored = GetRegisterFloatCount(type);
-        int stored = byteOffset / 4 / perStored;
-        int lane = byteOffset / 4 % perStored;
+        int stored = dword / perStored;
+        int lane = dword % perStored;
         return type.ParameterClass == ParameterClass.MatrixRows
-            ? $"{element}._m{stored}{lane}"
-            : $"{element}._m{lane}{stored}";
+            ? $"_m{stored}{lane}"
+            : $"_m{lane}{stored}";
+    }
+
+    /// <summary>
+    /// The dwords of a matrix element as a matrix swizzle, `_m00_m10_m01`: what a
+    /// store into it writes. Null where the element is not a matrix.
+    /// </summary>
+    public string StructuredMatrixSwizzle(RegisterKey resourceKey, int byteOffset, IList<int> components)
+    {
+        ShaderTypeInfo type = StructuredMatrixElementType(resourceKey);
+        if (type == null || byteOffset % 4 != 0)
+        {
+            return null;
+        }
+        return "." + string.Concat(components.Select(c => MatrixElementName(type, byteOffset / 4 + c)));
+    }
+
+    public bool IsRowMajorStructuredMatrix(RegisterKey resourceKey)
+    {
+        return StructuredMatrixElementType(resourceKey)?.ParameterClass == ParameterClass.MatrixRows;
     }
 
     public IDictionary<RegisterKey, RegisterInputNode> Samplers { get; } = new Dictionary<RegisterKey, RegisterInputNode>();
@@ -2257,6 +2294,12 @@ public sealed class RegisterState
     /// </summary>
     public string StructuredVectorStoreMask(RegisterKey resourceKey, int byteOffset, IList<int> components)
     {
+        // A matrix element takes its elements' names: a vector cannot be assigned
+        // to the whole matrix, and a store writes at most four of its dwords.
+        if (StructuredMatrixSwizzle(resourceKey, byteOffset, components) is string matrixLanes)
+        {
+            return matrixLanes;
+        }
         if (FindStructuredElementType(resourceKey) is not ShaderTypeInfo
             {
                 MemberInfo: null, Rows: <= 1, NumElements: <= 1, Columns: > 1,

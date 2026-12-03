@@ -163,3 +163,5 @@ reworded cs_5_0/min16_groupshared
 reordered ps_5_0/packed_inputs_stored_and_joined
 reworded cs_5_0/double_words_loaded_apart
 reworded cs_5_0/shared_vector_lane_at_computed_index
+reworded cs_5_0/row_major_structured_matrices
+reworded cs_5_0/structured_matrix_element_stored

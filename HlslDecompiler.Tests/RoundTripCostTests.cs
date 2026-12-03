@@ -148,6 +148,12 @@ public class RoundTripCostTests
             + "as (id * 4) >> 2, and fxc keeps the multiply as an imad where the "
             + "original had the shift. The groupshared uint4 itself is declared "
             + "raw and reached by lane, as the original did."),
+        ["cs_5_0/row_major_structured_matrices"] = (16,
+            "One mov, from how fxc groups the loads. The original loaded the "
+            + "column_major matrix's six dwords as dwords 3 to 5 and 0 to 2; "
+            + "recompiled, fxc loads dwords 4 and 5 and then 0 to 3, and moves one "
+            + "lane more to line them up with the row_major one's. Every element "
+            + "is read and stored at the same offset as in the original."),
         ["cs_5_0/group_shared_round2"] = (19,
             "Two instructions in the arithmetic. The original computes all four "
             + "lanes with one mad (2, 2, 2, 1) over a sum and a product it prepared; "

@@ -2860,7 +2860,7 @@ public sealed class NodeCompiler
                         : convert.TargetType;
                     // utof of an int: HLSL would convert it as signed (itof), so it
                     // goes through uint first.
-                    if (convert.SourceUnsigned == true && convert.TargetType is "float" or "double"
+                    if (convert.SourceUnsigned == true && convert.TargetType is "float" or "double" or "min16float" or "min10float"
                         && value.Any(IsSignedAlready))
                     {
                         string uintType = components.Count > 1 ? $"uint{components.Count}" : "uint";
@@ -2870,7 +2870,7 @@ public sealed class NodeCompiler
                         isSingleTerm = true;
                     }
                     // itof of a uint: HLSL would convert it as unsigned (utof).
-                    else if (convert.SourceUnsigned == false && convert.TargetType is "float" or "double"
+                    else if (convert.SourceUnsigned == false && convert.TargetType is "float" or "double" or "min16float" or "min10float"
                         && value.Any(IsUnsignedAlready))
                     {
                         compiledValue = SignedOperand(value, compiledValue);

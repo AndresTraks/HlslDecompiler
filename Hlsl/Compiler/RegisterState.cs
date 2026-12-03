@@ -780,7 +780,9 @@ public sealed class RegisterState
             ((byteOffset / 4 + c) / floatsPerRow, (byteOffset / 4 + c) % floatsPerRow))];
         if (reached.Any(r => r.Row != reached[0].Row))
         {
-            return $"float{reached.Count}({string.Join(", ", reached.Select(r => $"{matrix}[{r.Row}].{"xyzw"[r.Lane]}"))})";
+            // The element's own scalar type: a float constructor would convert a uint matrix.
+            string scalar = resource.ElementType.ParameterType.ToString().ToLowerInvariant();
+            return $"{scalar}{reached.Count}({string.Join(", ", reached.Select(r => $"{matrix}[{r.Row}].{"xyzw"[r.Lane]}"))})";
         }
         bool wholeRow = reached.Select(r => r.Lane).SequenceEqual(Enumerable.Range(0, floatsPerRow));
         return $"{matrix}[{reached[0].Row}]"

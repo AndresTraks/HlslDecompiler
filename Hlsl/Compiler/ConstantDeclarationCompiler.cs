@@ -57,11 +57,12 @@ public sealed class ConstantDeclarationCompiler
     // Members first: a struct must be declared before the struct holding it.
     private void SetStructOrder(ShaderTypeInfo typeInfo)
     {
-        if (typeInfo.MemberInfo == null)
+        // An empty struct (`struct {} _;`) has no member list, but is a struct.
+        if (typeInfo.MemberInfo == null && typeInfo.ParameterClass != ParameterClass.Struct)
         {
             return;
         }
-        foreach (ShaderStructMemberInfo member in typeInfo.MemberInfo)
+        foreach (ShaderStructMemberInfo member in typeInfo.MemberInfo ?? [])
         {
             SetStructOrder(member.TypeInfo);
         }

@@ -712,14 +712,15 @@ public abstract class HlslWriter
         for (int i = 0; i < structs.Count; i++)
         {
             // A derived struct holds its base as a first member named $super.
-            ShaderStructMemberInfo baseMember = RegisterState.IsBaseMember(structs[i].MemberInfo[0])
-                ? structs[i].MemberInfo[0]
+            IList<ShaderStructMemberInfo> members = structs[i].MemberInfo ?? [];
+            ShaderStructMemberInfo baseMember = members.Count != 0 && RegisterState.IsBaseMember(members[0])
+                ? members[0]
                 : null;
             WriteLine($"struct {compiler.GetStructName(structs[i])}"
                 + (baseMember == null ? "" : $" : {compiler.GetStructName(baseMember.TypeInfo)}"));
             WriteLine("{");
             indent = "\t";
-            foreach (var member in structs[i].MemberInfo.Where(m => m != baseMember))
+            foreach (var member in members.Where(m => m != baseMember))
             {
                 WriteLine(compiler.Compile(member));
             }

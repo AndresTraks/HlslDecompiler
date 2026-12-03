@@ -57,7 +57,16 @@ public static class D3D10PrimitiveExtensions
             D3D10Primitive.Triangle => "triangle",
             D3D10Primitive.LineAdj => "lineadj",
             D3D10Primitive.TriangleAdj => "triangleadj",
+            _ when PatchControlPoints(primitive) is int points => $"patch{points}",
             _ => throw new NotImplementedException(primitive.ToString()),
         };
+    }
+
+    /// <summary>A patch's control point count (an InputPatch to a GS); null otherwise.</summary>
+    public static int? PatchControlPoints(this D3D10Primitive primitive)
+    {
+        return primitive is >= D3D10Primitive.ControlPointPatch1 and <= D3D10Primitive.ControlPointPatch32
+            ? primitive - D3D10Primitive.ControlPointPatch1 + 1
+            : null;
     }
 }

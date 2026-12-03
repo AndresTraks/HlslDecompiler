@@ -1532,8 +1532,11 @@ public abstract class HlslWriter
     {
         if (_shader.Type == ShaderType.Geometry)
         {
-            string primitive = _registers.InputPrimitive.Value.ToHlslString();
-            int vertexCount = GetPrimitiveVertexCount(_registers.InputPrimitive.Value);
+            // A patch is read through InputPatch, subscripted like the vertex array.
+            string vertices = _registers.InputPrimitive.Value.PatchControlPoints() is int points
+                ? $"InputPatch<{GetInputStructureName()}, {points}> {_registers.InputArrayName}"
+                : $"{_registers.InputPrimitive.Value.ToHlslString()} {GetInputStructureName()} "
+                    + $"{_registers.InputArrayName}[{GetPrimitiveVertexCount(_registers.InputPrimitive.Value)}]";
             string stream = _registers.HasSeveralStreams
                 ? string.Join(", ", _registers.Streams.Select(s =>
                     $"inout {GetStreamType(_registers.TopologyByStream[s])}"
@@ -1545,7 +1548,7 @@ public abstract class HlslWriter
             string instanceId = _registers.GSInstanceIdDeclaration == null
                 ? ""
                 : $"{CompileRegisterDeclaration(_registers.GSInstanceIdDeclaration)}, ";
-            return $"{primitive} {GetInputStructureName()} {_registers.InputArrayName}[{vertexCount}], {primitiveId}{instanceId}{stream}";
+            return $"{vertices}, {primitiveId}{instanceId}{stream}";
         }
         if (_shader.Type == ShaderType.Hull)
         {

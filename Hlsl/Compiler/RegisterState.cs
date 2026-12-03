@@ -1014,9 +1014,13 @@ public sealed class RegisterState
     {
         // GS reads name the vertex too; all vertices share one declaration.
         D3D10RegisterKey baseKey = registerKey.GetGSBaseKey();
-        return InputListOf(registerKey).FirstOrDefault(d =>
+        // An array's later elements are not fields, but share their registers
+        // with other fields' lanes (c[1] at .x, d[1] at .y).
+        return InputListOf(registerKey).Concat(_inputArrayElements).FirstOrDefault(d =>
             d.RegisterKey.Equals(baseKey) && (d.WriteMask & (1 << componentIndex)) != 0);
     }
+
+    private readonly List<RegisterDeclaration> _inputArrayElements = [];
 
     // Array elements after the first leave MethodOutputRegisters (they are not
     // fields), but still share their registers with other fields' lanes.
@@ -3219,7 +3223,8 @@ public sealed class RegisterState
     {
         GroupArrays(MethodInputRegisters,
             d => d.RegisterKey is D3D10RegisterKey { OperandType: OperandType.Input },
-            d => _dynamicFieldReads.Contains(((D3D10RegisterKey)d.RegisterKey).GetGSBaseKey().Number));
+            d => _dynamicFieldReads.Contains(((D3D10RegisterKey)d.RegisterKey).GetGSBaseKey().Number),
+            removed: _inputArrayElements);
     }
 
     /// <summary>

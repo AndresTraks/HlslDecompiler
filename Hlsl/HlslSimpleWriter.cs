@@ -5223,8 +5223,10 @@ public class HlslSimpleWriter : HlslWriter
         }
         else if (registerKey.OperandType is OperandType.Input or OperandType.OutputControlPoint)
         {
-            // Inputs are packed too (TEXCOORD0 at v2.xy, TEXCOORD1 at v2.z).
-            byte component = instruction.GetSourceSwizzleComponents(operandIndex)[0];
+            // Inputs are packed too (TEXCOORD0 at v2.xy, TEXCOORD1 at v2.z): the
+            // first lane the statement reads picks the field, as for constants.
+            byte component = instruction.GetSourceSwizzleComponents(operandIndex)[
+                _destinationMaskOverride is int inputLanes ? FirstComponent(inputLanes) : 0];
             var inputComponentKey = new RegisterComponentKey(registerKey, component);
             registerName = _registers.GetRegisterName(inputComponentKey);
             isPackedScalar = _registers.GetRegisterMaskedLength(inputComponentKey) == 1;

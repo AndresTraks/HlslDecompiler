@@ -154,6 +154,11 @@ public class RoundTripCostTests
             + "recompiled, fxc loads dwords 4 and 5 and then 0 to 3, and moves one "
             + "lane more to line them up with the row_major one's. Every element "
             + "is read and stored at the same offset as in the original."),
+        ["gs_5_0/matrix_rows_sharing_input_registers"] = (6,
+            "One mov. The original's two column_major inputs share their second "
+            + "register, and it moved both lanes of it in one mov; the "
+            + "decompilation names them as an array element and a matrix row, two "
+            + "variables, and fxc moves each by itself."),
         ["cs_5_0/group_shared_round2"] = (19,
             "Two instructions in the arithmetic. The original computes all four "
             + "lanes with one mad (2, 2, 2, 1) over a sum and a product it prepared; "

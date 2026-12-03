@@ -355,6 +355,12 @@ public class InstructionParser
 
     private void ParseInstruction(D3D10Instruction instruction)
     {
+        // Read as its base opcode, a tiled-resource access would lose its clamp
+        // and status; HLSL's out status needs a statement of its own, not written.
+        if (instruction.StatusMnemonic != null || instruction.Opcode == D3D10Opcode.CheckAccessFullyMapped)
+        {
+            throw new NotImplementedException(instruction.StatusMnemonic ?? "check_access_fully_mapped");
+        }
         // Only addresses class data, which is read by name.
         if (_registerState.Linkage?.IsThisMove(instruction) == true)
         {

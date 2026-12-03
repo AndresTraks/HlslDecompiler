@@ -1010,6 +1010,9 @@ public class AsmWriter
             case D3D10Opcode.SampleC:
                 WriteInstruction(instruction, "sample_c", 5);
                 break;
+            case D3D10Opcode.CheckAccessFullyMapped:
+                WriteInstruction(instruction, "check_access_fully_mapped", 2);
+                break;
             case D3D10Opcode.RetC:
                 WriteInstruction(instruction, Conditional(instruction, "retc"), 1);
                 break;
@@ -1367,6 +1370,13 @@ public class AsmWriter
         // Suffixes first, then their arguments in the same order:
         // gather4_aoffimmi_indexable(1,-1,0)(texture2d)(float,float,float,float).
         string arguments = "";
+        // Read as its base opcode; written as encoded (sample_cl_s dst, status, ...).
+        int[] operands = [.. Enumerable.Range(0, operandCount)];
+        if (instruction.StatusMnemonic != null)
+        {
+            mnemonic = instruction.StatusMnemonic;
+            operands = [.. instruction.EncodedOperandOrder()];
+        }
         if (instruction.SampleOffsets != null)
         {
             mnemonic += "_aoffimmi";
@@ -1386,14 +1396,7 @@ public class AsmWriter
                 ? " [precise]"
                 : $" [precise({string.Concat(Enumerable.Range(0, 4).Where(c => (instruction.PreciseMask & (1 << c)) != 0).Select(c => "xyzw"[c]))})]";
         }
-        for (int i = 0; i < operandCount; i++)
-        {
-            line += " " + FormatOperand(instruction, i);
-            if (i != operandCount - 1)
-            {
-                line += ",";
-            }
-        }
+        line += string.Join(",", operands.Select(i => " " + FormatOperand(instruction, i)));
         WriteLine(line);
     }
 

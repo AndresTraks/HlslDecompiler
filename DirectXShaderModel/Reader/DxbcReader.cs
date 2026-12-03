@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace HlslDecompiler.DirectXShaderModel;
@@ -351,6 +352,52 @@ public class DxbcReader : BinaryReader
         }
     }
 
+    // The tiled-resource forms: their base opcode, whether the last operand is a
+    // level-of-detail clamp, and their mnemonic.
+    private static readonly Dictionary<D3D10Opcode, (D3D10Opcode Base, bool HasClamp, string Mnemonic)> StatusVariants = new()
+    {
+        [D3D10Opcode.Gather4S] = (D3D10Opcode.Gather4, false, "gather4_s"),
+        [D3D10Opcode.Gather4CS] = (D3D10Opcode.Gather4C, false, "gather4_c_s"),
+        [D3D10Opcode.Gather4PoS] = (D3D10Opcode.Gather4Po, false, "gather4_po_s"),
+        [D3D10Opcode.Gather4PoCS] = (D3D10Opcode.Gather4PoC, false, "gather4_po_c_s"),
+        [D3D10Opcode.LdS] = (D3D10Opcode.LD, false, "ld_s"),
+        [D3D10Opcode.LdMsS] = (D3D10Opcode.LDMS, false, "ld_ms_s"),
+        [D3D10Opcode.LdUavTypedS] = (D3D10Opcode.LdUAVTyped, false, "ld_uav_typed_s"),
+        [D3D10Opcode.LdRawS] = (D3D10Opcode.LdRaw, false, "ld_raw_s"),
+        [D3D10Opcode.LdStructuredS] = (D3D10Opcode.LdStructured, false, "ld_structured_s"),
+        [D3D10Opcode.SampleLS] = (D3D10Opcode.SampleL, false, "sample_l_s"),
+        [D3D10Opcode.SampleCLzS] = (D3D10Opcode.SampleCLZ, false, "sample_c_lz_s"),
+        [D3D10Opcode.SampleClampS] = (D3D10Opcode.Sample, true, "sample_cl_s"),
+        [D3D10Opcode.SampleBClampS] = (D3D10Opcode.SampleB, true, "sample_b_cl_s"),
+        [D3D10Opcode.SampleDClampS] = (D3D10Opcode.SampleD, true, "sample_d_cl_s"),
+        [D3D10Opcode.SampleCClampS] = (D3D10Opcode.SampleC, true, "sample_c_cl_s"),
+    };
+
+    /// <summary>
+    /// `sample_cl_s dst, status, coord, t, s, clamp` as `sample dst, coord, t, s`
+    /// with the clamp and then the status after: every operand of the base form
+    /// keeps its index.
+    /// </summary>
+    private static (D3D10Opcode, uint[], int?, int?) MoveStatusOperands(
+        D3D10Opcode opcode, D3D10Opcode baseOpcode, bool hasClamp, uint[] operandTokens)
+    {
+        var tokens = new D3D10OperandTokenCollection(operandTokens, opcode);
+        int count = tokens.OperandCount;
+        List<uint[]> operands = [.. Enumerable.Range(0, count).Select(i => tokens.GetSpan(i).ToArray())];
+        uint[] status = operands[1];
+        uint[] clamp = hasClamp ? operands[^1] : null;
+        List<uint[]> reordered = [operands[0], .. operands.Skip(2).Take(count - 2 - (hasClamp ? 1 : 0))];
+        int? clampOperand = null;
+        if (clamp != null)
+        {
+            clampOperand = reordered.Count;
+            reordered.Add(clamp);
+        }
+        int statusOperand = reordered.Count;
+        reordered.Add(status);
+        return (baseOpcode, [.. reordered.SelectMany(o => o)], statusOperand, clampOperand);
+    }
+
     private D3D10Instruction ReadInstruction()
     {
         uint opcodeToken = ReadUInt32();
@@ -442,7 +489,19 @@ public class DxbcReader : BinaryReader
             };
         }
 
-        var instruction = new D3D10Instruction(opcode, operandTokens, _inputsAreVertexArrays);
+        (int? statusOperand, int? clampOperand, string statusMnemonic) = (null, null, null);
+        if (StatusVariants.TryGetValue(opcode, out var variant))
+        {
+            (opcode, operandTokens, statusOperand, clampOperand) =
+                MoveStatusOperands(opcode, variant.Base, variant.HasClamp, operandTokens);
+            statusMnemonic = variant.Mnemonic;
+        }
+        var instruction = new D3D10Instruction(opcode, operandTokens, _inputsAreVertexArrays)
+        {
+            StatusOperand = statusOperand,
+            ClampOperand = clampOperand,
+            StatusMnemonic = statusMnemonic,
+        };
         instruction.Saturate = !opcode.IsDeclaration() && (opcodeToken & 0x2000) != 0;
         instruction.PreciseMask = opcode.IsDeclaration() ? 0 : (int)((opcodeToken >> 19) & 0xF);
         instruction.SampleOffsets = sampleOffsets;

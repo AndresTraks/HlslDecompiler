@@ -225,7 +225,26 @@ public enum D3D10Opcode
     DToU,
     IToD,
     UToD,
-    D3d111Reserved0
+    D3d111Reserved0,
+    // Shader model 5.0 with tiled resources: each writes a status besides its
+    // result; the clamp forms also take a level-of-detail clamp. The reader
+    // rewrites them as their base opcode (see D3D10Instruction.StatusOperand).
+    Gather4S,
+    Gather4CS,
+    Gather4PoS,
+    Gather4PoCS,
+    LdS,
+    LdMsS,
+    LdUavTypedS,
+    LdRawS,
+    LdStructuredS,
+    SampleLS,
+    SampleCLzS,
+    SampleClampS,
+    SampleBClampS,
+    SampleDClampS,
+    SampleCClampS,
+    CheckAccessFullyMapped,
 }
 
 public static class D3D10OpcodeExtensions

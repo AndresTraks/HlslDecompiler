@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace HlslDecompiler.DirectXShaderModel;
 
@@ -208,6 +210,7 @@ public class D3D10Instruction : Instruction
                 case D3D10Opcode.DToU:
                 case D3D10Opcode.IToD:
                 case D3D10Opcode.UToD:
+                case D3D10Opcode.CheckAccessFullyMapped:
                 // Two destinations each.
                 case D3D10Opcode.Udiv:
                 case D3D10Opcode.IMul:
@@ -351,11 +354,39 @@ public class D3D10Instruction : Instruction
     /// <summary>Whether this operand is written; udiv, imul and sincos write two.</summary>
     public bool IsDestinationOperand(int operandIndex)
     {
-        if (operandIndex == GetDestinationParamIndex())
+        if (operandIndex == GetDestinationParamIndex() || operandIndex == StatusOperand)
         {
             return true;
         }
         return operandIndex == 1 && HasSecondDestination();
+    }
+
+    /// <summary>
+    /// A tiled-resource access (`sample_cl_s`, `ld_s`, ...) read as its base opcode,
+    /// its extra operands moved to the end: the status it writes (possibly null),
+    /// last, and a level-of-detail clamp before it where the opcode takes one.
+    /// Null for any other instruction.
+    /// </summary>
+    public int? StatusOperand { get; set; }
+
+    public int? ClampOperand { get; set; }
+
+    /// <summary>The mnemonic the instruction was read as, `sample_cl_s`.</summary>
+    public string StatusMnemonic { get; set; }
+
+    /// <summary>
+    /// The operand order the instruction was encoded in: result, status, the
+    /// base operands, then the clamp.
+    /// </summary>
+    public IEnumerable<int> EncodedOperandOrder()
+    {
+        if (StatusOperand is not int status)
+        {
+            return Enumerable.Range(0, OperandTokens.OperandCount);
+        }
+        int baseCount = ClampOperand ?? status;
+        IEnumerable<int> order = [0, status, .. Enumerable.Range(1, baseCount - 1)];
+        return ClampOperand is int clamp ? order.Append(clamp) : order;
     }
 
     public bool HasSecondDestination()

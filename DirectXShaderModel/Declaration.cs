@@ -216,6 +216,13 @@ public class RegisterDeclaration
     public int ArrayLength { get; set; } = 1;
 
     /// <summary>
+    /// Declared as an array of one (`float k[1] : K`, read as `k[0]`): fxc starts an
+    /// array, as a nested struct, in a register of its own, where a plain field
+    /// would have packed into an earlier register's free lanes.
+    /// </summary>
+    public bool IsArrayOfOne { get; set; }
+
+    /// <summary>
     /// The array is declared as a row_major matrix of ArrayLength rows: its
     /// elements share registers with another field's lanes, which fxc packs a
     /// matrix's rows beside but never an array's elements. `x[1]` reads the same.

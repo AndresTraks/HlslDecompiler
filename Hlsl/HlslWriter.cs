@@ -144,6 +144,10 @@ public abstract class HlslWriter
             _registers.MethodInputRegisters.Add(declaration);
         }
         _registers.GroupInputArrays();
+        if (_shader.Type == ShaderType.Pixel)
+        {
+            _registers.MarkInputsStartingAFreshRegister();
+        }
     }
 
     /// <summary>
@@ -1678,6 +1682,11 @@ public abstract class HlslWriter
     private string CompileRegisterDeclaration(RegisterDeclaration input)
     {
         string subscript = input.ArrayLength > 1 ? $"[{input.ArrayLength}]" : "";
+        // Named `k[0]` for its reads; declared `k[1]`.
+        if (input.IsArrayOfOne)
+        {
+            return $"{input.TypeName} {input.Name[..^"[0]".Length]}[1] : {input.Semantic}";
+        }
         if (input.IsMatrixRows
             && System.Text.RegularExpressions.Regex.Match(input.ValueTypeName, @"^([a-z]+?)([1-4]?)$")
                 is { Success: true } vector)

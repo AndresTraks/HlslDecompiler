@@ -3222,6 +3222,41 @@ public sealed class RegisterState
             d => _dynamicFieldReads.Contains(((D3D10RegisterKey)d.RegisterKey).GetGSBaseKey().Number));
     }
 
+    /// <summary>
+    /// fxc packs each field into the first register with room in its trailing
+    /// lanes, and lanes only fill. A field at a register's x while an earlier
+    /// register of the same kind still has room for it at the end therefore did
+    /// not pack: the original declared it in a nested struct or an array, which
+    /// start a register of their own. Declared plainly it would pack into the
+    /// earlier register; as an array of one it keeps its own.
+    /// </summary>
+    public void MarkInputsStartingAFreshRegister()
+    {
+        static int Register(RegisterDeclaration d) => ((D3D10RegisterKey)d.RegisterKey).Number;
+        static bool Packable(RegisterDeclaration d) =>
+            d.RegisterKey is D3D10RegisterKey { OperandType: OperandType.Input }
+            && !d.Semantic.StartsWith("SV_", StringComparison.OrdinalIgnoreCase)
+            && d.ArrayLength <= 1 && d.ArrayElementIndex == 0 && !d.IsMatrixRows
+            && d.NameOverride == null && d.WriteMask != 0;
+        List<RegisterDeclaration> fields = [.. MethodInputRegisters.Where(Packable)];
+        foreach (RegisterDeclaration field in fields.Where(f => (f.WriteMask & 1) != 0))
+        {
+            int width = System.Numerics.BitOperations.PopCount((uint)field.WriteMask);
+            bool fitsEarlier = fields
+                .Where(f => Register(f) < Register(field))
+                .GroupBy(Register)
+                .Any(register => register.All(f => f.InterpolationModifier == field.InterpolationModifier
+                        && f.ComponentType == field.ComponentType && f.MinPrecision == field.MinPrecision
+                        && f.ResultModifier == field.ResultModifier)
+                    && 3 - System.Numerics.BitOperations.Log2((uint)register.Aggregate(0, (mask, f) => mask | f.WriteMask)) >= width);
+            if (fitsEarlier)
+            {
+                field.IsArrayOfOne = true;
+                field.NameOverride = field.Name + "[0]";
+            }
+        }
+    }
+
     // Input registers read at a computed field index (`patch[i].edge[j]`).
     private readonly HashSet<int> _dynamicFieldReads = [];
 

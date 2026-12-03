@@ -355,11 +355,10 @@ public class InstructionParser
 
     private void ParseInstruction(D3D10Instruction instruction)
     {
-        // Read as its base opcode, a tiled-resource access would lose its clamp
-        // and status; HLSL's out status needs a statement of its own, not written.
-        if (instruction.StatusMnemonic != null || instruction.Opcode == D3D10Opcode.CheckAccessFullyMapped)
+        if (instruction.StatusMnemonic != null)
         {
-            throw new NotImplementedException(instruction.StatusMnemonic ?? "check_access_fully_mapped");
+            ParseTiledAccess(instruction);
+            return;
         }
         // Only addresses class data, which is read by name.
         if (_registerState.Linkage?.IsThisMove(instruction) == true)
@@ -2475,6 +2474,71 @@ public class InstructionParser
         }
     }
 
+    // Numbers the statuses, in instruction order.
+    private int _tiledStatusCount;
+
+    /// <summary>
+    /// A tiled-resource access (`sample_l_s`, `ld_s`, ...), read as its base opcode:
+    /// the texel as usual, the clamp onto each sample component, and the status a
+    /// node reading the components, so the call is named before the status is read.
+    /// </summary>
+    private void ParseTiledAccess(D3D10Instruction instruction)
+    {
+        List<HlslTreeNode> access;
+        if (instruction.GetOperandType(0) == OperandType.Null)
+        {
+            // Only the status is read (`buffer.Load(i, status)` alone): one texel
+            // component, held by the status only, keeps the call to write.
+            access = [CreateInstructionTree(instruction,
+                new RegisterComponentKey(instruction.GetParamRegisterKey(0), 0))];
+        }
+        else
+        {
+            ParseAssignmentInstruction(instruction);
+            access = [.. GetDestinationKeys(instruction)
+                .Select(key => ActiveOutputs[key] is SaturateOperation saturate ? saturate.Inputs[0] : ActiveOutputs[key])];
+        }
+        if (instruction.ClampOperand is int clampOperand)
+        {
+            HlslTreeNode clamp = GetInputComponents(instruction, clampOperand, 1)[0];
+            foreach (TextureLoadOutputNode sample in access.Cast<TextureLoadOutputNode>())
+            {
+                sample.AddClamp(clamp);
+            }
+        }
+        int statusOperand = instruction.StatusOperand.Value;
+        if (instruction.GetOperandType(statusOperand) == OperandType.Null)
+        {
+            return;
+        }
+        var status = new TiledStatusNode(access, _tiledStatusCount++);
+        foreach (HlslTreeNode component in access)
+        {
+            switch (component)
+            {
+                case TextureLoadOutputNode sample:
+                    sample.Status = status;
+                    break;
+                case ResourceLoadNode load:
+                    load.Status = status;
+                    break;
+                case LoadStructuredNode load:
+                    load.Status = status;
+                    break;
+                default:
+                    throw new NotImplementedException($"{instruction.StatusMnemonic} as {component.GetType().Name}");
+            }
+        }
+        var statusKey = (D3D10RegisterKey)instruction.GetParamRegisterKey(statusOperand);
+        int statusMask = instruction.GetWriteMask(statusOperand);
+        _registerState.DeclareRegisterWrite(statusKey, statusMask);
+        StampSourceInstruction(status, 0);
+        foreach (RegisterComponentKey key in MaskedComponentKeys(statusKey, statusMask))
+        {
+            SetActiveOutput(key, status);
+        }
+    }
+
     private IEnumerable<RegisterComponentKey> GetDestinationKeys(Instruction instruction)
     {
         int index = instruction.GetDestinationParamIndex().Value;
@@ -3646,6 +3710,7 @@ public class InstructionParser
             case D3D10Opcode.FToD:
             case D3D10Opcode.IToD:
             case D3D10Opcode.UToD:
+            case D3D10Opcode.CheckAccessFullyMapped:
                 {
                     HlslTreeNode[] inputs = GetInputs(instruction, componentIndex);
                     switch (instruction.Opcode)
@@ -3886,6 +3951,8 @@ public class InstructionParser
                             return new FloatToHalfOperation(inputs[0]);
                         case D3D10Opcode.F16ToF32:
                             return new HalfToFloatOperation(inputs[0]);
+                        case D3D10Opcode.CheckAccessFullyMapped:
+                            return new CheckAccessFullyMappedOperation(inputs[0]);
                         default:
                             throw new NotImplementedException();
                     }
@@ -5152,6 +5219,7 @@ public class InstructionParser
             case D3D10Opcode.FToD:
             case D3D10Opcode.IToD:
             case D3D10Opcode.UToD:
+            case D3D10Opcode.CheckAccessFullyMapped:
                 return 1;
             case D3D10Opcode.Add:
             case D3D10Opcode.Dp2:

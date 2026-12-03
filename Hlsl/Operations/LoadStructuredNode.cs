@@ -39,5 +39,8 @@ public class LoadStructuredNode : Operation
     // two variables, not one vector.
     public bool IsDoubleElement { get; init; }
 
+    /// <summary>A tiled-resource access's status, written as the out argument.</summary>
+    public TiledStatusNode Status { get; set; }
+
     public override string Mnemonic => IsRaw ? "ld_raw" : "ld_structured";
 }

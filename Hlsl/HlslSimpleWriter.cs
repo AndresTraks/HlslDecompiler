@@ -1866,6 +1866,12 @@ public class HlslSimpleWriter : HlslWriter
         {
             yield return instruction.GetDestinationParamIndex().Value;
         }
+        // A tiled-resource access writes its status too.
+        if (instruction is D3D10Instruction { StatusOperand: int status } tiled
+            && tiled.GetOperandType(status) != OperandType.Null)
+        {
+            yield return status;
+        }
     }
 
     private bool IsDestinationTempRegister(Instruction instruction, int destIndex)
@@ -3113,6 +3119,11 @@ public class HlslSimpleWriter : HlslWriter
 
     private void WriteInstructionStatement(D3D10Instruction instruction)
     {
+        if (instruction.StatusOperand != null && _tiledStatus == null)
+        {
+            WriteTiledAccess(instruction);
+            return;
+        }
         if (WriteNarrowResourceRead(instruction))
         {
             return;
@@ -3371,7 +3382,9 @@ public class HlslSimpleWriter : HlslWriter
                 }
             case D3D10Opcode.LdStructured:
                 {
-                    string element = $"{GetOperandName(instruction, 3)}[{GetOperandName(instruction, 1)}]";
+                    string element = _tiledStatus != null
+                        ? $"{GetOperandName(instruction, 3)}.Load({GetOperandName(instruction, 1)}{GetSampleOffset(instruction)})"
+                        : $"{GetOperandName(instruction, 3)}[{GetOperandName(instruction, 1)}]";
                     RegisterKey buffer = instruction.GetParamRegisterKey(3);
                     int offset = StructuredByteOffset(instruction);
                     byte[] elementSwizzle = instruction.GetSourceSwizzleComponents(3);
@@ -3519,8 +3532,9 @@ public class HlslSimpleWriter : HlslWriter
                     string picked = width == 1 || read.SequenceEqual(Enumerable.Range(0, width))
                         ? ""
                         : "." + string.Concat(read.Select(c => "xyzw"[c]));
-                    WriteResult(instruction, "{0} = {2}.{3}({1}){4};", GetOperandName(instruction, 0),
-                        GetOperandName(instruction, 1), GetOperandName(instruction, 2), method, picked);
+                    WriteResult(instruction, "{0} = {2}.{3}({1}{5}){4};", GetOperandName(instruction, 0),
+                        GetOperandName(instruction, 1), GetOperandName(instruction, 2), method, picked,
+                        GetSampleOffset(instruction));
                     break;
                 }
             case D3D10Opcode.Loop:
@@ -3779,11 +3793,13 @@ public class HlslSimpleWriter : HlslWriter
                         ? ImmediateLaneBits(instruction, 2,
                             [.. instruction.GetSourceSwizzleComponents(2).Take(2).Select(c => (int)c)])
                         : GetOperandName(instruction, 2);
-                    WriteResult(instruction, "{0} = {1}.{2}({3}, {4}{5}, {6}){7};",
+                    // A tiled form passes its status after the offset.
+                    string status = TiledStatusArgument(instruction);
+                    WriteResult(instruction, "{0} = {1}.{2}({3}, {4}{5}, {6}{8}){7};",
                         GetOperandName(instruction, 0), GetOperandName(instruction, 3),
                         method, GetOperandName(instruction, 4), GetOperandName(instruction, 1),
                         compared, offset,
-                        GetResourceSwizzle(instruction));
+                        GetResourceSwizzle(instruction), status);
                     break;
                 }
             case D3D10Opcode.Gather4C:
@@ -4000,14 +4016,19 @@ public class HlslSimpleWriter : HlslWriter
             case D3D10Opcode.F16ToF32:
                 WriteResult(instruction, "{0} = f16tof32({1});", GetOperandName(instruction, 0), GetOperandName(instruction, 1));
                 break;
+            case D3D10Opcode.CheckAccessFullyMapped:
+                WriteResult(instruction, "{0} = CheckAccessFullyMapped((uint){1}) ? -1 : 0;",
+                    GetOperandName(instruction, 0), GetOperandName(instruction, 1));
+                break;
             case D3D10Opcode.LdUAVTyped:
                 {
                     // Swizzled to the mask (else X3206 truncation); `.xyzw` is dropped.
                     string texel = instruction.GetSourceSwizzleNameForMask(
                         2, instruction.GetDestinationWriteMask());
-                    WriteResult(instruction, "{0} = {1}[{2}]{3};", GetOperandName(instruction, 0),
+                    WriteResult(instruction, _tiledStatus != null ? "{0} = {1}.Load({2}{4}){3};" : "{0} = {1}[{2}]{3};",
+                        GetOperandName(instruction, 0),
                         GetOperandName(instruction, 2), GetOperandName(instruction, 1),
-                        texel == ".xyzw" ? "" : texel);
+                        texel == ".xyzw" ? "" : texel, GetSampleOffset(instruction));
                     break;
                 }
             case D3D10Opcode.StoreUAVTyped:
@@ -5087,6 +5108,11 @@ public class HlslSimpleWriter : HlslWriter
 
     private string GetOperandName(D3D10Instruction instruction, int operandIndex)
     {
+        // A tiled access writing only its status still writes its texel somewhere.
+        if (_tiledStatus != null && instruction.GetOperandType(operandIndex) == OperandType.Null)
+        {
+            return "tiledTexel";
+        }
         D3D10RegisterKey registerKey = instruction.GetParamRegisterKey(operandIndex);
         // A minimum precision float input read by full precision arithmetic is
         // cast, as the original converted it ({min16f as def32}); else HLSL
@@ -5851,8 +5877,10 @@ public class HlslSimpleWriter : HlslWriter
 
     private static string GetResourceSwizzle(D3D10Instruction instruction)
     {
+        // A tiled access writing only its status selects no lanes.
         if (instruction.Opcode is D3D10Opcode.SampleC or D3D10Opcode.SampleCLZ
-            or D3D10Opcode.Gather4PoC)
+            or D3D10Opcode.Gather4PoC
+            || instruction.GetOperandType(0) == OperandType.Null)
         {
             return "";
         }
@@ -5868,6 +5896,10 @@ public class HlslSimpleWriter : HlslWriter
 
     private string GetSampleOffset(D3D10Instruction instruction)
     {
+        if (_tiledStatus != null)
+        {
+            return TiledArguments(instruction);
+        }
         if (instruction.SampleOffsets == null)
         {
             return "";
@@ -5878,6 +5910,106 @@ public class HlslSimpleWriter : HlslWriter
         return dimension > 1
             ? $", int{dimension}({offsets})"
             : $", {offsets}";
+    }
+
+    // The out status of a tiled-resource access being written; null otherwise.
+    private string _tiledStatus;
+
+    /// <summary>
+    /// A tiled-resource access (`sample_l_s`, `ld_s`, ...): its base form with the
+    /// clamp and an out status passed, then the status copied to its register.
+    /// </summary>
+    private void WriteTiledAccess(D3D10Instruction instruction)
+    {
+        bool hasStatus = instruction.GetOperandType(instruction.StatusOperand.Value) != OperandType.Null;
+        bool hasTexel = instruction.GetOperandType(0) != OperandType.Null;
+        // A buffer read only for its status: the call alone.
+        bool callAlone = !hasTexel && instruction.Opcode is D3D10Opcode.LdStructured or D3D10Opcode.LdRaw
+            or D3D10Opcode.LdUAVTyped;
+        WriteLine("{");
+        indent += "	";
+        if (hasStatus)
+        {
+            WriteLine("uint tiledStatus;");
+        }
+        if (!hasTexel && !callAlone)
+        {
+            WriteLine("float4 tiledTexel;");
+        }
+        _tiledStatus = "tiledStatus";
+        try
+        {
+            if (callAlone)
+            {
+                int resource = instruction.Opcode == D3D10Opcode.LdStructured ? 3 : 2;
+                string call = string.Format("{0}.Load({1}, {2})",
+                    _registers.GetRegisterName(instruction.GetParamRegisterKey(resource)),
+                    GetOperandName(instruction, 1), _tiledStatus);
+                // fxc crashes on a struct Load whose element is discarded.
+                if (instruction.Opcode == D3D10Opcode.LdStructured)
+                {
+                    RegisterKey bufferKey = instruction.GetParamRegisterKey(resource);
+                    bool isView = bufferKey is D3D10RegisterKey { OperandType: OperandType.UnorderedAccessView };
+                    ResourceDefinition buffer = _registers.ResourceDefinitions.First(d => d.BindPoint == bufferKey.Number
+                        && (isView
+                            ? d.ShaderInputType is D3DShaderInputType.UavRWStructured
+                                or D3DShaderInputType.UavRWStucturedWithCounter
+                            : d.ShaderInputType == D3DShaderInputType.Structured));
+                    WriteLine("{0} tiledElement = {1};", GetStructuredElementType(buffer), call);
+                }
+                else
+                {
+                    WriteLine("{0};", call);
+                }
+            }
+            else
+            {
+                WriteInstructionStatement(instruction);
+            }
+        }
+        finally
+        {
+            _tiledStatus = null;
+        }
+        if (hasStatus)
+        {
+            WriteLine("{0} = tiledStatus;", GetOperandName(instruction, instruction.StatusOperand.Value));
+        }
+        indent = indent[..^1];
+        WriteLine("}");
+    }
+
+    // The offset (zero where the instruction has none: the clamp and status follow
+    // it), the clamp, and the status. Cubes and buffers take no offset.
+    private string TiledArguments(D3D10Instruction instruction)
+    {
+        ResourceDefinition resource = LoadedResource(instruction);
+        string arguments = "";
+        bool takesOffset = instruction.Opcode is not (D3D10Opcode.LdRaw or D3D10Opcode.LdStructured
+                or D3D10Opcode.LdUAVTyped)
+            && resource?.Dimension is not (null or ResourceDimension.Buffer
+                or ResourceDimension.TextureCube or ResourceDimension.TextureCubeArray);
+        if (takesOffset)
+        {
+            int dimension = resource.GetOffsetSize();
+            int[] offsets = instruction.SampleOffsets ?? new int[3];
+            string offset = string.Join(", ", offsets.Take(dimension).Select(o => o.ToString(_culture)));
+            arguments += dimension > 1 ? $", int{dimension}({offset})" : $", {offset}";
+        }
+        if (instruction.ClampOperand is int clamp)
+        {
+            arguments += $", {GetOperandName(instruction, clamp)}";
+        }
+        return arguments + TiledStatusArgument(instruction);
+    }
+
+    // `, tiledStatus` where a tiled access writes its status; the clamp alone has none.
+    private string TiledStatusArgument(D3D10Instruction instruction)
+    {
+        return _tiledStatus != null && instruction.StatusOperand is int status
+            && instruction.GetOperandType(status) != OperandType.Null
+            ? $", {_tiledStatus}"
+            : "";
     }
 
     private bool IsBufferResource(D3D10Instruction instruction)

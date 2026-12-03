@@ -653,6 +653,19 @@ public sealed class IntegerOperandAnalysis
         var written = new HashSet<RegisterComponentKey>();
         foreach (D3D10Instruction instruction in _shader.Instructions.OfType<D3D10Instruction>())
         {
+            // A tiled-resource access's status is a uint.
+            if (instruction.StatusOperand is int status && instruction.GetOperandType(status) == OperandType.Temp)
+            {
+                RegisterKey statusKey = instruction.GetParamRegisterKey(status);
+                int statusMask = instruction.GetWriteMask(status);
+                for (int component = 0; component < 4; component++)
+                {
+                    if ((statusMask & (1 << component)) != 0)
+                    {
+                        written.Add(new RegisterComponentKey(statusKey, component));
+                    }
+                }
+            }
             if (!instruction.HasDestination
                 || instruction.GetOperandType(0) != OperandType.Temp)
             {

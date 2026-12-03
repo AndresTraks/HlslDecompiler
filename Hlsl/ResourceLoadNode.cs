@@ -44,6 +44,9 @@ public class ResourceLoadNode : HlslTreeNode, IHasComponentIndex
     // A uint view: HLSL types the load uint, which makes arithmetic over it unsigned.
     public bool IsUnsignedTexel { get; init; }
 
+    /// <summary>A tiled-resource access's status, written as the out argument.</summary>
+    public TiledStatusNode Status { get; set; }
+
     public override string ToString()
     {
         return $"load({Resource}, {string.Join(", ", Address.Select(a => a.ToString()))})";

@@ -1775,6 +1775,10 @@ public class AsmWriter
                 // a swapc may make differ from the first's.
                 : instruction.IsDestinationOperand(index)
                     ? instruction.GetWriteMaskName(index, 4)
+                    // A null result masks nothing: fxc lists the whole swizzle.
+                    : instruction.GetDestinationParamIndex() is int destination
+                        && instruction.GetOperandType(destination) == OperandType.Null
+                    ? instruction.GetSourceSwizzleName(index, 4)
                     : instruction.GetSourceSwizzleName(index);
 
         var modifier = instruction.GetOperandModifier(index);

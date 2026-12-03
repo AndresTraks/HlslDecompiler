@@ -2628,6 +2628,7 @@ public class HlslAstWriter : HlslWriter
 
         // Out-parameter calls (GetDimensions etc.) have no expression form: always named.
         List<HlslTreeNode[]> resourceInfo = NameResourceInfo(order);
+        resourceInfo.AddRange(NameTiledAccesses(order));
         resourceInfo.AddRange(NamePreciseValues(registerGroups, order, roots));
         resourceInfo.AddRange(NameConsumes(order));
         resourceInfo.AddRange(NameDoubleBits(order));
@@ -4455,6 +4456,44 @@ public class HlslAstWriter : HlslWriter
                 }
                 return (HlslTreeNode)NameSubexpression(component, variable);
             })]);
+        }
+        return assignments;
+    }
+
+    /// <summary>
+    /// Names each reachable tiled-resource access that writes a status: the status
+    /// is an out argument, so the call is written once, into a variable, and the
+    /// status read from its own. The access reads no state, so naming it where a
+    /// statement first reaches it is as good as at the instruction.
+    /// </summary>
+    private List<HlslTreeNode[]> NameTiledAccesses(IList<HlslTreeNode> order)
+    {
+        var assignments = new List<HlslTreeNode[]>();
+        var named = HlslTreeNode.NewNodeSet();
+        foreach (HlslTreeNode node in order)
+        {
+            TiledStatusNode status = node as TiledStatusNode ?? TiledStatusNode.Of(node);
+            if (status == null || status.NamedAs != null || !named.Add(status))
+            {
+                continue;
+            }
+            List<HlslTreeNode> access = [.. status.Inputs.Where(input => ReferenceEquals(TiledStatusNode.Of(input), status))];
+            status.NamedAs = new TempVariableNode { IsInteger = true, IsUnsigned = true, VariableSize = 1 };
+            TempVariableNode[] texel = _compiler.CreateTempVariables(access.Count);
+            ApplyValueTypes(texel, [.. access]);
+            // One structured load can span float and integer members: an integer
+            // variable holding the floats' bits keeps both.
+            if (access.Any(c => ValueTypes.IsIntegerValue(c) == true)
+                && access.Any(c => ValueTypes.IsIntegerValue(c) != true))
+            {
+                foreach (TempVariableNode variable in texel)
+                {
+                    variable.IsInteger = true;
+                    variable.IsBits = true;
+                    variable.IsUnsigned = false;
+                }
+            }
+            assignments.Add([.. access.Select((component, i) => (HlslTreeNode)NameSubexpression(component, texel[i]))]);
         }
         return assignments;
     }

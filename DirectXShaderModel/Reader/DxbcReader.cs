@@ -382,8 +382,15 @@ public class DxbcReader : BinaryReader
         D3D10Opcode opcode, D3D10Opcode baseOpcode, bool hasClamp, uint[] operandTokens)
     {
         var tokens = new D3D10OperandTokenCollection(operandTokens, opcode);
-        int count = tokens.OperandCount;
-        List<uint[]> operands = [.. Enumerable.Range(0, count).Select(i => tokens.GetSpan(i).ToArray())];
+        List<uint[]> operands = [.. Enumerable.Range(0, tokens.OperandCount).Select(i => tokens.GetSpan(i).ToArray())];
+        // fxc pads some of these (sample_c_lz_s, a sample_cl_s with a null result)
+        // with a zero dword, which is no operand (a temp has an index): read as
+        // one, it was taken for the clamp.
+        if (operands is [.., [0]])
+        {
+            operands.RemoveAt(operands.Count - 1);
+        }
+        int count = operands.Count;
         uint[] status = operands[1];
         uint[] clamp = hasClamp ? operands[^1] : null;
         List<uint[]> reordered = [operands[0], .. operands.Skip(2).Take(count - 2 - (hasClamp ? 1 : 0))];

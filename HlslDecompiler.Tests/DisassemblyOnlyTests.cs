@@ -1,5 +1,4 @@
 ﻿using HlslDecompiler.DirectXShaderModel;
-using HlslDecompiler.Hlsl;
 using NUnit.Framework;
 using System.Collections.Generic;
 using System.IO;
@@ -48,24 +47,5 @@ public class DisassemblyOnlyTests
         new AsmWriter(shader).Write(output);
 
         Goldens.AssertMatches(output, expected, "Assembly not equal at " + output);
-    }
-
-    // Read as its base opcode, sample_cl_s would decompile as a plain Sample and
-    // lose its clamp and status: it has to stop the decompilation instead.
-    [Test]
-    public void TiledResourceStatusIsNotDecompiledAsItsBaseOpcode()
-    {
-        char separator = Path.DirectorySeparatorChar;
-        string compiled = $"DisassemblyOnly{separator}ps_5_0{separator}tiled_resource_status.fxc";
-        ShaderModel shader;
-        using (var inputStream = File.Open(Path.GetFullPath(compiled), FileMode.Open, FileAccess.Read, FileShare.Read))
-        using (var input = new DxbcReader(inputStream, true))
-        {
-            shader = input.ReadShader();
-        }
-
-        var exception = Assert.Throws<System.NotImplementedException>(
-            () => new HlslAstWriter(shader).Write(new StringWriter()));
-        Assert.That(exception.Message, Does.Contain("sample_cl_s"));
     }
 }

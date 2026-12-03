@@ -147,7 +147,22 @@ public class TextureLoadOutputNode : HlslTreeNode, IHasComponentIndex
             + _numOffsets)
         .FirstOrDefault() as RegisterInputNode;
     // Level, bias or comparison value.
-    public HlslTreeNode ScalarArgument => _hasScalarArgument ? Inputs[Inputs.Count - 1] : null;
+    public HlslTreeNode ScalarArgument => _hasScalarArgument ? Inputs[Inputs.Count - 1 - (_hasClamp ? 1 : 0)] : null;
+
+    private bool _hasClamp;
+
+    /// <summary>The level-of-detail clamp of `sample_cl_s` and its kin, last.</summary>
+    public HlslTreeNode Clamp => _hasClamp ? Inputs[Inputs.Count - 1] : null;
+
+    public void AddClamp(HlslTreeNode clamp)
+    {
+        AddInput(clamp);
+        _hasClamp = true;
+    }
+
+    /// <summary>A tiled-resource access's status, written as the out argument.</summary>
+    public TiledStatusNode Status { get; set; }
+
     public int ComponentIndex { get; }
     public TextureLoadControls Controls { get; private set; }
 

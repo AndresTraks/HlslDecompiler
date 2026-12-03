@@ -702,6 +702,31 @@ public sealed class NodeCompiler
                 : $"{counted}.DecrementCounter()";
         }
 
+        if (first is CheckAccessFullyMappedOperation check
+            && components.All(c => ReferenceEquals(c, check)))
+        {
+            // fxc reads a status as a number through check_access_fully_mapped, so
+            // the mask is the status itself; a condition is the call, as written.
+            // Statements (a store, an if) are no readers here: the bare status.
+            string checkedStatus = CompileAsInteger([check.Value]);
+            static bool ReadAsCondition(HlslTreeNode value) => value.Outputs.Count != 0 && value.Outputs.All(reader =>
+                (reader is MoveConditionalOperation select && ReferenceEquals(select.Condition, value))
+                || reader is LogicalAndOperation or LogicalOrOperation
+                // Named, by what reads the variable.
+                || (reader is TempAssignmentNode named && ReadAsCondition(named.TempVariable)));
+            return ReadAsCondition(check) ? $"CheckAccessFullyMapped({checkedStatus})" : checkedStatus;
+        }
+
+        if (first is TiledStatusNode status)
+        {
+            if (status.NamedAs == null)
+            {
+                throw new NotImplementedException(
+                    "A tiled-resource status was compiled before its access was named.");
+            }
+            return CompileTiledStatusName(status);
+        }
+
         if (first is Operation operation)
         {
             return CompileOperation(operation, components, promoteToVectorSize);
@@ -2854,11 +2879,13 @@ public sealed class NodeCompiler
                         string rawSwizzle = GetAstSourceSwizzleName(
                             components.Select(g => (IHasComponentIndex)g.Inputs[2]), width);
                         string method = width == 1 ? "Load" : $"Load{width}";
-                        return $"{_registers.GetRegisterName(resourceKey)}.{method}({address}){rawSwizzle}";
+                        return $"{_registers.GetRegisterName(resourceKey)}.{method}({address}{CompileStatusArgument(load.Status)}){rawSwizzle}";
                     }
                     // The swizzle goes after the subscript; components come from the
                     // resource operand. The byte offset picks a matrix row or a member.
-                    string element = $"{_registers.GetRegisterName(resourceKey)}[{address}]";
+                    string element = load.Status != null
+                        ? $"{_registers.GetRegisterName(resourceKey)}.Load({address}{CompileStatusArgument(load.Status)})"
+                        : $"{_registers.GetRegisterName(resourceKey)}[{address}]";
                     if (CompileDynamicMember(resourceKey, element, load.ByteOffset, load.MemberByteOffset,
                         [.. components.Select(g => ((IHasComponentIndex)g.Inputs[2]).ComponentIndex)])
                         is string dynamicMember)
@@ -3397,6 +3424,68 @@ public sealed class NodeCompiler
             : $", {offsets}";
     }
 
+    // The clamp and status come after the offset, so a call passing them writes a
+    // zero offset where the instruction has none. Cubes and buffers take no offset.
+    private static string ZeroOffsetBeforeStatus(ResourceDefinition texture)
+    {
+        return texture.Dimension is ResourceDimension.TextureCube or ResourceDimension.TextureCubeArray
+            or ResourceDimension.Buffer
+            ? ""
+            : CompileSampleOffsets(new int[3], texture);
+    }
+
+    private bool _declaringTiledStatus;
+
+    /// <summary>
+    /// A tiled structured load spanning float and integer members, into the integer
+    /// variable that holds them: lane by lane, the floats as their bits. A member
+    /// run's own constructor would take one type for all.
+    /// </summary>
+    private string CompileMixedTiledAccess(List<HlslTreeNode> components)
+    {
+        List<TempAssignmentNode> lanes = [.. components.Cast<TempAssignmentNode>()
+            .OrderBy(assignment => assignment.TempVariable.ComponentIndex)];
+        if (lanes.Count < 2 || lanes[0].IsReassignment
+            || !lanes.All(lane => lane.TempVariable.IsInteger && lane.TempVariable.IsBits)
+            || !lanes.Any(lane => IsFloatValued(lane.Value)))
+        {
+            return null;
+        }
+        Compile([.. lanes.Select(lane => (HlslTreeNode)lane.TempVariable)]);
+        string name = $"{_registers.TemporaryPrefix}{lanes[0].TempVariable.DeclarationIndex}";
+        IEnumerable<string> parts = lanes.Select(lane =>
+        {
+            string value = Compile([lane.Value]);
+            return IsFloatValued(lane.Value) ? $"asint({value})" : value;
+        });
+        return $"int{lanes.Count} {name} = int{lanes.Count}({string.Join(", ", parts)});";
+    }
+
+    // `, status`: a tiled-resource access's out argument, named by then.
+    private string CompileStatusArgument(TiledStatusNode status)
+    {
+        if (status == null)
+        {
+            return "";
+        }
+        if (status.NamedAs == null)
+        {
+            throw new NotImplementedException(
+                "A tiled-resource access was compiled before its status was named.");
+        }
+        return $", {CompileTiledStatusName(status)}";
+    }
+
+    // Numbered where its call declares it, so in writing order; a measurement
+    // compiled before that reads a stand-in, its own, as two statuses' checks
+    // are different values.
+    private string CompileTiledStatusName(TiledStatusNode status)
+    {
+        return status.NamedAs.DeclarationIndex == null && !_declaringTiledStatus
+            ? $"status{status.Number}"
+            : Compile([status.NamedAs]);
+    }
+
     // An array subscript is an integer.
     public string CompileIndexableTempIndex(HlslTreeNode index)
     {
@@ -3834,7 +3923,13 @@ public sealed class NodeCompiler
             string sampleIndex = resourceLoad.HasSampleIndex
                 ? $", {CompileAsInteger([resourceLoad.SampleIndex])}"
                 : "";
-            string loaded = isWritableView
+            if (resourceLoad.Status != null && loadOffsets == "" && !isWritableView)
+            {
+                loadOffsets = ZeroOffsetBeforeStatus(resourceDefinition);
+            }
+            string loaded = resourceLoad.Status != null
+                ? $"{resourceDefinition.Name}.Load({address}{sampleIndex}{loadOffsets}{CompileStatusArgument(resourceLoad.Status)}){loadSwizzle}"
+                : isWritableView
                 ? $"{resourceDefinition.Name}[{address}]{loadSwizzle}"
                 : $"{resourceDefinition.Name}.Load({address}{sampleIndex}{loadOffsets}){loadSwizzle}";
             // An integer texel read as a float is reinterpreted (e.g. a packed depth).
@@ -3941,6 +4036,19 @@ public sealed class NodeCompiler
                         ? $", {CompileIntegers([.. textureLoad.Offsets.Cast<ConstantNode>().Select(constant =>
                             constant.IntegerValue ?? BitConverter.SingleToInt32Bits(constant.Value))])}"
                         : $", {CompileAsInteger(textureLoad.Offsets.ToList())}";
+                }
+                if (textureLoad.Clamp != null || textureLoad.Status != null)
+                {
+                    if (textureLoad.SampleOffsets == null
+                        && !textureLoad.Controls.HasFlag(TextureLoadControls.ProgrammableOffset))
+                    {
+                        extraArguments += ZeroOffsetBeforeStatus(textureDefinition);
+                    }
+                    if (textureLoad.Clamp != null)
+                    {
+                        extraArguments += $", {CompileAsFloat([textureLoad.Clamp])}";
+                    }
+                    extraArguments += CompileStatusArgument(textureLoad.Status);
                 }
                 return $"{textureDefinition.Name}.{method}({samplerDefinition.Name}, {texcoords}{extraArguments}){swizzle}";
             }
@@ -4104,6 +4212,22 @@ public sealed class NodeCompiler
             if (tempAssignment.Value is DoubleBitsNode)
             {
                 return CompileDoubleBitsCall(components.Cast<TempAssignmentNode>().ToList());
+            }
+            // A tiled-resource access's out status is declared before the call.
+            if (!_declaringTiledStatus
+                && TiledStatusNode.Of(tempAssignment.Value) is { NamedAs: TempVariableNode status })
+            {
+                _declaringTiledStatus = true;
+                try
+                {
+                    string declaration = $"uint {Compile([status])};";
+                    return declaration + "\r\n" + (CompileMixedTiledAccess(components)
+                        ?? CompileNodesWithComponents(components, first, promoteToVectorSize));
+                }
+                finally
+                {
+                    _declaringTiledStatus = false;
+                }
             }
 
             string variableCompiled = Compile(components.Select(a => (a as TempAssignmentNode).TempVariable));

@@ -354,6 +354,8 @@ public static class D3D10OpcodeExtensions
         switch (opcode)
         {
             case D3D10Opcode.Case:
+            // Reads a tiled-resource status.
+            case D3D10Opcode.CheckAccessFullyMapped:
             // Its only immediate operand is the integer texel address.
             case D3D10Opcode.LD:
             case D3D10Opcode.LDMS:

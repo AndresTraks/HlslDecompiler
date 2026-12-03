@@ -22,8 +22,13 @@ public class EquivalenceTests
     // A listed writer that starts agreeing fails, so its entry gets removed.
     private static readonly Dictionary<string, (string Writer, string Reason)[]> KnownDifferences = new()
     {
-        // Empty since 2026-10-20: both writers compute the same on every fixture
-        // the machine runs.
+        // The instruction writer has only the offset's register, so it subscripts the
+        // matrix with the offset's dword split into row and column. fxc takes matrix
+        // subscripts to be in range and simplifies them (a column of `(d + 48) / 16`
+        // becomes 3), where the original reads at the offset whatever the thread
+        // index. The AST writer splits the offset's own terms and agrees.
+        ["cs_5_0/structured_matrix_computed_indices"] =
+            [("instruction", "matrix subscripts from a whole byte offset differ out of range")],
     };
 
     // 32, not 8: fxc's compiles dominate the tier's time, and 8 trials missed

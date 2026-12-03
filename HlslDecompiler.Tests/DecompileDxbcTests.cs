@@ -730,6 +730,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "tiled_sample_status")]
     [TestCase("cs_5_0", "tiled_load_status")]
     [TestCase("ps_5_0", "tiled_status_without_texel")]
+    [TestCase("cs_5_0", "structured_matrix_computed_indices")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

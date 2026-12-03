@@ -840,6 +840,19 @@ public sealed class RegisterState
         return "." + string.Concat(components.Select(c => MatrixElementName(type, byteOffset / 4 + c)));
     }
 
+    /// <summary>
+    /// How a structured buffer's matrix element is stored: the floats stored
+    /// together (a column if column_major, else a row) and whether it is
+    /// row_major. Null for any other element.
+    /// </summary>
+    public (int PerStored, bool RowMajor)? StructuredMatrixLayout(RegisterKey resourceKey)
+    {
+        ShaderTypeInfo type = StructuredMatrixElementType(resourceKey);
+        return type == null
+            ? null
+            : (GetRegisterFloatCount(type), type.ParameterClass == ParameterClass.MatrixRows);
+    }
+
     public bool IsRowMajorStructuredMatrix(RegisterKey resourceKey)
     {
         return StructuredMatrixElementType(resourceKey)?.ParameterClass == ParameterClass.MatrixRows;

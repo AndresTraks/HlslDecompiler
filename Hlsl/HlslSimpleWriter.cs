@@ -732,16 +732,29 @@ public class HlslSimpleWriter : HlslWriter
         {
             return null;
         }
-        if (ComputedOffsetMember(instruction, resourceOperand) is not var (path, start, bytes, first, wordsPerValue))
-        {
-            throw new NotImplementedException(
-                $"A structured access at a computed byte offset outside an array member ({buffer}).");
-        }
         // The name repeats the offset's component per lane written (`r0.yy`).
         string offset = GetOperandName(instruction, 2);
         offset = System.Text.RegularExpressions.Regex.IsMatch(offset, @"^\w+\.([xyzw])\1*$")
             ? offset[..(offset.IndexOf('.') + 2)]
             : $"({offset}).x";
+        if (ComputedOffsetMember(instruction, resourceOperand) is not var (path, start, bytes, first, wordsPerValue))
+        {
+            // A matrix element: the dword's row and column (right in range only; the
+            // AST writer splits the offset's terms instead).
+            if (_registers.StructuredMatrixLayout(buffer) is var (perStored, rowMajor))
+            {
+                List<string> lanes = [.. components.Select(c =>
+                {
+                    string dword = c == 0 ? $"{offset} / 4" : $"({offset} / 4 + {c})";
+                    string lane = $"{dword} % {perStored}";
+                    string stored = $"{dword} / {perStored}";
+                    return rowMajor ? $"{element}[{stored}][{lane}]" : $"{element}[{lane}][{stored}]";
+                })];
+                return lanes.Count == 1 ? lanes[0] : $"float{lanes.Count}({string.Join(", ", lanes)})";
+            }
+            throw new NotImplementedException(
+                $"A structured access at a computed byte offset outside an array member ({buffer}).");
+        }
         string index = start == 0 ? $"{offset} / {bytes}" : $"({offset} - {start}) / {bytes}";
         // Components count dwords from where the access starts; a double is two.
         int[] values = [.. components.Select(c => (first + c) / wordsPerValue).Distinct()];

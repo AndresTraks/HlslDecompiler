@@ -109,6 +109,7 @@ public class HlslAstWriter : HlslWriter
             StructuredElementTypeName = resource => resource.ElementType?.MemberInfo is { Count: > 0 }
                 ? GetStructuredElementTypeName(resource)
                 : null,
+            SingleAssignedValue = SingleAssignedValue,
         };
         _grouper = new NodeGrouper(_registers);
         _templateMatcher = new TemplateMatcher(_grouper) { DoubleValues = _doubleValues };
@@ -431,6 +432,23 @@ public class HlslAstWriter : HlslWriter
             _declaredIndices.Add(declared);
         }
         return compiled;
+    }
+
+    // The value a variable is assigned where one assignment in the function makes it.
+    private HlslTreeNode SingleAssignedValue(TempVariableNode variable)
+    {
+        var assignments = HlslTreeNode.NewNodeSet();
+        new StatementVisitor(_functionStatements).Visit(statement =>
+        {
+            foreach (TempAssignmentNode assignment in statement.Outputs.Values.OfType<TempAssignmentNode>())
+            {
+                if (ReferenceEquals(assignment.TempVariable, variable))
+                {
+                    assignments.Add(assignment);
+                }
+            }
+        });
+        return assignments.Count == 1 ? ((TempAssignmentNode)assignments.First()).Value : null;
     }
 
     // Other parts of a variable declared whole become reassignments everywhere.

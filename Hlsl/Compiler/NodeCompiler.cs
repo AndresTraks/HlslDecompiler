@@ -899,6 +899,108 @@ public sealed class NodeCompiler
     }
 
     /// <summary>
+    /// Matrix elements read at computed byte offsets, `m[r][c]`, one per load. fxc
+    /// addresses an element as the row's and the column's scaled terms (`(r << 2)
+    /// + (c << 4)` for a column_major float4x4), so split back into those it
+    /// compiles to the same address whatever the indices; `m[d / 4 % 4][d / 16]`
+    /// of the whole offset would differ out of range. Null unless every load's
+    /// offset is such a sum.
+    /// </summary>
+    private string CompileMatrixElements(RegisterKey resourceKey, string element, List<HlslTreeNode> loads)
+    {
+        if (_registers.StructuredMatrixLayout(resourceKey) is not var (perStored, rowMajor)
+            || perStored < 2)
+        {
+            return null;
+        }
+        var lanes = new List<(string Row, string Column)>();
+        foreach (LoadStructuredNode load in loads.Cast<LoadStructuredNode>())
+        {
+            int component = ((IHasComponentIndex)load.Inputs[2]).ComponentIndex;
+            if (MatrixIndices(load.ByteOffset, component, perStored, rowMajor) is not var (row, column))
+            {
+                return null;
+            }
+            lanes.Add((row, column));
+        }
+        // A broadcast repeats its one lane.
+        if (lanes.All(lane => lane == lanes[0]))
+        {
+            return $"{element}[{lanes[0].Row}][{lanes[0].Column}]";
+        }
+        string type = IsFloatValued(loads[0]) ? "float" : "int";
+        return $"{type}{lanes.Count}({string.Join(", ", lanes.Select(lane => $"{element}[{lane.Row}][{lane.Column}]"))})";
+    }
+
+    // A matrix element's row and column at a computed byte offset plus a component.
+    private (string Row, string Column)? MatrixIndices(HlslTreeNode byteOffset, int component,
+        int perStored, bool rowMajor)
+    {
+        (HlslTreeNode variable, int constant, bool subtracted) = RegisterState.SplitByteOffset(byteOffset);
+        constant += component * 4;
+        if (subtracted || variable == null || constant < 0 || constant % 4 != 0)
+        {
+            return null;
+        }
+        int storedBytes = perStored * 4;
+        HlslTreeNode lane = null;
+        HlslTreeNode stored = null;
+        foreach ((HlslTreeNode term, int scale) in ScaledTerms(variable))
+        {
+            if (scale == 4 && lane == null)
+            {
+                lane = term;
+            }
+            else if (scale == storedBytes && stored == null)
+            {
+                stored = term;
+            }
+            else
+            {
+                return null;
+            }
+        }
+        string Index(HlslTreeNode term, int offset) => term == null
+            ? offset.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : offset == 0
+            ? CompileAsInteger([term])
+            : RegisterState.OffsetIndex(CompileAsInteger([term]), offset);
+        string laneIndex = Index(lane, constant % storedBytes / 4);
+        string storedIndex = Index(stored, constant / storedBytes);
+        return rowMajor ? (storedIndex, laneIndex) : (laneIndex, storedIndex);
+    }
+
+    /// <summary>
+    /// The value a variable is assigned where one assignment makes it, for a reader
+    /// to see through to; null otherwise.
+    /// </summary>
+    public System.Func<TempVariableNode, HlslTreeNode> SingleAssignedValue { get; set; }
+
+    // The terms of a byte offset with their scales: `(a << 2) + b * 16` is a by 4
+    // and b by 16; anything else is itself by 1. A variable holding scaled inputs is
+    // seen through: an input reads the same wherever it is compiled.
+    private IEnumerable<(HlslTreeNode Term, int Scale)> ScaledTerms(HlslTreeNode offset)
+    {
+        if (offset is TempVariableNode variable
+            && SingleAssignedValue?.Invoke(variable) is HlslTreeNode assigned
+            && ScaledTerms(assigned).ToList() is { Count: > 0 } scaledInputs
+            && scaledInputs.All(term => term is (RegisterInputNode or ConstantNode, > 1)))
+        {
+            return scaledInputs;
+        }
+        return offset switch
+        {
+            AddOperation add => ScaledTerms(add.Inputs[0]).Concat(ScaledTerms(add.Inputs[1])),
+            ShiftLeftOperation { Amount: ConstantNode { IntegerValue: int amount } } left => [(left.Value, 1 << amount)],
+            MultiplyOperation product
+                when product.Inputs.FirstOrDefault(i => i is ConstantNode { IntegerValue: not null })
+                    is ConstantNode { IntegerValue: int scale } size =>
+                [(ReferenceEquals(product.Inputs[0], size) ? product.Inputs[1] : product.Inputs[0], scale)],
+            _ => [(offset, 1)],
+        };
+    }
+
+    /// <summary>
     /// A component of dword-addressed groupshared memory: `g0[i][dword]`, the dword
     /// being the byte offset over four plus the component.
     /// </summary>
@@ -2886,6 +2988,10 @@ public sealed class NodeCompiler
                     string element = load.Status != null
                         ? $"{_registers.GetRegisterName(resourceKey)}.Load({address}{CompileStatusArgument(load.Status)})"
                         : $"{_registers.GetRegisterName(resourceKey)}[{address}]";
+                    if (CompileMatrixElements(resourceKey, element, components) is string matrixElements)
+                    {
+                        return matrixElements;
+                    }
                     if (CompileDynamicMember(resourceKey, element, load.ByteOffset, load.MemberByteOffset,
                         [.. components.Select(g => ((IHasComponentIndex)g.Inputs[2]).ComponentIndex)])
                         is string dynamicMember)

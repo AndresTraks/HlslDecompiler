@@ -142,12 +142,6 @@ public class RoundTripCostTests
             + "had one. The fixture is here for the register fxc reuses for a "
             + "product's x and the second loop's sample: the dot is not a loop "
             + "variable, and the product reads mul(texcoord, (float4x3)m)."),
-        ["cs_5_0/shared_vector_lane_at_computed_index"] = (11,
-            "One instruction in the address. Raw groupshared is reached by byte "
-            + "address, so the lane the original computed as id << 2 comes back "
-            + "as (id * 4) >> 2, and fxc keeps the multiply as an imad where the "
-            + "original had the shift. The groupshared uint4 itself is declared "
-            + "raw and reached by lane, as the original did."),
         ["cs_5_0/row_major_structured_matrices"] = (16,
             "One mov, from how fxc groups the loads. The original loaded the "
             + "column_major matrix's six dwords as dwords 3 to 5 and 0 to 2; "

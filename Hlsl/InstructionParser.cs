@@ -4235,7 +4235,16 @@ public class InstructionParser
                 return new ConstantNode(bytes / 4 + dword);
             }
         }
-        HlslTreeNode element = new ShiftRightOperation(byteAddress, new ConstantNode(2), isUnsigned: true);
+        // An index fxc scaled to bytes (`ishl r0.x, i, l(2)`) is that index: indexed
+        // by it, fxc scales it the same way, where `(i << 2) >> 2` costs a shift.
+        HlslTreeNode element = byteAddress switch
+        {
+            ShiftLeftOperation { Amount: ConstantNode { IntegerValue: 2 } } scaled => scaled.Value,
+            MultiplyOperation product when product.Inputs.FirstOrDefault(
+                    i => i is ConstantNode { IntegerValue: 4 }) is HlslTreeNode four
+                => product.Inputs[ReferenceEquals(product.Inputs[0], four) ? 1 : 0],
+            _ => new ShiftRightOperation(byteAddress, new ConstantNode(2), isUnsigned: true),
+        };
         return dword == 0 ? element : new AddOperation(element, new ConstantNode(dword));
     }
 

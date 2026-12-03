@@ -161,7 +161,6 @@ reworded cs_5_0/condition_register_reused_for_value
 reworded ps_5_0/unset_local_written_in_loop_branches
 reordered ps_5_0/packed_inputs_stored_and_joined
 reworded cs_5_0/double_words_loaded_apart
-reworded cs_5_0/shared_vector_lane_at_computed_index
 reworded cs_5_0/row_major_structured_matrices
 reworded cs_5_0/structured_matrix_element_stored
 reworded cs_5_0/carry_of_unsigned_add

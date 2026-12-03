@@ -159,7 +159,6 @@ reordered ps_5_0/gather_programmable_immediate_offsets
 reworded ps_5_0/structured_matrix_rows_swizzled
 reworded cs_5_0/condition_register_reused_for_value
 reworded ps_5_0/unset_local_written_in_loop_branches
-reworded cs_5_0/min16_groupshared
 reordered ps_5_0/packed_inputs_stored_and_joined
 reworded cs_5_0/double_words_loaded_apart
 reworded cs_5_0/shared_vector_lane_at_computed_index

@@ -29,11 +29,6 @@ public class MinPrecisionTests
             + "with its own negation (lt v0.x, -v0.x, both min16); the decompilation "
             + "writes a < 0, and fxc compares with a full precision 0. Zero is exact "
             + "at either precision, so the test is the same.",
-        ["cs_5_0/min16_groupshared"] =
-            "One operand: the groupshared load. The original loads it straight into "
-            + "a min16 register (ld_structured r1 {min16f}); the decompilation reads "
-            + "the float4 element, which fxc loads at full precision and converts "
-            + "into the min16 sum ({def32 as min16f}). The sum itself is min16 in both.",
     };
 
     public static IEnumerable<TestCaseData> Shaders()

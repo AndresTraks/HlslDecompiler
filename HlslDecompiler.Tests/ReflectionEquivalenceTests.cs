@@ -64,12 +64,6 @@ public class ReflectionEquivalenceTests
             "The same merge of the b210 and b120 phases, from the instruction writer's "
             + "phase-by-phase copy of them: fxc finds the six alike and runs one "
             + "phase per component twice.")],
-        ["cs_5_0/min16_groupshared"] = [("instruction",
-            "dcl_globalFlags without enableMinimumPrecision. The original's only "
-            + "min16 values are a groupshared read and the sum it goes into, both "
-            + "temporaries; the instruction writer computes the sum at full "
-            + "precision, and with nothing at minimum precision left, fxc drops "
-            + "the flag.")],
     };
 
     public static IEnumerable<TestCaseData> Shaders()

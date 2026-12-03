@@ -1,7 +1,7 @@
 StructuredBuffer<float4> src : register(t0);
 RWStructuredBuffer<float4> dst : register(u0);
 
-groupshared float4 g0[64];
+groupshared min16float4 g0[64];
 
 struct CS_IN
 {

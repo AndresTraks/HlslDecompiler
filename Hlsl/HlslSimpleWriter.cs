@@ -2648,6 +2648,10 @@ public class HlslSimpleWriter : HlslWriter
                     && _registers.FindConstant(instruction.GetParamRegisterKey(operand),
                         instruction.GetSourceSwizzleComponents(operand)[0])?.TypeInfo.ParameterType
                         is ParameterType.Min16Float or ParameterType.Min10Float,
+                // Groupshared declared min16float4 (every load of it was min16).
+                OperandType.ThreadGroupSharedMemory => _registers.ThreadGroupSharedTypes.TryGetValue(
+                        instruction.GetParamRegisterKey(operand).Number, out string sharedType)
+                    && sharedType.StartsWith("min", StringComparison.Ordinal),
                 _ => false,
             });
     }

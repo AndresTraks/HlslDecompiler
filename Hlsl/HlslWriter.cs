@@ -1118,7 +1118,7 @@ public abstract class HlslWriter
                 ? integerOperandAnalysis.IsUnsignedThreadGroupSharedMemory(register)
                     ? "uint"
                     : "int"
-                : "float";
+                : MinimumPrecisionThreadGroupSharedType(register) ?? "float";
             int components = stride / sizeof(float);
             _registers.ThreadGroupSharedTypes[register] = type;
             // Reached at a computed offset: dwords, so any offset is an index.
@@ -1161,6 +1161,29 @@ public abstract class HlslWriter
             WriteLine($"groupshared {type}{size} {_registers.GroupSharedName(register)}{bounds};");
         }
         WriteLine();
+    }
+
+    /// <summary>
+    /// min16float (or min10float) where every load from the groupshared memory
+    /// writes a register of that precision: fxc loads such an array straight into
+    /// one (`ld_structured r1 {min16f}`), and stores a full precision value into
+    /// it unconverted. Null where any load is at full precision, or none is made.
+    /// </summary>
+    private string MinimumPrecisionThreadGroupSharedType(int register)
+    {
+        int[] precisions = [.. _shader.Instructions.OfType<D3D10Instruction>()
+            .Where(i => i.Opcode is D3D10Opcode.LdStructured or D3D10Opcode.LdRaw)
+            .Select(i => (Load: i, Resource: i.Opcode == D3D10Opcode.LdRaw ? 2 : 3))
+            .Where(l => l.Load.GetOperandType(l.Resource) == OperandType.ThreadGroupSharedMemory
+                && l.Load.GetParamRegisterKey(l.Resource).Number == register)
+            .Select(l => l.Load.GetOperandMinPrecision(0))
+            .Distinct()];
+        return precisions switch
+        {
+            [1] => "min16float",
+            [2] => "min10float",
+            _ => null,
+        };
     }
 
     /// <summary>

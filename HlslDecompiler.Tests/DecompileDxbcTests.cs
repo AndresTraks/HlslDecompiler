@@ -723,6 +723,8 @@ public class DecompileDxbcTests
     [TestCase("gs_5_0", "matrix_rows_sharing_input_registers")]
     [TestCase("cs_5_0", "empty_struct_member")]
     [TestCase("cs_5_0", "carry_of_unsigned_add")]
+    [TestCase("ps_5_0", "call_switch_cases_inlined")]
+    [TestCase("ps_5_0", "call_switch_case_returning_early")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

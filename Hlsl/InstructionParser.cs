@@ -86,7 +86,7 @@ public class InstructionParser
     public static HlslAst Parse(ShaderModel shader)
     {
         var parser = new InstructionParser();
-        return parser.ParseToAst(PixelShader1Lowering.Lower(shader));
+        return parser.ParseToAst(SubroutineInlining.Inline(PixelShader1Lowering.Lower(shader)));
     }
 
     /// <summary>

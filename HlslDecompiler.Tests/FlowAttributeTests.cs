@@ -29,6 +29,13 @@ public class FlowAttributeTests
             "The same early return: the instruction writer keeps the move in front "
             + "of `if (r0.x != 0) return o;`, and fxc puts it inside the if it "
             + "compiles the return to all the same.")],
+        ["ps_5_0/call_switch_case_returning_early"] = [("ast",
+            "One if more, the early return of ps_4_0/conditional_return: a case "
+            + "returning from its subroutine leaves the original's main to return "
+            + "with retc_nz, and `if (t1 != 0) return ...;` recompiles as an if "
+            + "around the ret. The subroutine's own if is the one the original has."),
+            ("instruction",
+            "The same early return, from the instruction writer.")],
         ["ps_3_0/while_condition"] = [("instruction",
             "One if more: the instruction writer spells the loop's break_ge as "
             + "`if (r2.x >= params.x) break;` at the top of the rep, and fxc compiles "

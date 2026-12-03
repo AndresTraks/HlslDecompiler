@@ -46,8 +46,9 @@ public abstract class HlslWriter
 
     public HlslWriter(ShaderModel shader)
     {
-        // A ps_1_x shader is written as the equivalent ps_2_0 one.
-        _shader = PixelShader1Lowering.Lower(shader);
+        // A ps_1_x shader is written as the equivalent ps_2_0 one; subroutines
+        // are written at their calls.
+        _shader = SubroutineInlining.Inline(PixelShader1Lowering.Lower(shader));
     }
 
     /// <summary>

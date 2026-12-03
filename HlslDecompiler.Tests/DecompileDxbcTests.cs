@@ -717,6 +717,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "structured_matrix_element_stored")]
     [TestCase("cs_5_0", "atomics_on_row_major_matrix")]
     [TestCase("cs_5_0", "uint_matrix_element_lanes")]
+    [TestCase("ps_5_0", "minimum_precision_integer_conversions")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

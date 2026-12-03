@@ -3754,10 +3754,12 @@ public class InstructionParser
                             return new MinimumOperation(inputs[0], inputs[1]);
                         case D3D10Opcode.Mov:
                             return new MoveOperation(inputs[0]);
+                        // Converted straight to the destination's precision (utof r1 {min16f}):
+                        // a float conversion would make what reads it full precision.
                         case D3D10Opcode.IToF:
-                            return new ConvertOperation(inputs[0], "float") { SourceUnsigned = false };
+                            return new ConvertOperation(inputs[0], ConvertedFloatType(instruction)) { SourceUnsigned = false };
                         case D3D10Opcode.UTof:
-                            return new ConvertOperation(inputs[0], "float") { SourceUnsigned = true };
+                            return new ConvertOperation(inputs[0], ConvertedFloatType(instruction)) { SourceUnsigned = true };
                         case D3D10Opcode.Ftoi:
                             return new ConvertOperation(inputs[0], "int");
                         case D3D10Opcode.Ftou:
@@ -4149,6 +4151,14 @@ public class InstructionParser
     /// Whether a raw access reaches groupshared memory, which HLSL can only write as
     /// an array subscript.
     /// </summary>
+    // float, or the min16float/min10float an itof or utof writes.
+    private static string ConvertedFloatType(D3D10Instruction instruction)
+    {
+        return instruction.GetOperandMinPrecision(0) is 1 or 2
+            ? RegisterSignature.MinPrecisionTypeName(instruction.GetOperandMinPrecision(0))
+            : "float";
+    }
+
     private static bool IsGroupSharedResource(D3D10Instruction instruction, int operandIndex)
     {
         return instruction.GetParamRegisterKey(operandIndex)

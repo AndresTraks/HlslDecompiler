@@ -2246,7 +2246,7 @@ public class HlslAstWriter : HlslWriter
         foreach (var registerGroup in registerGroups)
         {
             // Sort before grouping: GroupComponents merges consecutive runs.
-            var registerNodes = TempAssignmentOrder.SortNodes(registerGroup);
+            var registerNodes = ClusterByInstruction(TempAssignmentOrder.SortNodes(registerGroup));
             _compiler.Compile(registerNodes);
             List<HlslTreeNode[]> componentGroups =
                 [.. nodeGrouper.GroupComponents(registerNodes).Select(g => g.ToArray())];
@@ -2267,6 +2267,43 @@ public class HlslAstWriter : HlslWriter
         List<HlslTreeNode[]> ordered = TempAssignmentOrder.Sort(groups);
         List<HlslTreeNode[]> cyclic = HoistCyclicReads(ordered);
         return cyclic.Count == 0 ? ordered : [.. cyclic, .. ordered];
+    }
+
+    /// <summary>
+    /// A variable's lanes in the order of the instructions that write them: one
+    /// mad writing x, z and w of a register another value fills the y of becomes
+    /// `float4(mad, y)` read as `.xzwy`, not `float4(mad.x, y, mad.yz)`, which fxc
+    /// splits into a mad per run. Lanes of one instruction stay in their order.
+    /// Only where the assignment declares the variable: an existing one's lanes
+    /// are laid out already, and reordering its writes only swizzles them.
+    /// </summary>
+    private static List<HlslTreeNode> ClusterByInstruction(List<HlslTreeNode> nodes)
+    {
+        if (!nodes.All(node => node is TempAssignmentNode { IsReassignment: false }))
+        {
+            return nodes;
+        }
+        var clustered = new List<HlslTreeNode>();
+        var placed = HlslTreeNode.NewNodeSet();
+        foreach (HlslTreeNode node in nodes)
+        {
+            if (!placed.Add(node))
+            {
+                continue;
+            }
+            clustered.Add(node);
+            HlslTreeNode value = ((TempAssignmentNode)node).Value;
+            foreach (HlslTreeNode other in nodes)
+            {
+                if (!placed.Contains(other)
+                    && HlslTreeNode.IsSameInstruction(((TempAssignmentNode)other).Value, value)
+                    && placed.Add(other))
+                {
+                    clustered.Add(other);
+                }
+            }
+        }
+        return clustered;
     }
 
     /// <summary>

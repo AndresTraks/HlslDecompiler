@@ -21,12 +21,12 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 		float t3 = noise.SampleLevel(linearSampler, 0.100000001 * (t0 * ((float)t2 * stepSize) + cameraPos), 0).x;
 		float t4 = saturate(t3) * density;
 		float3 t5 = t1.w * (t4 * fogColour);
-		float4 t6 = float4(t5.x * stepSize + t1.x, t1.w * exp(-t4 * stepSize), t5.yz * stepSize + t1.yz);
-		if (t6.y < 0.00999999978) {
-			t1 = t6.xzwy;
+		float4 t6 = float4(t5 * stepSize + t1.xyz, t1.w * exp(-t4 * stepSize));
+		if (t6.w < 0.00999999978) {
+			t1 = t6;
 			break;
 		}
-		t1 = t6.xzwy;
+		t1 = t6;
 	}
 	fogVolume[sv_dispatchthreadid] = t1;
 }

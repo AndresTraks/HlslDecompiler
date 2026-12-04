@@ -5376,12 +5376,17 @@ public class HlslSimpleWriter : HlslWriter
             {
                 maskedLength = dynamicMember.Width;
             }
+            // The swizzle is dropped only when it reads the whole member: one lane
+            // of a uint2 at .zw indexing a 1D view is `b.x`, not `b`.
+            int componentBase = dynamicMember?.ComponentBase ?? GetConstantComponentBase(instruction, operandIndex);
             writeMaskName = isPackedScalar
                 ? ""
                 : Rebased(
                     instruction.GetSourceSwizzleName(operandIndex, maskedLength),
-                    dynamicMember?.ComponentBase ?? GetConstantComponentBase(instruction, operandIndex),
-                    maskedLength);
+                    componentBase,
+                    maskedLength == null || componentBase == 0
+                        ? maskedLength
+                        : dynamicMember?.Width ?? PackedMemberWidth(instruction, operandIndex));
             // An integer op into an int register must compute in integers: a float
             // 3 + 4 is 7.0f, whose bits are not 7. Only a temp holds an integer as
             // a number; a float input or uniform an integer op reads is its bits.
@@ -6216,6 +6221,20 @@ public class HlslSimpleWriter : HlslWriter
                 _registers.GetInputComponentBase(registerComponentKey),
             _ => 0,
         };
+    }
+
+    // The width of the packed variable an operand's first lane reads; null for a
+    // register that is not packed.
+    private int? PackedMemberWidth(D3D10Instruction instruction, int operandIndex)
+    {
+        if (instruction.GetOperandType(operandIndex) is not (OperandType.ConstantBuffer
+            or OperandType.Input or OperandType.InputPatchConstant or OperandType.OutputControlPoint))
+        {
+            return null;
+        }
+        byte component = instruction.GetSourceSwizzleComponents(operandIndex)[0];
+        return _registers.GetRegisterMaskedLength(new RegisterComponentKey(
+            instruction.GetParamRegisterKey(operandIndex), component));
     }
 
     // The swizzle entries read: by the destination mask unless the operand has a

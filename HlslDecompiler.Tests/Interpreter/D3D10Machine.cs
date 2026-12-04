@@ -2242,14 +2242,19 @@ public class D3D10Machine
 
         OperandType type = instruction.GetOperandType(destinationIndex);
         int number = instruction.GetParamRegisterNumber(destinationIndex);
-        // `mov o[vForkInstanceID.x + 0].x` in an unrolled fork phase: the register
-        // is the range start plus the index register's value, which fxc may compute
-        // with a select rather than pass through from the instance id.
-        if (type == OperandType.Output && instruction.ForkInstance is int
+        // `mov o[r0.x + 0].x` (or `o[vForkInstanceID.x + 0]` in an unrolled fork
+        // phase, which fxc may compute with a select): the register is the range
+        // start plus the index register's value. A write past the outputs is
+        // undefined; it is dropped.
+        if (type == OperandType.Output
             && instruction.OperandTokens.GetOperandIndices(destinationIndex)
                 is [{ IsRelative: true } first, ..])
         {
             number = (int)first.Immediate + RelativeIndex(instruction, destinationIndex, 0);
+            if (number < 0 || number >= _output.Length)
+            {
+                return;
+            }
         }
         uint[] destination;
         switch (type)

@@ -944,11 +944,13 @@ public class HlslAstWriter : HlslWriter
                 .Where(o => o.Key.RegisterKey.Equals(rootGroup.Key.RegisterKey))
                 .SelectMany(o => o.Value)
                 .Distinct()];
-            string outputVariable = _registers.StreamVariableName(
-                (rootGroup.Key.RegisterKey as D3D10RegisterKey)?.Stream);
+            // Outputs that are out parameters are named bare.
+            string outputPrefix = _registers.NamesOutputsAsParameters
+                ? ""
+                : _registers.StreamVariableName((rootGroup.Key.RegisterKey as D3D10RegisterKey)?.Stream) + ".";
             // A partial write needs its mask: a scalar assigned to the member broadcasts.
             string componentMask = ComponentMask(outputComponents[rootGroup.Key], outputRegister);
-            writes.Add((nodes, wants, () => WriteLine($"{outputVariable}.{RegisterState.OutputFieldName(outputRegister)}{componentMask} = {CompileOutput(rootGroup.Key, nodes)};")));
+            writes.Add((nodes, wants, () => WriteLine($"{outputPrefix}{RegisterState.OutputFieldName(outputRegister)}{componentMask} = {CompileOutput(rootGroup.Key, nodes)};")));
         }
         foreach (var write in TempAssignmentOrder.Sort(writes, w => w.Nodes, w => w.Wants))
         {

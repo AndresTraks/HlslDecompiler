@@ -1095,6 +1095,12 @@ public sealed class RegisterState
             {
                 continue;
             }
+            // An output written at a computed index may be any of them.
+            if (instruction.GetOperandType(destination) == OperandType.Output
+                && instruction.OperandTokens.GetOperandIndices(destination).Any(index => index.IsRelative))
+            {
+                return;
+            }
             RegisterKey written = instruction.GetParamRegisterKey(destination);
             int mask = instruction.GetDestinationWriteMask();
             bool loadsBool = instruction.Opcode == D3D10Opcode.LdStructured

@@ -168,6 +168,12 @@ public class RegisterDeclaration
             && D3D10Instruction.IsThreadRegister(d3D10RegisterKey.OperandType))
         || ComponentType is 1 or 2;
 
+    /// <summary>
+    /// A bool in a uint signature element: fxc writes one only when the
+    /// declaration says so, a uint taking a bool's 1 where a bool keeps its bits.
+    /// </summary>
+    public bool IsBool { get; set; }
+
     public string TypeName
     {
         get
@@ -191,6 +197,10 @@ public class RegisterDeclaration
             else if (RegisterSignature.MinPrecisionTypeName(MinPrecision) is string minimum)
             {
                 type = minimum;
+            }
+            else if (IsBool)
+            {
+                type = "bool";
             }
             else if (ComponentType == 1)
             {

@@ -206,6 +206,10 @@ public class InstructionParser
         _registerState.PlanConstantRegisters();
         _registerState.OrderInputsByRegister();
         _registerState.RenameSignatureClashes();
+        if (shader.MajorVersion >= 4)
+        {
+            _registerState.TypeOutputsConsumedAsBool();
+        }
         return new HlslAst(_statements, _registerState, _doubleValues)
         {
             PreshaderOutputs = _preshaderOutputs,

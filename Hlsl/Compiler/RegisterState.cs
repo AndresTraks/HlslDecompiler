@@ -1074,6 +1074,62 @@ public sealed class RegisterState
         return 0;
     }
 
+    /// <summary>
+    /// An output only a bool consume buffer's loads write is a bool: fxc moves a
+    /// consumed bool's bits straight into a bool output, where a uint output
+    /// takes `and 1` (and a bool read from anything else is compared, ine). A
+    /// lane may go through a temp first (`mov o0.x, r0.y` of a bool2).
+    /// </summary>
+    public void TypeOutputsConsumedAsBool()
+    {
+        var consumed = new HashSet<RegisterDeclaration>();
+        var otherwise = new HashSet<RegisterDeclaration>();
+        // Temp lanes a bool consume load wrote last, in instruction order.
+        var consumedTemps = new HashSet<RegisterComponentKey>();
+        foreach (D3D10Instruction instruction in _shaderModel.Instructions.OfType<D3D10Instruction>())
+        {
+            if (instruction.Opcode.IsDeclaration()
+                || !instruction.HasDestination
+                || instruction.GetDestinationParamIndex() is not int destination
+                || instruction.GetOperandType(destination) is not (OperandType.Output or OperandType.Temp))
+            {
+                continue;
+            }
+            RegisterKey written = instruction.GetParamRegisterKey(destination);
+            int mask = instruction.GetDestinationWriteMask();
+            bool loadsBool = instruction.Opcode == D3D10Opcode.LdStructured
+                && ResourceDefinitions.FirstOrDefault(d =>
+                    d.ShaderInputType == D3DShaderInputType.UavConsumeStructured
+                    && d.BindPoint == instruction.GetParamRegisterKey(3).Number)?.ElementType
+                    is { ParameterType: ParameterType.Bool, MemberInfo: null or { Count: 0 } };
+            bool movesConsumed = instruction.Opcode == D3D10Opcode.Mov
+                && !instruction.Saturate
+                && instruction.GetOperandType(1) == OperandType.Temp
+                && instruction.GetOperandModifier(1) == D3D10OperandModifier.None;
+            for (int component = 0; component < 4; component++)
+            {
+                if ((mask & (1 << component)) == 0)
+                {
+                    continue;
+                }
+                bool fromBoolConsume = loadsBool || (movesConsumed && consumedTemps.Contains(
+                    new RegisterComponentKey(instruction.GetParamRegisterKey(1),
+                        instruction.GetSourceSwizzleComponents(1)[component])));
+                var key = new RegisterComponentKey(written, component);
+                if (instruction.GetOperandType(destination) == OperandType.Temp)
+                {
+                    if (fromBoolConsume) consumedTemps.Add(key); else consumedTemps.Remove(key);
+                    continue;
+                }
+                (fromBoolConsume ? consumed : otherwise).Add(GetOutputDeclaration(key));
+            }
+        }
+        foreach (RegisterDeclaration declaration in consumed.Except(otherwise))
+        {
+            declaration.IsBool = true;
+        }
+    }
+
     public RegisterDeclaration GetOutputDeclaration(RegisterComponentKey registerComponentKey)
     {
         return FindOutputDeclaration(registerComponentKey.RegisterKey, registerComponentKey.ComponentIndex)

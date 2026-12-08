@@ -147,6 +147,7 @@ public class HlslAstWriter : HlslWriter
         });
         ValueTypes.Record(values);
         _templateMatcher.InstructionProducts = IndexInstructionProducts(values);
+        _templateMatcher.KeepsEveryLaneSums = _shader.MajorVersion >= 4;
         _templateMatcher.StatementValues = HlslTreeNode.NewNodeSet();
         _templateMatcher.StatementValues.UnionWith(values.Where(value => value != null));
         StatementFinalizer.Finalize(statements, hasReturnValue, hasOutputStruct,

@@ -109,9 +109,20 @@ public class TemplateMatcher
                     break;
             }
         }
+        // A sum of every lane in every component is the rotations summed,
+        // `p + p.yzwx + p.zwxy + p.wxyz`: a broadcast dot rounds each lane in
+        // another order.
+        if (KeepsEveryLaneSums && lanes.Count == 4
+            && lanes.All(lane => leaves.Any(leaf => IsSameProduct(leaf, lane.Inputs[0], lane.Inputs[1]))))
+        {
+            return true;
+        }
         return lanes.Any(lane => !leaves.Any(leaf => IsSameProduct(leaf, lane.Inputs[0], lane.Inputs[1]))
             && IsReadWhole(lane));
     }
+
+    /// <summary>Whether a sum of every lane of a multiply stays a sum (shader model 4 on).</summary>
+    public bool KeepsEveryLaneSums { get; set; }
 
     // Read other than by a single sum: more than once, by another operation, or as a statement's value.
     private bool IsReadWhole(HlslTreeNode lane)

@@ -2657,6 +2657,21 @@ public class HlslSimpleWriter : HlslWriter
         WriteLine(format, args);
     }
 
+    // An input or constant declared at full precision float.
+    private bool IsFullPrecisionFloatSource(D3D10Instruction instruction, int operandIndex, D3D10RegisterKey registerKey)
+    {
+        return registerKey.OperandType switch
+        {
+            OperandType.Input => _registers.RegisterDeclarations.TryGetValue(registerKey, out RegisterDeclaration input)
+                && input.MinPrecision == 0,
+            OperandType.ConstantBuffer => !instruction.OperandTokens.GetOperandIndices(operandIndex)
+                    .Any(index => index.IsRelative)
+                && _registers.FindConstant(registerKey, instruction.GetSourceSwizzleComponents(operandIndex)[0])
+                    ?.TypeInfo.ParameterType == ParameterType.Float,
+            _ => false,
+        };
+    }
+
     // An input or constant declared at minimum precision float.
     private bool ReadsMinimumPrecisionInput(D3D10Instruction instruction, int destinationIndex)
     {
@@ -5154,6 +5169,36 @@ public class HlslSimpleWriter : HlslWriter
                     _ => BitOperations.PopCount((uint)instruction.GetDestinationWriteMask()),
                 };
                 return $"({(width == 1 ? "float" : $"float{width}")})({GetOperandName(instruction, operandIndex)})";
+            }
+            finally
+            {
+                _castingMinimumPrecisionInput = false;
+            }
+        }
+        // And the other way: a full precision input or constant read by minimum
+        // precision arithmetic is cast to it ({def32 as min16f}: the operand carries
+        // no precision, the destination's converts it); else HLSL computes at full
+        // precision and fxc drops the minimum precision altogether.
+        if (!_castingMinimumPrecisionInput
+            && instruction.GetDestinationParamIndex() is int arithmeticDestination
+            && operandIndex != arithmeticDestination
+            && instruction.IsFloatArithmetic
+            && instruction.GetOperandMinPrecision(operandIndex) == 0
+            && instruction.GetOperandMinPrecision(arithmeticDestination) is 1 or 2
+            && RegisterSignature.MinPrecisionTypeName(instruction.GetOperandMinPrecision(arithmeticDestination)) is string minimum
+            && IsFullPrecisionFloatSource(instruction, operandIndex, registerKey))
+        {
+            _castingMinimumPrecisionInput = true;
+            try
+            {
+                int width = instruction.Opcode switch
+                {
+                    D3D10Opcode.Dp2 => 2,
+                    D3D10Opcode.Dp3 => 3,
+                    D3D10Opcode.Dp4 => 4,
+                    _ => BitOperations.PopCount((uint)instruction.GetDestinationWriteMask()),
+                };
+                return $"({(width == 1 ? minimum : $"{minimum}{width}")})({GetOperandName(instruction, operandIndex)})";
             }
             finally
             {

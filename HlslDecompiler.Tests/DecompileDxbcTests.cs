@@ -740,6 +740,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "minimum_precision_conversion_of_unlike_lanes")]
     [TestCase("ps_5_0", "minimum_precision_conversion_of_float_bits")]
     [TestCase("ps_5_0", "gather_at_register_offset")]
+    [TestCase("ps_5_0", "full_precision_read_at_minimum_precision")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

@@ -1537,6 +1537,12 @@ public class HlslSimpleWriter : HlslWriter
         {
             return ValueKind.Integer;
         }
+        // And a gather's programmable offset, int2 texels: asfloat of it converted
+        // to a different offset.
+        if (instruction.Opcode is D3D10Opcode.Gather4Po or D3D10Opcode.Gather4PoC && operandIndex == 2)
+        {
+            return ValueKind.Integer;
+        }
         return instruction.Opcode.ConsumedKind();
     }
 

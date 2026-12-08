@@ -550,7 +550,8 @@ public sealed class NodeCompiler
                 : _nodeGrouper.GroupComponents(components);
             if (componentGroups.Count > 1)
             {
-                if ((TryCompileTransposedDots(components) ?? TryCompileLaneDots(components)) is string weighted)
+                if ((TryCompileTransposedDots(components) ?? TryCompileLaneDots(components)
+                    ?? TryCompileConstructedMatrixProduct(components)) is string weighted)
                 {
                     return weighted;
                 }
@@ -587,7 +588,8 @@ public sealed class NodeCompiler
                 {
                     return permuted;
                 }
-                if ((TryCompileTransposedDots(components) ?? TryCompileLaneDots(components)) is string weighted)
+                if ((TryCompileTransposedDots(components) ?? TryCompileLaneDots(components)
+                    ?? TryCompileConstructedMatrixProduct(components)) is string weighted)
                 {
                     return weighted;
                 }
@@ -1791,6 +1793,34 @@ public sealed class NodeCompiler
         return node is not AddOperation add
             ? (integer ? new ConstantNode(0) : new ConstantNode(0f))
             : add.Addend1 is ConstantNode ? add.Addend1 : add.Addend2;
+    }
+
+    /// <summary>
+    /// Dots of several vectors with one other, written as the matrix multiply they
+    /// are: `float3(dot(t, l), dot(b, l), dot(n, l))` is `mul(float3x3(t, b, n), l)`.
+    /// The values are the same, but fxc lays out the rows of a matrix differently
+    /// from separate vectors - it can keep one rotated for a cross product reading
+    /// it, so the dot normalizing it sums in another order and rounds differently.
+    /// </summary>
+    private string TryCompileConstructedMatrixProduct(List<HlslTreeNode> components)
+    {
+        if (_registers.IsShaderModel3OrEarlier
+            || components.Count is < 2 or > 4
+            || !components.All(c => c is DotProductOperation { X: GroupNode, Y: GroupNode }))
+        {
+            return null;
+        }
+        List<DotProductOperation> dots = [.. components.Cast<DotProductOperation>()];
+        GroupNode vector = (GroupNode)dots[0].Y;
+        int width = vector.Length;
+        if (width < 2
+            || !dots.All(dot => ((GroupNode)dot.X).Length == width
+                && (ReferenceEquals(dot.Y, vector) || NodeGrouper.AreNodesEquivalent(dot.Y.Inputs, vector.Inputs))))
+        {
+            return null;
+        }
+        string rows = string.Join(", ", dots.Select(dot => Compile([dot.X], width)));
+        return $"mul(float{dots.Count}x{width}({rows}), {Compile([vector], width)})";
     }
 
     /// <summary>

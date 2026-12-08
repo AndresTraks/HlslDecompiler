@@ -97,7 +97,7 @@ public class ConstantTableCommentReader : BinaryReader
         if (defaultValueOffset != 0)
         {
             BaseStream.Position = defaultValueOffset;
-            defaultValue = ReadDefaultValue(typeInfo);
+            defaultValue = ReadDefaultValue(typeInfo, registerCount);
         }
 
         return new D3D9ConstantDeclaration(name, registerSet, registerIndex, registerCount, typeInfo, defaultValue)
@@ -109,11 +109,17 @@ public class ConstantTableCommentReader : BinaryReader
     /// <summary>
     /// A default value is a register per array element, struct member and matrix
     /// row or column; each holds up to four components. An Xbox 360 table stores
-    /// it big-endian, so it is read back little-endian for the writers.
+    /// it big-endian, so it is read back little-endian for the writers. fxc stores
+    /// every element of an array; an Xbox 360 table stores only the registers its
+    /// window covers, and the table's strings follow them.
     /// </summary>
-    private byte[] ReadDefaultValue(ShaderTypeInfo typeInfo)
+    private byte[] ReadDefaultValue(ShaderTypeInfo typeInfo, int registerCount)
     {
         int registers = typeInfo.DefaultValueRegisterCount;
+        if (_bigEndian)
+        {
+            registers = Math.Min(registers, registerCount);
+        }
         if (registers == 0)
         {
             return null;

@@ -2163,7 +2163,15 @@ public sealed partial class XenosTranslator
             Short(0);
             typeFixups.Add((data.Count, declaration.TypeInfo));
             Int(0);
-            defaultValueFixups.Add((data.Count, declaration.DefaultValue));
+            // The Xbox table stores registers only through the window; a D3D9 one
+            // stores the whole type, so the rest is padded with zeros.
+            byte[] defaultValue = declaration.DefaultValue;
+            int defaultValueSize = declaration.TypeInfo.DefaultValueRegisterCount * 16;
+            if (defaultValue != null && defaultValue.Length < defaultValueSize)
+            {
+                Array.Resize(ref defaultValue, defaultValueSize);
+            }
+            defaultValueFixups.Add((data.Count, defaultValue));
             Int(0);
         }
 

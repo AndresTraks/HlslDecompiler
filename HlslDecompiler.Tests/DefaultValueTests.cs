@@ -107,6 +107,16 @@ public class DefaultValueTests
                 + "float4(5, 6, 7, 8), float4(9, 10, 11, 12), float4(13, 14, 15, 16), float4(0, 0, 0, 0) };"));
     }
 
+    [Test]
+    public void AnElementTheTableStoredNoValueForIsZero()
+    {
+        // An Xbox 360 table stores only the registers its window covers: here two
+        // of an array of four.
+        Assert.That(Compile(Vector(ParameterType.Float, 4, 4), Registers(1, 2, 3, 4, 5, 6, 7, 8), registerCount: 2),
+            Is.EqualTo("float4 g_Value[4] : register(c176) = { float4(1, 2, 3, 4), "
+                + "float4(5, 6, 7, 8), float4(0, 0, 0, 0), float4(0, 0, 0, 0) };"));
+    }
+
     // A zero vector is the scalar 0 only as the whole initializer; as an array
     // element or a struct member it is the full constructor, stored or not.
     [Test]

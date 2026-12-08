@@ -262,9 +262,11 @@ public sealed class ConstantDeclarationCompiler
         };
     }
 
+    // A component past the stored value is zero: a table can store fewer
+    // registers than the type has (an Xbox 360 one stores only its window).
     private static string FormatComponent(ParameterType type, byte[] data, int offset)
     {
-        uint bits = BitConverter.ToUInt32(data, offset);
+        uint bits = offset + 4 <= data.Length ? BitConverter.ToUInt32(data, offset) : 0;
         float value = BitConverter.UInt32BitsToSingle(bits);
         return type switch
         {

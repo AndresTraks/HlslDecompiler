@@ -19,6 +19,14 @@ public class ConstantFormatterTests
         });
     }
 
+    // A literal keeps its shortest spelling unless it is not finite.
+    [TestCase(float.NegativeInfinity, "-1.#INF")]
+    [TestCase(1.75f, "1.75")]
+    public void ALiteralIsShortestUnlessNotFinite(float value, string expected)
+    {
+        Assert.That(ConstantFormatter.FormatLiteral(value), Is.EqualTo(expected));
+    }
+
     // fxc reads 1.#QNAN as 0x7fe00000 and -1.#QNAN as 0xffe00000; a NaN with
     // other bits (a mask of all ones) is spelled by its bits, or they change.
     [TestCase(0x7fe00000u, "1.#QNAN")]

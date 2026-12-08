@@ -5106,10 +5106,10 @@ public class HlslSimpleWriter : HlslWriter
 
                     if (constant.Skip(1).All(c => constant[0] == c))
                     {
-                        return constant[0].ToString(_culture);
+                        return ConstantFormatter.FormatLiteral(constant[0]);
                     }
                     string size = constant.Length == 1 ? "" : constant.Length.ToString();
-                    return $"float{size}({string.Join(", ", constant.Select(c => c.ToString(_culture)))})";
+                    return $"float{size}({string.Join(", ", constant.Select(ConstantFormatter.FormatLiteral))})";
                 }
             default:
                 throw new NotImplementedException();

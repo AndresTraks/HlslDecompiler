@@ -34,6 +34,12 @@ public class ConstantFormatter
         : double.IsInfinity(value) ? (double.IsPositive(value) ? "1.#INF" : "-1.#INF")
         : Format(value);
 
+    // A literal at its shortest round-trip spelling; an infinity or a NaN, which
+    // .NET would spell Infinity or NaN, as the compilers read them.
+    public static string FormatLiteral(float value) => float.IsFinite(value)
+        ? value.ToString(_culture)
+        : FormatHlsl(value);
+
     // fxc reads 1.#QNAN as 0x7fe00000 and -1.#QNAN as 0xffe00000; any other NaN
     // (0xffffffff, a mask) is its bits, or the literal would change them.
     public static string FormatHlsl(float value)

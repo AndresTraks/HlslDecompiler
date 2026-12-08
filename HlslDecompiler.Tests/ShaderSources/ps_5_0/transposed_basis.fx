@@ -31,7 +31,7 @@ float4 main(PS_IN i) : SV_Target
 	float t8 = 0;
 	for (int t9 = 0; t9 < 8; t9 = t9 + 1) {
 		float3 t10 = (t1 * kernel[t9].x + t6 * kernel[t9].y + t0 * kernel[t9].z) * radius + t7;
-		float t11 = dot(transpose(projection)[3], float4(t10, 1));
+		float t11 = dot(float4(t10, 1), transpose(projection)[3]);
 		float t12 = depthMap.Sample(pointSampler, 0.5 * (mul(float4(t10, 1), (float4x2)projection) / t11) + 0.5).x;
 		t8 = t8 + step(t10.z + bias, t12);
 	}

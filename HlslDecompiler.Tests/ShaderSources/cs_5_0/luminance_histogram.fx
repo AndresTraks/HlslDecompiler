@@ -6,5 +6,5 @@ RWStructuredBuffer<uint> histogram : register(u0);
 [numthreads(8, 8, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
-	histogram[sv_dispatchthreadid.x] = min((uint)(dot(levels.xyz, source.Load(int3(sv_dispatchthreadid.xy, 0)).xyz) * levels.w), 15);
+	histogram[sv_dispatchthreadid.x] = min((uint)(dot(source.Load(int3(sv_dispatchthreadid.xy, 0)).xyz, levels.xyz) * levels.w), 15);
 }

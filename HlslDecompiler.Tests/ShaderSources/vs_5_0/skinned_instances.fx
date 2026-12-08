@@ -40,8 +40,8 @@ VS_OUT main(VS_IN i)
 	int4 t1 = i.blendindices + boneOffset;
 	float4x4 t2 = bones[t1.x] * i.blendweight.x + bones[t1.y] * i.blendweight.y + bones[t1.z] * i.blendweight.z + bones[t1.w] * i.blendweight.w;
 	float4 t3 = mul(float4(i.position, 1), t2);
-	float3 t4 = float3(dot(transpose(world)[0], t3), dot(transpose(world)[2], t3), dot(transpose(world)[3], t3));
-	float t5 = 0.100000001 * sin(0.5 * (float)i.sv_instanceid + time) + dot(transpose(world)[1], t3);
+	float3 t4 = float3(dot(t3, transpose(world)[0]), dot(t3, transpose(world)[2]), dot(t3, transpose(world)[3]));
+	float t5 = 0.100000001 * sin(0.5 * (float)i.sv_instanceid + time) + dot(t3, transpose(world)[1]);
 	o.sv_position = mul(float4(t4.x, t5, t4.yz), viewProjection);
 	o.normal = normalize(mul(mul(i.normal, (float3x3)t2), (float3x3)world));
 	o.texcoord = float2(0.00999999978 * time + i.texcoord.x, i.texcoord.y);

@@ -28,8 +28,8 @@ VS_OUT main(VS_IN i)
 	float3 t3 = mul((float3x3)world, i.normal);
 	o.sv_position = mul(t0, viewProj);
 	o.normal = normalize(t3);
-	o.texcoord = float3(dot(lightDir, t2), dot(lightDir, cross(normalize(t3), t2)), dot(lightDir, normalize(t3)));
-	o.sv_clipdistance = dot(clipPlane, t0);
+	o.texcoord = float3(dot(t2, lightDir), dot(cross(normalize(t3), t2), lightDir), dot(normalize(t3), lightDir));
+	o.sv_clipdistance = dot(t0, clipPlane);
 
 	return o;
 }

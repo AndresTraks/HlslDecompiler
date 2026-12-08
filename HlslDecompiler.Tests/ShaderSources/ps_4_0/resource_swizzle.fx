@@ -14,7 +14,7 @@ Texture2D depthTex;
 float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
 	float4 t0 = float4(2 * texcoord - 1, depthTex.Sample(samp, texcoord).x, 1);
-	float t1 = dot(transpose(invViewProj)[3], t0);
+	float t1 = dot(t0, transpose(invViewProj)[3]);
 	float3 t2 = lightPos - mul(t0, (float4x3)invViewProj) / t1;
 	float t3 = saturate(1 - length(t2) / lightRange);
 	float4 t4 = albedoTex.Sample(samp, texcoord);

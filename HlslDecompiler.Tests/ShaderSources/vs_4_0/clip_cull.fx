@@ -13,8 +13,8 @@ VS_OUT main(float4 position : POSITION)
 	VS_OUT o;
 
 	o.sv_position = mul(position, wvp);
-	o.sv_clipdistance = dot(planes[0], position);
-	o.sv_culldistance = dot(planes[1], position);
+	o.sv_clipdistance = dot(position, planes[0]);
+	o.sv_culldistance = dot(position, planes[1]);
 
 	return o;
 }

@@ -8,15 +8,20 @@ namespace HlslDecompiler.Hlsl;
 public class NodeFinalizer
 {
     private IList<HlslTreeNode> _nodes;
+    private bool _constantsFirstInDot;
 
-    private NodeFinalizer(IList<HlslTreeNode> nodes)
+    private NodeFinalizer(IList<HlslTreeNode> nodes, bool constantsFirstInDot)
     {
         _nodes = nodes;
+        _constantsFirstInDot = constantsFirstInDot;
     }
 
-    public static void Finalize(IList<HlslTreeNode> statements)
+    // D3D9 fxc picks a dot's operand order itself, so constants go first for a
+    // stable output. Shader model 4 fxc keeps the source order, and the order is
+    // not free there: dp3 of the same operands swapped can round differently.
+    public static void Finalize(IList<HlslTreeNode> statements, bool constantsFirstInDot)
     {
-        var finalizer = new NodeFinalizer(statements);
+        var finalizer = new NodeFinalizer(statements, constantsFirstInDot);
         finalizer.FinalizeNodes();
     }
 
@@ -29,7 +34,7 @@ public class NodeFinalizer
     {
         new NodeVisitor(_nodes).Visit(node =>
         {
-            if (node is DotProductOperation dot &&
+            if (_constantsFirstInDot && node is DotProductOperation dot &&
                 dot.X.Inputs.All(x => !IsConstant(x)) &&
                 dot.Y.Inputs.All(y => IsConstant(y)))
             {

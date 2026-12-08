@@ -1851,8 +1851,11 @@ public sealed class NodeCompiler
         {
             return null;
         }
+        // In the dot's operand order, which is the instruction's from shader model 4;
+        // shader model 3 dots put constants first, so their products put them last.
+        int first = _registers.IsShaderModel3OrEarlier ? 1 : 0;
         return TryCompileProductSums(dots.Select(dot => Enumerable.Range(0, length)
-            .Select(j => (((GroupNode)dot.Inputs[1])[j], ((GroupNode)dot.Inputs[0])[j])).ToList()).ToList());
+            .Select(j => (((GroupNode)dot.Inputs[first])[j], ((GroupNode)dot.Inputs[1 - first])[j])).ToList()).ToList());
     }
 
     /// <summary>

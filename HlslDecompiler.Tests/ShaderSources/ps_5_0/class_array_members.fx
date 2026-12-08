@@ -11,17 +11,17 @@ class Dir : ILight
 
 	float3 F0(float3 normal)
 	{
-		return saturate(dot(m0, normal));
+		return saturate(dot(normal, m0));
 	}
 
 	float3 F1(float3 normal)
 	{
-		return saturate(dot(m0, normal));
+		return saturate(dot(normal, m0));
 	}
 
 	float3 F2(float3 normal)
 	{
-		return saturate(dot(m0, normal));
+		return saturate(dot(normal, m0));
 	}
 };
 

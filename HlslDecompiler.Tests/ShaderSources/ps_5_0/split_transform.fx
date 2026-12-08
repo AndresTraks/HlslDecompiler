@@ -19,7 +19,7 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	float4 t0 = float4(2 * i.texcoord - 1, depthMap.Sample(linearSampler, i.texcoord).x, 1);
-	float t1 = dot(transpose(invViewProjection)[3], t0);
+	float t1 = dot(t0, transpose(invViewProjection)[3]);
 	float4 t2 = float4(mul(t0, (float4x3)invViewProjection), t1) / t1;
 	float3 t3 = mul(t2, (float4x3)decalMatrix);
 	float2 t4 = t3.xy + 0.5;

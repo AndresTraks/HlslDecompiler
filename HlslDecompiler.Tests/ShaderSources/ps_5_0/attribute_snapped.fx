@@ -13,5 +13,5 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
-	return float4(EvaluateAttributeSnapped(i.texcoord, snapOffset), dot(weight.xxx, EvaluateAttributeCentroid(i.normal)), 1);
+	return float4(EvaluateAttributeSnapped(i.texcoord, snapOffset), dot(EvaluateAttributeCentroid(i.normal), weight.xxx), 1);
 }

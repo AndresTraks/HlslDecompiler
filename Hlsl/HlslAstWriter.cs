@@ -2173,7 +2173,7 @@ public class HlslAstWriter : HlslWriter
     private HlslTreeNode Reduce(HlslTreeNode node)
     {
         node = _templateMatcher.Reduce(node);
-        NodeFinalizer.Finalize([node]);
+        NodeFinalizer.Finalize([node], _shader.MajorVersion < 4);
         CastConstantsBesideHalfInputs(node);
         return node;
     }

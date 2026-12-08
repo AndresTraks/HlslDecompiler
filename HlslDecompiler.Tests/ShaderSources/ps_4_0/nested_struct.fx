@@ -17,6 +17,6 @@ cbuffer cb : register(b0)
 
 float4 main(float3 normal : NORMAL) : SV_Target
 {
-	float t0 = dot(o.a.v, normal);
+	float t0 = dot(normal, o.a.v);
 	return o.b * t0 + o.a.s;
 }

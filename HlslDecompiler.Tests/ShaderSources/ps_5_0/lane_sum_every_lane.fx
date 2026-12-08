@@ -5,5 +5,5 @@ Texture2D t;
 
 float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
-	return dot(c, t.Sample(s, texcoord));
+	return dot(t.Sample(s, texcoord), c);
 }

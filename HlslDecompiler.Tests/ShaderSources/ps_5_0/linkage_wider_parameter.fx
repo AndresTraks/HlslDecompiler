@@ -11,7 +11,7 @@ class Dir : ILight
 
 	float3 F0(float4 r0)
 	{
-		float t0 = saturate(dot(m0, r0.xyz));
+		float t0 = saturate(dot(r0.xyz, m0));
 		return t0 * m1;
 	}
 };

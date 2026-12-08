@@ -18,13 +18,13 @@ class Sun : ILight
 
 	float3 F0(float3 r0)
 	{
-		float t0 = saturate(dot(m0, r0.xyz));
+		float t0 = saturate(dot(r0.xyz, m0));
 		return t0 * m1;
 	}
 
 	float3 F1(float3 normal)
 	{
-		float t0 = saturate(dot(m0, normal));
+		float t0 = saturate(dot(normal, m0));
 		return t0 * m1;
 	}
 };

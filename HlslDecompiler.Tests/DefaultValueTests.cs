@@ -99,11 +99,28 @@ public class DefaultValueTests
     public void AnElementPastTheStoredOnesIsZero()
     {
         // Four float4 elements of three registers each in a window of fourteen
-        // reach a fifth element the table gave no value.
+        // reach a fifth element the table gave no value. In a brace list it is
+        // spelled whole: a bare 0 is one scalar of the flattened values (X3017).
         Assert.That(Compile(Vector(ParameterType.Float, 4, 4), Registers(
                 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16), registerCount: 14),
             Is.EqualTo("float4 g_Value[5] : register(c176) = { float4(1, 2, 3, 4), "
-                + "float4(5, 6, 7, 8), float4(9, 10, 11, 12), float4(13, 14, 15, 16), 0 };"));
+                + "float4(5, 6, 7, 8), float4(9, 10, 11, 12), float4(13, 14, 15, 16), float4(0, 0, 0, 0) };"));
+    }
+
+    // A zero vector is the scalar 0 only as the whole initializer; as an array
+    // element or a struct member it is the full constructor, stored or not.
+    [Test]
+    public void AZeroInABraceListIsSpelledWhole()
+    {
+        Assert.That(Compile(Vector(ParameterType.Float, 4, 2), Registers(0, 0, 0, 0, 1, 2, 3, 4), registerCount: 2),
+            Is.EqualTo("float4 g_Value[2] : register(c176) = { float4(0, 0, 0, 0), float4(1, 2, 3, 4) };"));
+        var float4 = Vector(ParameterType.Float, 4);
+        var structType = new ShaderTypeInfo(ParameterClass.Struct, ParameterType.Void, 1, 8, 1, [
+            new ShaderStructMemberInfo("a", float4),
+            new ShaderStructMemberInfo("b", float4),
+        ]);
+        Assert.That(Compile(structType, Registers(0, 0, 0, 0, 1, 2, 3, 4), registerCount: 2),
+            Is.EqualTo("struct1 g_Value : register(c176) = { float4(0, 0, 0, 0), float4(1, 2, 3, 4) };"));
     }
 
     [Test]

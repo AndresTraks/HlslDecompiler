@@ -155,21 +155,24 @@ public sealed class ConstantDeclarationCompiler
         var values = new List<string>();
         for (int i = 0; i < elements; i++)
         {
+            // A scalar zero stands for a whole vector only as the whole initializer:
+            // in a brace list it is one scalar of the flattened values (X3017).
+            bool whole = elements == 1;
             values.Add(i < stored
-                ? FormatValue(typeInfo, data, ref position, withElements: false)
-                : ZeroValue(typeInfo));
+                ? FormatValue(typeInfo, data, ref position, withElements: false, whole)
+                : ZeroValue(typeInfo, whole));
         }
         return elements > 1 ? $"{{ {string.Join(", ", values)} }}" : values[0];
     }
 
-    private static string FormatValue(ShaderTypeInfo typeInfo, byte[] data, ref int position, bool withElements)
+    private static string FormatValue(ShaderTypeInfo typeInfo, byte[] data, ref int position, bool withElements, bool whole)
     {
         if (withElements && typeInfo.NumElements > 1)
         {
             var elements = new List<string>();
             for (int i = 0; i < typeInfo.NumElements; i++)
             {
-                elements.Add(FormatValue(typeInfo, data, ref position, withElements: false));
+                elements.Add(FormatValue(typeInfo, data, ref position, withElements: false, whole: false));
             }
             return $"{{ {string.Join(", ", elements)} }}";
         }
@@ -186,7 +189,7 @@ public sealed class ConstantDeclarationCompiler
                         values.Add(FormatComponent(typeInfo.ParameterType, data, position + i * 4));
                     }
                     position += 16;
-                    return JoinValue(typeInfo, values);
+                    return JoinValue(typeInfo, values, whole);
                 }
 
             // A matrix stores its columns (or rows) one register each, four
@@ -211,7 +214,7 @@ public sealed class ConstantDeclarationCompiler
                     }
                     position += outer * registersPerOuter * 16;
                     return JoinValue(typeInfo, [.. Enumerable.Range(0, typeInfo.Rows * typeInfo.Columns)
-                        .Select(i => components[i / typeInfo.Columns, i % typeInfo.Columns])]);
+                        .Select(i => components[i / typeInfo.Columns, i % typeInfo.Columns])], whole);
                 }
 
             // Each struct member starts at a register boundary, so the values
@@ -221,7 +224,7 @@ public sealed class ConstantDeclarationCompiler
                     var members = new List<string>();
                     foreach (ShaderStructMemberInfo member in typeInfo.MemberInfo)
                     {
-                        members.Add(FormatValue(member.TypeInfo, data, ref position, withElements: true));
+                        members.Add(FormatValue(member.TypeInfo, data, ref position, withElements: true, whole: false));
                     }
                     return $"{{ {string.Join(", ", members)} }}";
                 }
@@ -231,7 +234,7 @@ public sealed class ConstantDeclarationCompiler
         }
     }
 
-    private static string JoinValue(ShaderTypeInfo typeInfo, IList<string> components)
+    private static string JoinValue(ShaderTypeInfo typeInfo, IList<string> components, bool whole)
     {
         if (components.Count == 1)
         {
@@ -239,7 +242,7 @@ public sealed class ConstantDeclarationCompiler
         }
         // A scalar converts to any numeric vector or matrix, and fxc reads the
         // same initializer back as one.
-        if (typeInfo.ParameterType is ParameterType.Float or ParameterType.Int or ParameterType.Uint
+        if (whole && typeInfo.ParameterType is ParameterType.Float or ParameterType.Int or ParameterType.Uint
             && components.All(component => component == "0"))
         {
             return "0";
@@ -274,7 +277,7 @@ public sealed class ConstantDeclarationCompiler
     }
 
     // An element past the ones the table stored: an array's window can be wider.
-    private static string ZeroValue(ShaderTypeInfo typeInfo)
+    private static string ZeroValue(ShaderTypeInfo typeInfo, bool whole)
     {
         switch (typeInfo.ParameterClass)
         {
@@ -289,10 +292,10 @@ public sealed class ConstantDeclarationCompiler
                         ParameterClass.Vector => typeInfo.Columns,
                         _ => typeInfo.Rows * typeInfo.Columns,
                     };
-                    return JoinValue(typeInfo, [.. Enumerable.Repeat(ZeroComponent(typeInfo.ParameterType), count)]);
+                    return JoinValue(typeInfo, [.. Enumerable.Repeat(ZeroComponent(typeInfo.ParameterType), count)], whole);
                 }
             case ParameterClass.Struct:
-                return $"{{ {string.Join(", ", typeInfo.MemberInfo.Select(m => ZeroValue(m.TypeInfo)))} }}";
+                return $"{{ {string.Join(", ", typeInfo.MemberInfo.Select(m => ZeroValue(m.TypeInfo, whole: false)))} }}";
             default:
                 return "0";
         }

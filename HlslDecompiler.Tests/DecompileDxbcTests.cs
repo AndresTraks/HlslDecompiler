@@ -737,6 +737,8 @@ public class DecompileDxbcTests
     [TestCase("vs_5_0", "output_written_at_computed_index")]
     [TestCase("ps_5_0", "structured_vector_read_at_literal_index")]
     [TestCase("vs_5_0", "frame_chosen_by_branch")]
+    [TestCase("ps_5_0", "minimum_precision_conversion_of_unlike_lanes")]
+    [TestCase("ps_5_0", "minimum_precision_conversion_of_float_bits")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

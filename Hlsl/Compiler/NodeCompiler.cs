@@ -2832,7 +2832,7 @@ public sealed class NodeCompiler
                     string compiledValue;
                     // Lanes of one utof/itof over unlike values: an integer constructor,
                     // `(float2)uint2(a & 1, a >> 1)`.
-                    if (convert.SourceUnsigned != null && convert.TargetType is "float" or "double"
+                    if (convert.SourceUnsigned != null && convert.TargetType is "float" or "double" or "min16float" or "min10float"
                         && value.Count > 1 && _nodeGrouper.GroupComponents(value).Count > 1)
                     {
                         bool wasAssigningToUnsigned = _assigningToUnsigned;
@@ -2847,7 +2847,7 @@ public sealed class NodeCompiler
                         }
                     }
                     // itof/utof of a float-declared value converts its bits.
-                    else if (convert.SourceUnsigned != null && convert.TargetType is "float" or "double"
+                    else if (convert.SourceUnsigned != null && convert.TargetType is "float" or "double" or "min16float" or "min10float"
                         && value.All(IsFloatValued))
                     {
                         compiledValue = $"{(convert.SourceUnsigned == true ? "asuint" : "asint")}({AtFullPrecision(value, Compile(value))})";

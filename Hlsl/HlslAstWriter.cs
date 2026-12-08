@@ -42,6 +42,29 @@ public class HlslAstWriter : HlslWriter
 
     protected override void WriteMethodBody()
     {
+        // Selects on one condition read back as the if/else fxc flattened (see
+        // SelectRunWriter); shader model 3 is not measured.
+        if (_shader.MajorVersion < 4)
+        {
+            WriteFunctionBody();
+            return;
+        }
+        System.IO.TextWriter outer = internalWriter;
+        var selects = new SelectRunWriter(outer);
+        internalWriter = selects;
+        try
+        {
+            WriteFunctionBody();
+        }
+        finally
+        {
+            selects.Flush();
+            internalWriter = outer;
+        }
+    }
+
+    private void WriteFunctionBody()
+    {
         // A hull shader writes two functions through one writer; names are per function.
         _declaredVariables.Clear();
         _declaredIndices.Clear();

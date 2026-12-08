@@ -19,8 +19,15 @@ void main(triangle GS_IN i[3], uint sv_primitiveid : SV_PrimitiveID, inout Trian
 	o.sv_position = float4(i[0].sv_position.xyz, asfloat(t1 ^ -2147483648));
 	o.bits = t1 >> 30;
 	stream.Append(o);
-	uint t3 = t0 ? 1088421888 : asuint(i[1].sv_position.y);
-	uint t2 = t0 ? 1088421888 : asuint(i[2].sv_position.y);
+	uint t3;
+	uint t2;
+	if (t0) {
+		t3 = 1088421888;
+		t2 = 1088421888;
+	} else {
+		t3 = asuint(i[1].sv_position.y);
+		t2 = asuint(i[2].sv_position.y);
+	}
 	o.sv_position = float4(i[1].sv_position.xyz, asfloat(t3 ^ -2147483648));
 	o.bits = t3 >> 30;
 	stream.Append(o);

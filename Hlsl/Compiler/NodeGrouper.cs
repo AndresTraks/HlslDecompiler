@@ -265,7 +265,12 @@ public class NodeGrouper
             {
                 return false;
             }
-            if (!ReferenceEquals(load1.Address, load2.Address))
+            // One load's components share the address node, except a literal index:
+            // each component reads its own copy of `l(0)`.
+            if (!ReferenceEquals(load1.Address, load2.Address)
+                && !(load1.Address is ConstantNode address1 && load2.Address is ConstantNode address2
+                    && address1.Value.Equals(address2.Value)
+                    && address1.IntegerValue == address2.IntegerValue))
             {
                 return false;
             }

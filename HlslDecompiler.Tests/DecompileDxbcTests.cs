@@ -735,6 +735,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "typed_uav_index_from_packed_member_lane")]
     [TestCase("vs_5_0", "consumed_bool_outputs")]
     [TestCase("vs_5_0", "output_written_at_computed_index")]
+    [TestCase("ps_5_0", "structured_vector_read_at_literal_index")]
     [TestCase("hs_5_0", "passed_through_renamed")]
     [TestCase("hs_5_0", "max_tess_factor_fifteen")]
     [TestCase("hs_5_0", "table_windows_in_patch_constants")]

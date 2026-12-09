@@ -310,6 +310,11 @@ public sealed partial class XenosTranslator
                     declaration.IsCentroid && declaration.Usage != DeclUsage.Color));
                 Emit(Opcode.Mov, Destination(RegisterType.Temp, declaration.Register, declaration.Mask),
                     Source(RegisterType.Input, input));
+                // The lanes the input leaves out are a temp's like any other.
+                if ((~declaration.Mask & 0b1111) is int rest and not 0)
+                {
+                    Emit(Opcode.Mov, Destination(RegisterType.Temp, declaration.Register, rest), Zero());
+                }
                 input++;
             }
             if (_shader.Config.ParamGenRegister is int paramGen)

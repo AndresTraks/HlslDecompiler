@@ -491,8 +491,23 @@ public class MatrixMultiplicationGrouper
     {
         if (matrixByVector)
         {
-            // TODO
-            return vector;
+            // Each lane reads a register of its own, in the order the terms were
+            // summed: a compiler can start from the last row. Lane i multiplies
+            // the vector's lane at its register's offset.
+            int[] offsets = [.. firstMatrixRow.Select(row => RowKey(row).RegisterKey is D3D10RegisterKey { ConstantBufferOffset: int offset }
+                ? offset
+                : RowKey(row).RegisterKey.Number)];
+            int[] registers = [.. offsets.Select(offset => offset - offsets.Min())];
+            if (registers.Any(r => r >= vector.Count) || registers.Distinct().Count() != registers.Length)
+            {
+                return vector;
+            }
+            var vectorInRegisterOrder = vector.ToArray();
+            for (int i = 0; i < registers.Length; i++)
+            {
+                vectorInRegisterOrder[registers[i]] = vector[i];
+            }
+            return vectorInRegisterOrder;
         }
 
         bool needsSwizzle = false;

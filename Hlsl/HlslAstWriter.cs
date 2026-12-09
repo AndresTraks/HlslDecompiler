@@ -674,8 +674,18 @@ public class HlslAstWriter : HlslWriter
         new StatementVisitor(_functionStatements).Visit(order.Add);
         int position = order.FindIndex(s => ReferenceEquals(s, statement));
         List<IStatement> affected = [.. order.Skip(position)];
-        // Templates may have rewritten a reader since the finalizer took it.
-        List<HlslTreeNode> recorded = [.. statement.OldValueReadsAfter.Select(_templateMatcher.Current)];
+        // Templates may have rewritten a reader since the finalizer took it, or
+        // folded it into the node reading it (a dp3's products into a dot).
+        HashSet<HlslTreeNode> taken = HlslTreeNode.NewNodeSet();
+        taken.UnionWith(statement.OldValueReadsAfter);
+        List<HlslTreeNode> recorded = [.. statement.OldValueReadsAfter.Select(_templateMatcher.Current)
+            .Concat(_templateMatcher.Replacements
+                .Select(replacement => (Inputs: replacement.Key.Inputs.Where(taken.Contains).ToList(),
+                    Result: _templateMatcher.Current(replacement.Value)))
+                // Folded in: gone from the result, not kept inside it under a name.
+                .Where(folded => folded.Inputs.Count != 0
+                    && !Reachable([folded.Result]).Any(folded.Inputs.Contains))
+                .Select(folded => folded.Result))];
         HashSet<HlslTreeNode> named = HlslTreeNode.NewNodeSet();
         foreach (HlslTreeNode node in recorded)
         {

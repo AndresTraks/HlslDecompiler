@@ -611,7 +611,11 @@ public sealed partial class XenosTranslator
         {
             EnterControlFlow();
         }
-        if (cf.IsUnconditional)
+        // At an if body's end, a jump on the p0 the body runs on (no setp since)
+        // is taken whenever the body ran: an else, as XNA writes `(p0) jmp`.
+        bool jumpsOnBodyPredicate = cf.IsPredicated && blocks.Count != 0
+            && blocks.Peek().Predicate == cf.Condition;
+        if (cf.IsUnconditional || jumpsOnBodyPredicate)
         {
             if (blocks.Count != 0 && blocks.Peek().Kind == BlockKind.If && blocks.Peek().End == index + 1
                 && !blocks.Peek().HasElse)
@@ -627,7 +631,10 @@ public sealed partial class XenosTranslator
                 }
                 return;
             }
-            throw new NotSupportedException("An unconditional jump that is not an else");
+            if (cf.IsUnconditional)
+            {
+                throw new NotSupportedException("An unconditional jump that is not an else");
+            }
         }
         PredicateState entry = _structuredPredicate ? CapturePredicate() : default;
         if (cf.IsPredicated)

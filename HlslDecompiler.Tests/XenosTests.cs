@@ -319,6 +319,8 @@ public class XenosTests
         ["xps_3_0/cross"] = "cross is written out as its products.",
         ["xps_3_0/dots"] = "length, distance and normalize are written out, and the lane order of the distance's "
             + "difference (zxy or yzx) changes across a round trip.",
+        ["xps_3_0/else_jump_on_body_predicate"] = "the if and its else are predicated selects and jumps that "
+            + "XNA lays out differently from the decompilation's ifs.",
         ["xps_3_0/if_else_chain"] = "the else-if is written as an if in the else, testing the opposite comparison "
             + "as a 0/1 select.",
         ["xps_3_0/input_lane_set_in_two_branches"] = "the .bin is assembled from a listing; XNA compiles the "

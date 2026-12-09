@@ -1378,10 +1378,12 @@ public class InstructionParser
     {
         foreach (RegisterComponentKey key in ScanLoopBodyDestinations())
         {
-            // A loop's own phis (an enclosing header, a loop's exit) carry the value
-            // already. An if's join entering the loop is carried like any value.
+            // An enclosing loop's header, still open, carries the value already. A
+            // finished loop's phi (an earlier loop's header or exit) or an if's join
+            // entering the loop is carried like any value.
             if (loop.Outputs.TryGetValue(key, out HlslTreeNode preLoopValue)
-                && (preLoopValue is not PhiNode || _ifJoins.Contains(preLoopValue)))
+                && !(preLoopValue is PhiNode { IsLoopHeader: false, Inputs.Count: 1 } open
+                    && !_ifJoins.Contains(open)))
             {
                 loop.Outputs[key] = new PhiNode(preLoopValue);
             }

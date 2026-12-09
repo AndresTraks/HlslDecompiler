@@ -334,6 +334,8 @@ public class XenosTests
         ["xps_3_0/modf"] = "modf and fmod are written out.",
         ["xps_3_0/nested"] = "the zero is written (0 < -abs(x)) ? 1 : 0, and the sum is kept in reversed lanes (wzyx).",
         ["xps_3_0/normalize_reflect"] = "normalize is written out as rsqrt of a dot.",
+        ["xps_3_0/read_after_reassignment"] = "the branch's 0/1 flag is tested negated twice.",
+        ["xps_3_0/read_after_reassignment_folded"] = "the branch's 0/1 flag is tested negated twice.",
         ["xps_3_0/struct_constants"] = "XNA unrolls the loop.",
         ["xps_3_0/tex_computed_lod"] = "getCompTexLOD has no intrinsic: the source compiles it from inline microcode, "
             + "which the decompilation writes as the LOD's formula over a declared texture size.",

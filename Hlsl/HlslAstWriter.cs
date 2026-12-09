@@ -2395,16 +2395,7 @@ public class HlslAstWriter : HlslWriter
                     }
                     else
                     {
-                        newValueReaders.UnionWith(written.NewValueReaders);
-                        // Templates may have folded a reader into the one reading it
-                        // (`x + -t` into `x - t`).
-                        foreach ((HlslTreeNode reduced, HlslTreeNode result) in _templateMatcher.Replacements)
-                        {
-                            if (reduced.Inputs.Any(written.NewValueReaders.Contains))
-                            {
-                                newValueReaders.Add(_templateMatcher.Current(result));
-                            }
-                        }
+                        newValueReaders.UnionWith(NewValueReaders(written));
                     }
                 }
             }
@@ -2737,7 +2728,7 @@ public class HlslAstWriter : HlslWriter
     // where a node in it was recorded reading that value: else the sort takes
     // `t1 = t0.x >> 1` for a read of the old t0.x, which the variable cannot tell
     // apart, and puts it before the assignment.
-    private static void InheritNewValueReads(List<HlslTreeNode[]> named, IList<HlslTreeNode[]> registerGroups)
+    private void InheritNewValueReads(List<HlslTreeNode[]> named, IList<HlslTreeNode[]> registerGroups)
     {
         List<TempAssignmentNode> assignments = [.. registerGroups.SelectMany(g => g).OfType<TempAssignmentNode>()
             .Where(assignment => assignment.NewValueReaders.Count != 0)];
@@ -2745,6 +2736,8 @@ public class HlslAstWriter : HlslWriter
         {
             return;
         }
+        Dictionary<TempAssignmentNode, HashSet<HlslTreeNode>> readers = assignments.ToDictionary(
+            assignment => assignment, NewValueReaders);
         foreach (TempAssignmentNode name in named.SelectMany(g => g).OfType<TempAssignmentNode>())
         {
             HashSet<HlslTreeNode> inside = HlslTreeNode.NewNodeSet();
@@ -2765,12 +2758,39 @@ public class HlslAstWriter : HlslWriter
             {
                 if (!ReferenceEquals(assignment, name)
                     && !name.DependsOnNewValueOf.Contains(assignment)
-                    && assignment.NewValueReaders.Overlaps(inside))
+                    && readers[assignment].Overlaps(inside))
                 {
                     name.DependsOnNewValueOf.Add(assignment);
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The nodes the finalizer recorded reading an assignment's new value, as the
+    /// templates have left them: a reader folded into the one reading it (`x + -t`
+    /// into `x - t`), or itself rewritten (`-c + t` into `t - c`), is its result;
+    /// one folded into the variable (`t + 0`) passes the read to its readers.
+    /// </summary>
+    private HashSet<HlslTreeNode> NewValueReaders(TempAssignmentNode written)
+    {
+        HashSet<HlslTreeNode> readers = HlslTreeNode.NewNodeSet();
+        readers.UnionWith(written.NewValueReaders);
+        foreach ((HlslTreeNode reduced, HlslTreeNode result) in _templateMatcher.Replacements)
+        {
+            if (written.NewValueReaders.Contains(reduced) || reduced.Inputs.Any(written.NewValueReaders.Contains))
+            {
+                HlslTreeNode current = _templateMatcher.Current(result);
+                readers.Add(current);
+                // Folded into the variable itself (`t + 0`): its readers read the
+                // new value now.
+                if (ReferenceEquals(current, written.TempVariable))
+                {
+                    readers.UnionWith(reduced.Outputs.Select(_templateMatcher.Current));
+                }
+            }
+        }
+        return readers;
     }
 
     // The loads statements have named, with the statement that named them.

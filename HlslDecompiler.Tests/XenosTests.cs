@@ -262,6 +262,31 @@ public class XenosTests
         Expect(KnownRoundTripFailures, profile, baseFilename, () => CheckRoundTrip(profile, baseFilename, translated));
     }
 
+    // The instruction writer only has to compile; a loop the Xbox 360's compiler
+    // cannot see end (a counter stepped by 0) it refuses.
+    [TestCaseSource(nameof(Shaders))]
+    public void InstructionOutputCompiles(string profile, string baseFilename)
+    {
+        if (Xna.Value == null)
+        {
+            Assert.Ignore("XnaXbox.exe not found: build it with tools/xna-xbox/build.ps1 or set XNA_XBOX_EXE.");
+        }
+        DirectXShaderModel.ShaderModel translated = Translate(profile, baseFilename);
+        Expect(KnownInstructionCompileFailures, profile, baseFilename, () =>
+        {
+            string hlsl = Path.GetFullPath(Path.Combine("Xenos", profile, baseFilename + ".instruction.hlsl"));
+            FileUtil.MakeFolder(hlsl);
+            new HlslSimpleWriter(translated).Write(hlsl);
+            CompileWithXna(profile, hlsl, Path.ChangeExtension(hlsl, ".xbin"));
+        });
+    }
+
+    private static readonly Dictionary<string, string> KnownInstructionCompileFailures = new()
+    {
+        ["xps_3_0/loop_flag_carried"] = "XNA's microcode compiler fails internally (X4800) on the loops' "
+            + "breaks, as on the AST writer's (see KnownRoundTripFailures).",
+    };
+
     private static void CheckRoundTrip(string profile, string baseFilename, DirectXShaderModel.ShaderModel translated)
     {
         string hlsl = Path.GetFullPath(Path.Combine("Xenos", profile, baseFilename + ".rt.hlsl"));

@@ -2106,15 +2106,19 @@ public class HlslSimpleWriter : HlslWriter
                         new D3D9RegisterKey(RegisterType.ConstInt, loopRegisterNumber));
                     WriteLine("for (int {1} = 0; {1} < {0}; {1}++) {{", count, loopVariable);
                 }
+                // A loop runs its count (x) times whatever aL's start (y) and step (z).
                 else if (intRegister.Value[2] == 1)
                 {
                     WriteLine("for (int {2} = {0}; {2} < {1}; {2}++) {{",
-                        intRegister.Value[1], intRegister.Value[0], loopVariable);
+                        intRegister.Value[1], intRegister.Value[1] + intRegister.Value[0], loopVariable);
                 }
                 else
                 {
-                    WriteLine("for (int {3} = {0}; {3} < {1}; {3} += {2}) {{",
-                        intRegister.Value[1], intRegister.Value[0], intRegister.Value[2], loopVariable);
+                    // Counted apart: a step of 0 (aL unread, as the Xbox 360 writes it)
+                    // never reaches a bound, and the compiler refuses an endless loop.
+                    string counter = "n" + _loopVariableIndex;
+                    WriteLine("for (int {3} = 0, {4} = {0}; {3} < {1}; {3}++, {4} += {2}) {{",
+                        intRegister.Value[1], intRegister.Value[0], intRegister.Value[2], counter, loopVariable);
                 }
                 indent += "\t";
                 break;

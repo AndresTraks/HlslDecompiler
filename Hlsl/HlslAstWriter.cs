@@ -1469,7 +1469,8 @@ public class HlslAstWriter : HlslWriter
             string condition = $"{variableName} < {count}";
             // A break opening the body joins the condition: fxc makes it one breakc,
             // where if/break/endif costs two more.
-            if (TryGetExitTest(loop, out HlslTreeNode exitCondition, out IStatement[] exitTest))
+            if (TryGetExitTest(loop, out HlslTreeNode exitCondition, out IStatement[] exitTest)
+                || TryGetTrailingExitTest(loop, out exitCondition, out exitTest))
             {
                 string exit = _compiler.Compile(Reduce(exitCondition));
                 condition += exit.Contains("||") ? $" && ({exit})" : $" && {exit}";
@@ -1561,6 +1562,69 @@ public class HlslAstWriter : HlslWriter
         }
         return false;
     }
+
+    /// <summary>
+    /// A break closing the body on a flag every other statement is guarded by
+    /// (`if (f) {..} if (f) f = g; if (!f) break;`): an iteration the flag starts
+    /// clear does nothing, so the flag can be the loop's condition, as the source
+    /// wrote it. The Xbox 360's compiler fails internally (X4800) on two loops
+    /// written with the break.
+    /// </summary>
+    private static bool TryGetTrailingExitTest(
+        LoopStatement loop, out HlslTreeNode continueCondition, out IStatement[] exitTest)
+    {
+        continueCondition = null;
+        exitTest = null;
+        if (loop.Body.Count < 2)
+        {
+            return false;
+        }
+        IStatement exit = loop.Body[^1];
+        // A breakc (a D3D9 break_<rel> repeats its test per component), or an if
+        // around a break.
+        HlslTreeNode tested = exit switch
+        {
+            BreakStatement { Comparison: GroupNode group } when group.Inputs.All(c => NodeGrouper.AreNodesEquivalent(c, group.Inputs[0]))
+                => group.Inputs[0],
+            BreakStatement { Comparison: HlslTreeNode comparison } => comparison,
+            IfStatement { FalseBody: null, Comparison.Length: 1, TrueBody: [BreakStatement { Comparison: null }] } ifBreak
+                => ifBreak.Comparison[0],
+            _ => null,
+        };
+        if (tested is not ComparisonNode breakCondition
+            || ConstantMatcher.TryEvaluateComparison(breakCondition) != null
+            || breakCondition.Inverted() is not ComparisonNode opposite)
+        {
+            return false;
+        }
+        for (int index = 0; index < loop.Body.Count - 1; index++)
+        {
+            IStatement statement = loop.Body[index];
+            // A D3D9 if_<rel> repeats its one test per component.
+            bool guarded = statement is IfStatement { FalseBody: null } guard
+                && guard.Comparison.Length != 0
+                && guard.Comparison.All(test => test is ComparisonNode comparison
+                    && comparison.Comparison == opposite.Comparison
+                    && SameOperand(comparison.Left, opposite.Left)
+                    && SameOperand(comparison.Right, opposite.Right));
+            // Declarations are the iteration's own; phis and inline values write nothing.
+            bool inert = statement is AssignmentStatement assignment
+                && assignment.Outputs.All(output =>
+                    output.Value is PhiNode or TempAssignmentNode { IsReassignment: false }
+                    || (assignment.Inputs.TryGetValue(output.Key, out HlslTreeNode input) && ReferenceEquals(input, output.Value))
+                    || (output.Key.RegisterKey.IsTempRegister && output.Value is not TempAssignmentNode));
+            if (!guarded && !inert)
+            {
+                return false;
+            }
+        }
+        continueCondition = opposite;
+        exitTest = [exit];
+        return true;
+    }
+
+    private static bool SameOperand(HlslTreeNode a, HlslTreeNode b) =>
+        ReferenceEquals(a, b) || NodeGrouper.AreNodesEquivalent(a, b);
 
     // The condition a statement assigns to the variable the break tests, if that
     // is all it assigns.

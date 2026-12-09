@@ -132,9 +132,6 @@ public class XenosTests
 
     private static readonly Dictionary<string, string> KnownRoundTripFailures = new()
     {
-        ["xps_3_0/loop_flag_carried"] = "XNA's microcode compiler fails internally (X4800) on the second "
-            + "loop's break once the first loop steps its counter as the decompilation writes it; fxc's "
-            + "D3D9 compile of the same HLSL computes what the original does.",
     };
 
     // Runs check; for a listed shader, asserts it still fails and ignores the test.
@@ -283,8 +280,8 @@ public class XenosTests
 
     private static readonly Dictionary<string, string> KnownInstructionCompileFailures = new()
     {
-        ["xps_3_0/loop_flag_carried"] = "XNA's microcode compiler fails internally (X4800) on the loops' "
-            + "breaks, as on the AST writer's (see KnownRoundTripFailures).",
+        ["xps_3_0/loop_flag_carried"] = "XNA's microcode compiler fails internally (X4800) on the two loops' "
+            + "breaks; the AST writer puts their flags in the loop conditions instead.",
     };
 
     private static void CheckRoundTrip(string profile, string baseFilename, DirectXShaderModel.ShaderModel translated)
@@ -353,9 +350,12 @@ public class XenosTests
         ["xps_3_0/literal_loop"] = "XNA unrolls the loop and folds its literals.",
         ["xps_3_0/loop_break_continue"] = "continue is written as an if around the rest of the body, and the break's "
             + "comparison as a 0/1 select.",
-        ["xps_3_0/loop_flag_carried"] = "the loops' flag conditions are written as flags tested at the end of the body.",
-        ["xps_3_0/loop_if_after"] = "the loop's flag condition is written as a flag tested at the end of the body.",
-        ["xps_3_0/loop_one_sided_if"] = "the loop's flag condition is written as a flag tested at the end of the body.",
+        ["xps_3_0/loop_flag_carried"] = "each loop's body stays wrapped in an if on its flag, which the loop's "
+            + "condition also tests, as the Xbox 360's code does.",
+        ["xps_3_0/loop_if_after"] = "the loop's body stays wrapped in an if on its flag, which the loop's "
+            + "condition also tests, as the Xbox 360's code does.",
+        ["xps_3_0/loop_one_sided_if"] = "the loop's body stays wrapped in an if on its flag, which the loop's "
+            + "condition also tests, as the Xbox 360's code does.",
         ["xps_3_0/many_interpolators"] = "the sum's terms are reordered.",
         ["xps_3_0/matrix"] = "mul is split by columns into casts and transposed dots.",
         ["xps_3_0/modf"] = "modf and fmod are written out.",
@@ -378,7 +378,8 @@ public class XenosTests
         ["xps_3_0/trig"] = "tan and atan2 are written out.",
         ["xps_3_0/vface_branch"] = "VFACE is read from the sign of VPOS's x, so the decompilation declares VPOS.",
         ["xps_3_0/vpos"] = "VFACE is read from the sign of VPOS's x, and VPOS through abs.",
-        ["xps_3_0/whileloop"] = "the while's condition is written as flags tested at the end of a for loop's body.",
+        ["xps_3_0/whileloop"] = "the while is written as a for loop over the Xbox 360's count, its condition "
+            + "beside the count and again in an if around the body.",
         ["xvs_3_0/branch"] = "mul is split into a float4x3 cast in reversed lanes (zyx) and a transposed dot.",
         ["xvs_3_0/literals_sin"] = "the multiply-adds are split by lane into dots, and the literals written at float "
             + "precision (1.75000012).",

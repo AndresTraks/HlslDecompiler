@@ -14,7 +14,7 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 		t8.z = t2;
 	}
 	[loop]
-	for (int i = 0; i < 255; i++) {
+	for (int i = 0; i < 255 && t7.x != 0; i++) {
 		float t9 = t3 == 0 ? 0.0 : 1.0;
 		if (t7.x != 0) {
 			if (t9 != 0) {
@@ -33,9 +33,6 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 		}
 		if (t7.x != 0) {
 			t7.x = t7.y;
-		}
-		if (t7.x == 0) {
-			break;
 		}
 	}
 	[branch]

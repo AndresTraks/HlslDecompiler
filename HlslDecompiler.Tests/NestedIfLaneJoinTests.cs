@@ -95,14 +95,11 @@ public class NestedIfLaneJoinTests
             float4 main(float4 texcoord : TEXCOORD) : COLOR
             {
             	float t0 = texcoord.x;
-            	for (int i = 0; i < 255; i++) {
+            	for (int i = 0; i < 255 && texcoord.w != 0; i++) {
             		if (texcoord.w != 0) {
             			if (texcoord.y != 0) {
             				t0 = t0 - 0.5;
             			}
-            		}
-            		if (texcoord.w == 0) {
-            			break;
             		}
             	}
             	if (texcoord.z != 0) {

@@ -8,7 +8,7 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 	float2 t5 = 0;
 	float2 t6 = float2(t1.x, 0);
 	[loop]
-	for (int i = 0; i < 255; i++) {
+	for (int i = 0; i < 255 && t4.x != 0; i++) {
 		float t7 = -t3.x >= 0 ? 0 : 1;
 		if (t4.x != 0) {
 			if (t7 != 0) {
@@ -22,13 +22,10 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 		if (t4.x != 0) {
 			t4.x = t4.y;
 		}
-		if (t4.x == 0) {
-			break;
-		}
 	}
 	float t8 = t6.x == 0 ? 1.0 : 0.0;
 	[loop]
-	for (int j = 0; j < 255; j++) {
+	for (int j = 0; j < 255 && t8 != 0; j++) {
 		if (t8 != 0) {
 			float t9 = (2 < t2) ? 1 : 0;
 			float t10 = t9 == 0 ? 0.0 : 1.0;
@@ -42,9 +39,6 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 		}
 		if (t8 != 0) {
 			t8 = t5.y;
-		}
-		if (t8 == 0) {
-			break;
 		}
 	}
 	return float4(t2, t0, t3) + t6.x;

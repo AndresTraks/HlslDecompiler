@@ -289,6 +289,10 @@ public class D3D9Machine
                         SamplerTextureType.TwoD => 2,
                         _ => 3,
                     };
+                    if (instruction.GetDeclSamplerTextureType() == SamplerTextureType.Cube)
+                    {
+                        _cubeSamplers.Add(number);
+                    }
                     break;
                 case RegisterType.Output:
                     _outputSemantics[number] = instruction.GetDeclSemantic();
@@ -731,8 +735,11 @@ public class D3D9Machine
             coordinates = [coordinates[0] * scale, coordinates[1] * scale, coordinates[2] * scale, 1];
         }
         // No mips, so bias and explicit level are ignored.
-        return Texture.Sample(sampler, coordinates, _samplerDimensions.GetValueOrDefault(sampler, 4));
+        return Texture.Sample(sampler, coordinates, _samplerDimensions.GetValueOrDefault(sampler, 4),
+            _cubeSamplers.Contains(sampler));
     }
+
+    private readonly HashSet<int> _cubeSamplers = [];
 
     private readonly Dictionary<int, int> _samplerDimensions = [];
 

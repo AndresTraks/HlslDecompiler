@@ -1576,7 +1576,7 @@ public class D3D10Machine
     {
         float[] coordinates = WithOffsets(instruction, Floats(instruction, 1));
         int resource = instruction.GetParamRegisterNumber(2);
-        float[] sampled = Texture.Sample(resource, coordinates, TextureDimensions(resource));
+        float[] sampled = Texture.Sample(resource, coordinates, TextureDimensions(resource), IsCube(resource));
         return Pack(ResourceSwizzle(instruction, sampled));
     }
 
@@ -1586,9 +1586,17 @@ public class D3D10Machine
     {
         float[] coordinates = WithOffsets(instruction, Floats(instruction, 1));
         int resource = instruction.GetParamRegisterNumber(2);
-        float[] sampled = Texture.Sample(resource, coordinates, TextureDimensions(resource));
+        float[] sampled = Texture.Sample(resource, coordinates, TextureDimensions(resource), IsCube(resource));
         int channel = instruction.GetSourceSwizzleComponents(3)[0];
         return BroadcastFloat(sampled[channel]);
+    }
+
+    private bool IsCube(int resource)
+    {
+        return _shader.Instructions.OfType<D3D10Instruction>()
+            .FirstOrDefault(i => i.Opcode == D3D10Opcode.DclResource
+                && i.GetParamRegisterNumber(0) == resource)
+            ?.GetResourceDimension() is ResourceDimension.TextureCube or ResourceDimension.TextureCubeArray;
     }
 
     // Coordinate count from dcl_resource; four without one.

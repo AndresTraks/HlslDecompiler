@@ -10,11 +10,25 @@ public static class Texture
 {
     /// <param name="dimensions">Coordinates the texture reads; the rest of the
     /// register is garbage that may differ between the two programs.</param>
-    public static float[] Sample(int sampler, float[] coordinates, int dimensions = 4)
+    /// <param name="cube">A cube map reads a direction: its length does not
+    /// matter, so a long one does not turn a rounding difference into another
+    /// sample.</param>
+    public static float[] Sample(int sampler, float[] coordinates, int dimensions = 4, bool cube = false)
     {
         float u = coordinates[0];
         float v = dimensions > 1 ? coordinates[1] : 0;
         float w = dimensions > 2 ? coordinates[2] : 0;
+        if (cube)
+        {
+            // Onto the unit cube, as face selection divides by the major axis.
+            float major = MathF.Max(MathF.Abs(u), MathF.Max(MathF.Abs(v), MathF.Abs(w)));
+            if (major > 0 && float.IsFinite(major))
+            {
+                u /= major;
+                v /= major;
+                w /= major;
+            }
+        }
         float seed = sampler * 1.37f;
         return
         [

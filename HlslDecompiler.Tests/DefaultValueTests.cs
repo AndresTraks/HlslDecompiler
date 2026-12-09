@@ -96,18 +96,6 @@ public class DefaultValueTests
     }
 
     [Test]
-    public void AnElementPastTheStoredOnesIsZero()
-    {
-        // Four float4 elements of three registers each in a window of fourteen
-        // reach a fifth element the table gave no value. In a brace list it is
-        // spelled whole: a bare 0 is one scalar of the flattened values (X3017).
-        Assert.That(Compile(Vector(ParameterType.Float, 4, 4), Registers(
-                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16), registerCount: 14),
-            Is.EqualTo("float4 g_Value[5] : register(c176) = { float4(1, 2, 3, 4), "
-                + "float4(5, 6, 7, 8), float4(9, 10, 11, 12), float4(13, 14, 15, 16), float4(0, 0, 0, 0) };"));
-    }
-
-    [Test]
     public void AnElementTheTableStoredNoValueForIsZero()
     {
         // An Xbox 360 table stores only the registers its window covers: here two

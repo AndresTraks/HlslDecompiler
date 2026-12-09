@@ -81,8 +81,21 @@ public class D3D9ConstantDeclaration : ConstantDeclaration
         return (index >= RegisterIndex) && (index < RegisterIndex + RegisterCount);
     }
 
-    public override int RegistersPerElement =>
-        System.Math.Max(RegisterCount / System.Math.Max(TypeInfo.NumElements, 1), 1);
+    // A compiler trims the registers nothing reads off the end of the window, so
+    // an array's window can stop inside its last element: its type keeps the stride.
+    public override int RegistersPerElement
+    {
+        get
+        {
+            int elements = System.Math.Max(TypeInfo.NumElements, 1);
+            if (elements > 1 && RegisterSet is RegisterSet.Float4 or RegisterSet.Int4
+                && TypeInfo.DefaultValueRegisterCount is int registers and > 0)
+            {
+                return registers / elements;
+            }
+            return System.Math.Max(RegisterCount / elements, 1);
+        }
+    }
 }
 
 public class D3D10ConstantDeclaration : ConstantDeclaration

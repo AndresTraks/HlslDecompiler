@@ -5,10 +5,8 @@ using NUnit.Framework;
 namespace HlslDecompiler.Tests;
 
 /// <summary>
-/// A constant array's declared length: the window its constant-table entry
-/// declares, not just its element count - the microcode reads the elements
-/// the window covers, and an index past the declared length is what the
-/// compilers refuse (X3504).
+/// A constant array's declared length is its element count. Its window can be
+/// shorter: a compiler trims the registers nothing reads off its end.
 /// </summary>
 [TestFixture]
 public class ConstantDeclarationTests
@@ -18,21 +16,26 @@ public class ConstantDeclarationTests
 
     private static string Compile(short registerCount, int elements, short registerIndex = 176) =>
         new ConstantDeclarationCompiler().Compile(new D3D9ConstantDeclaration(
-            "g_Lights", RegisterSet.Float4, registerIndex, registerCount, Float4Array(elements)));
+            "g_Items", RegisterSet.Float4, registerIndex, registerCount, Float4Array(elements)));
 
+    // Five elements of four registers each, the last of which reads only its
+    // first: a window of 17, not 20, which would divide into elements of three.
     [Test]
-    public void AWindowWiderThanItsElementsDeclaresTheExtraOnes()
+    public void AWindowThatStopsInsideTheLastElementKeepsItsStrideAndLength()
     {
-        // Four elements of three registers in a window of fourteen: the fifth
-        // element's first register (base + 12) is still inside the window, and
-        // the microcode reads it by that name.
-        Assert.That(Compile(14, 4), Is.EqualTo("float4 g_Lights[5] : register(c176);"));
-    }
+        var float4 = Float4Array(1);
+        var element = new ShaderTypeInfo(ParameterClass.Struct, ParameterType.Void, 1, 16, 5, [
+            new ShaderStructMemberInfo("a", float4),
+            new ShaderStructMemberInfo("b", float4),
+            new ShaderStructMemberInfo("c", float4),
+            new ShaderStructMemberInfo("d", float4),
+        ]);
+        var declaration = new D3D9ConstantDeclaration("g_Items", RegisterSet.Float4, 176, 17, element);
+        var compiler = new ConstantDeclarationCompiler();
+        compiler.SetStructOrder(declaration);
 
-    [Test]
-    public void AWindowThatExactlyCoversItsElementsAddsNothing()
-    {
-        Assert.That(Compile(12, 4), Is.EqualTo("float4 g_Lights[4] : register(c176);"));
+        Assert.That(declaration.RegistersPerElement, Is.EqualTo(4));
+        Assert.That(compiler.Compile(declaration), Is.EqualTo("struct1 g_Items[5] : register(c176);"));
     }
 
     [Test]
@@ -40,12 +43,12 @@ public class ConstantDeclarationTests
     {
         // Four elements in four registers: one register each, and the window
         // is exactly them.
-        Assert.That(Compile(4, 4), Is.EqualTo("float4 g_Lights[4] : register(c176);"));
+        Assert.That(Compile(4, 4), Is.EqualTo("float4 g_Items[4] : register(c176);"));
     }
 
     [Test]
     public void AWindowOfOneElementIsNoArray()
     {
-        Assert.That(Compile(4, 1, 216), Is.EqualTo("float4 g_Lights : register(c216);"));
+        Assert.That(Compile(4, 1, 216), Is.EqualTo("float4 g_Items : register(c216);"));
     }
 }

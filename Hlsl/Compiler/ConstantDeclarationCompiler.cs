@@ -92,11 +92,8 @@ public sealed class ConstantDeclarationCompiler
     // A non-array reports 0 or 1. RegisterCount is no substitute: an element can
     // take one register or several.
     private static string GetArrayCountSpecifier(ShaderTypeInfo typeInfo)
-        => GetArrayCountSpecifier(typeInfo, typeInfo.NumElements);
-
-    private static string GetArrayCountSpecifier(ShaderTypeInfo typeInfo, int elements)
     {
-        int arrayCount = Math.Max(elements, 1);
+        int arrayCount = Math.Max(typeInfo.NumElements, 1);
         return arrayCount > 1 ? $"[{arrayCount}]" : "";
     }
 
@@ -128,39 +125,27 @@ public sealed class ConstantDeclarationCompiler
             char type = "bics"[registerSet];
             registerSpecifier = $" : register({type}{declaration.RegisterIndex})";
         }
-        // A table (an XDK's among them) can declare a window of more registers than
-        // its element count covers; the microcode reads the extra elements the
-        // window names them by. Declare through the last one the window reaches so
-        // those subscripts stand: an array whose registers overlap another's is
-        // fine for fxc and for XNA.
-        int stride = declaration.RegistersPerElement;
-        int elements = Math.Max(declaration.TypeInfo.NumElements,
-            (declaration.RegisterCount + stride - 1) / stride);
         string initializer = declaration.DefaultValue != null
-            ? $" = {DefaultValue(declaration.TypeInfo, declaration.DefaultValue, elements)}"
+            ? $" = {DefaultValue(declaration.TypeInfo, declaration.DefaultValue)}"
             : "";
         return $"{typeName} {declaration.Name}"
-            + $"{GetArrayCountSpecifier(declaration.TypeInfo, elements)}{registerSpecifier}{initializer};";
+            + $"{GetArrayCountSpecifier(declaration.TypeInfo)}{registerSpecifier}{initializer};";
     }
 
     /// <summary>
     /// The constant table's initializer as HLSL. A value is stored in registers;
-    /// each array element, struct member and matrix row or column starts one, and
-    /// an array the register window widened past its element count ends in zeros.
+    /// each array element, struct member and matrix row or column starts one.
     /// </summary>
-    private static string DefaultValue(ShaderTypeInfo typeInfo, byte[] data, int elements)
+    private static string DefaultValue(ShaderTypeInfo typeInfo, byte[] data)
     {
         int position = 0;
-        int stored = Math.Max(typeInfo.NumElements, 1);
+        int elements = Math.Max(typeInfo.NumElements, 1);
         var values = new List<string>();
         for (int i = 0; i < elements; i++)
         {
             // A scalar zero stands for a whole vector only as the whole initializer:
             // in a brace list it is one scalar of the flattened values (X3017).
-            bool whole = elements == 1;
-            values.Add(i < stored
-                ? FormatValue(typeInfo, data, ref position, withElements: false, whole)
-                : ZeroValue(typeInfo, whole));
+            values.Add(FormatValue(typeInfo, data, ref position, withElements: false, whole: elements == 1));
         }
         return elements > 1 ? $"{{ {string.Join(", ", values)} }}" : values[0];
     }
@@ -276,36 +261,6 @@ public sealed class ConstantDeclarationCompiler
             ParameterType.Uint => ((uint)value).ToString(CultureInfo.InvariantCulture),
             _ => ((int)bits).ToString(CultureInfo.InvariantCulture),
         };
-    }
-
-    // An element past the ones the table stored: an array's window can be wider.
-    private static string ZeroValue(ShaderTypeInfo typeInfo, bool whole)
-    {
-        switch (typeInfo.ParameterClass)
-        {
-            case ParameterClass.Scalar:
-            case ParameterClass.Vector:
-            case ParameterClass.MatrixRows:
-            case ParameterClass.MatrixColumns:
-                {
-                    int count = typeInfo.ParameterClass switch
-                    {
-                        ParameterClass.Scalar => 1,
-                        ParameterClass.Vector => typeInfo.Columns,
-                        _ => typeInfo.Rows * typeInfo.Columns,
-                    };
-                    return JoinValue(typeInfo, [.. Enumerable.Repeat(ZeroComponent(typeInfo.ParameterType), count)], whole);
-                }
-            case ParameterClass.Struct:
-                return $"{{ {string.Join(", ", typeInfo.MemberInfo.Select(m => ZeroValue(m.TypeInfo, whole: false)))} }}";
-            default:
-                return "0";
-        }
-    }
-
-    private static string ZeroComponent(ParameterType type)
-    {
-        return type == ParameterType.Bool ? "false" : "0";
     }
 
     private static string GetScalarTypeName(ParameterType parameterType)

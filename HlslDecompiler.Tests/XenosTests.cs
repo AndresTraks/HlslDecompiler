@@ -335,6 +335,7 @@ public class XenosTests
         ["xps_3_0/matrix"] = "mul is split by columns into casts and transposed dots.",
         ["xps_3_0/modf"] = "modf and fmod are written out.",
         ["xps_3_0/nested"] = "the zero is written (0 < -abs(x)) ? 1 : 0, and the sum is kept in reversed lanes (wzyx).",
+        ["xps_3_0/nested_if_overwrites_branch_value"] = "the branch's 0/1 flag is tested negated twice.",
         ["xps_3_0/normalize_reflect"] = "normalize is written out as rsqrt of a dot.",
         ["xps_3_0/old_value_read_by_later_condition"] = "the dots' lane order changes across a round trip, "
             + "and an unbound constant beside a bound one is placed beside it by XNA, not first.",

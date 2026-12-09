@@ -894,7 +894,11 @@ public class StatementFinalizer
                             // A select on a condition overwriting it holds a value.
                             || (existing.IsBool && !HoldsOnlyACondition(tempValue, tempUsages))
                             || (!Reads(tempValue, existing)
-                                && !tempUsages.Any(u => u is PhiNode phi && JoinsWith(phi, existing)))))
+                                && !tempUsages.Any(u => u is PhiNode phi && JoinsWith(phi, existing))
+                                // Nor through the writes reading it: a nested if overwriting
+                                // it on both sides joins it with the register there.
+                                && !tempUsages.Any(u => u is not PhiNode && u.Outputs.Any(reader =>
+                                    reader is PhiNode { IsLoopHeader: false } join && JoinsWith(join, existing))))))
                     {
                         existing = null;
                         tempInputAssignment = null;

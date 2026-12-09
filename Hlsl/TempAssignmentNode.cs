@@ -30,6 +30,13 @@ public class TempAssignmentNode : HlslTreeNode, IHasComponentIndex
     /// </summary>
     public HashSet<HlslTreeNode> NewValueReaders { get; } = NewNodeSet();
 
+    /// <summary>
+    /// For a loop's backedge assignment, the body's reads of the value before it:
+    /// one statement can read both (`s = 0.5 * s; d = c * s_old + d - s`), and no
+    /// order of the two assignments gives each read its value.
+    /// </summary>
+    public HashSet<HlslTreeNode> OldValueReaders { get; } = NewNodeSet();
+
     public override string ToString()
     {
         return $"{TempVariable} = {Value}";

@@ -937,6 +937,21 @@ public class StatementFinalizer
                     {
                         if (tempUsage is PhiNode)
                         {
+                            // The body reads a loop header's value before its backedge
+                            // reassigns it: taken before the first feed moves the readers.
+                            if (tempUsage is PhiNode { IsLoopHeader: true } header)
+                            {
+                                if (!_headerReaders.TryGetValue(header, out HashSet<HlslTreeNode> headerReaders))
+                                {
+                                    headerReaders = HlslTreeNode.NewNodeSet();
+                                    headerReaders.UnionWith(header.Outputs.Where(reader => reader is not (PhiNode or TempAssignmentNode)));
+                                    _headerReaders[header] = headerReaders;
+                                }
+                                if (ReferenceEquals(header.BackedgeValue, tempValue))
+                                {
+                                    tempAssignment.OldValueReaders.UnionWith(headerReaders.Where(reader => !ReferenceEquals(reader, tempValue)));
+                                }
+                            }
                             foreach (var output in tempUsage.Outputs)
                             {
                                 for (int j = 0; j < output.Inputs.Count; j++)
@@ -1814,6 +1829,9 @@ public class StatementFinalizer
             }
         });
     }
+
+    // A loop header's readers as the body has them, before a feed rewires them.
+    private readonly Dictionary<PhiNode, HashSet<HlslTreeNode>> _headerReaders = new(ReferenceEqualityComparer.Instance);
 
     // Variables a zero declares that only joins read: a temp read before any
     // write, which has no type of its own.

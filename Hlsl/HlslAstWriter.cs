@@ -2431,7 +2431,125 @@ public class HlslAstWriter : HlslWriter
                 }
             }
         }
+        // What the naming above left: reads of the old value beside the new.
+        CopyOldBesideNew(ordered, assignments, oldValueCopies);
         return assignments;
+    }
+
+    /// <summary>
+    /// A group that reads the new value of a reassignment and the old one too
+    /// (`s = 0.5 * s; d = c * s_old + d - s`): sorted after the assignment, its
+    /// reads the finalizer recorded of the old value take a copy made first.
+    /// </summary>
+    private void CopyOldBesideNew(IList<HlslTreeNode[]> ordered, List<HlslTreeNode[]> assignments,
+        Dictionary<HlslTreeNode, TempVariableNode> oldValueCopies)
+    {
+        List<TempAssignmentNode> written = [.. ordered.SelectMany(g => g).OfType<TempAssignmentNode>()];
+        foreach (TempAssignmentNode reassignment in written
+            .Where(a => a.IsReassignment && a.OldValueReaders.Count != 0))
+        {
+            // Assigned twice here, the old value is not the statement's input.
+            if (written.Count(a => ReferenceEquals(a.TempVariable, reassignment.TempVariable)) != 1)
+            {
+                continue;
+            }
+            HashSet<HlslTreeNode> oldReaders = Rewritten(ThroughMoves(reassignment.OldValueReaders));
+            HashSet<HlslTreeNode> newReaders = NewValueReaders(reassignment);
+            foreach (HlslTreeNode[] group in ordered)
+            {
+                if (!group.OfType<TempAssignmentNode>().Any(a => a.DependsOnNewValueOf.Contains(reassignment)))
+                {
+                    continue;
+                }
+                HashSet<HlslTreeNode> visited = HlslTreeNode.NewNodeSet();
+                var stack = new Stack<HlslTreeNode>(group);
+                while (stack.Count != 0)
+                {
+                    HlslTreeNode node = stack.Pop();
+                    if (node is TempVariableNode || !visited.Add(node))
+                    {
+                        continue;
+                    }
+                    HlslTreeNode variable = reassignment.TempVariable;
+                    if (node is not TempAssignmentNode && oldReaders.Contains(node) && !newReaders.Contains(node)
+                        && node.Inputs.Any(input => ReferenceEquals(input, variable)))
+                    {
+                        if (!oldValueCopies.TryGetValue(variable, out TempVariableNode copy))
+                        {
+                            copy = CreateTempVariables([variable])[0];
+                            oldValueCopies[variable] = copy;
+                            assignments.Add([new TempAssignmentNode(copy, variable)]);
+                        }
+                        Rewire(variable, copy, among: [node]);
+                    }
+                    foreach (HlslTreeNode input in HlslTreeNode.TraversableInputs(node))
+                    {
+                        stack.Push(input);
+                    }
+                }
+            }
+        }
+    }
+
+    // A move passes the value it read on (`mov r0.z, r1.w`), and is folded away.
+    private static HashSet<HlslTreeNode> ThroughMoves(HashSet<HlslTreeNode> readers)
+    {
+        HashSet<HlslTreeNode> all = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>(readers);
+        while (pending.Count != 0)
+        {
+            HlslTreeNode reader = pending.Pop();
+            if (!all.Add(reader) || reader is not MoveOperation)
+            {
+                continue;
+            }
+            foreach (HlslTreeNode output in reader.Outputs)
+            {
+                pending.Push(output);
+            }
+        }
+        return all;
+    }
+
+    // Recorded nodes as the templates have left them: each, or what replaced it
+    // or the node it was folded into.
+    private HashSet<HlslTreeNode> Rewritten(HashSet<HlslTreeNode> recorded)
+    {
+        HashSet<HlslTreeNode> current = HlslTreeNode.NewNodeSet();
+        current.UnionWith(recorded);
+        foreach ((HlslTreeNode reduced, HlslTreeNode result) in _templateMatcher.Replacements)
+        {
+            if (recorded.Contains(reduced) || reduced.Inputs.Any(recorded.Contains))
+            {
+                current.Add(_templateMatcher.Current(result));
+            }
+            // Rewritten whole (a mad into `a * b + c`), the nodes made for it read
+            // what it read; what it had as inputs is outside.
+            if (recorded.Contains(reduced))
+            {
+                HashSet<HlslTreeNode> outside = HlslTreeNode.NewNodeSet();
+                foreach (HlslTreeNode node in Reachable(reduced.Inputs))
+                {
+                    outside.Add(node);
+                }
+                HashSet<HlslTreeNode> made = HlslTreeNode.NewNodeSet();
+                var pending = new Stack<HlslTreeNode>([_templateMatcher.Current(result)]);
+                while (pending.Count != 0)
+                {
+                    HlslTreeNode node = pending.Pop();
+                    if (outside.Contains(node) || node is TempVariableNode || !made.Add(node))
+                    {
+                        continue;
+                    }
+                    current.Add(node);
+                    foreach (HlslTreeNode input in HlslTreeNode.TraversableInputs(node))
+                    {
+                        pending.Push(input);
+                    }
+                }
+            }
+        }
+        return current;
     }
 
     /// <summary>

@@ -867,8 +867,8 @@ public abstract class HlslWriter
             indent = "	";
             foreach (ConstantRegister register in constantArray.Registers)
             {
-                string components = string.Join(", ", register.Value.Select(
-                    v => v.ToString(CultureInfo.InvariantCulture)));
+                // .NET spells an infinity Infinity, which no compiler reads.
+                string components = string.Join(", ", register.Value.Select(Util.ConstantFormatter.FormatLiteral));
                 WriteLine($"float4({components}),");
             }
             indent = "";

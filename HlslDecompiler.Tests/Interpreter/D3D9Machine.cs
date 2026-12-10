@@ -631,7 +631,7 @@ public class D3D9Machine
             case Opcode.Rcp:
                 return Broadcast(Reciprocal(Source(instruction, 1)[0]));
             case Opcode.Rsq:
-                return Broadcast(Reciprocal(MathF.Sqrt(Math.Abs(Source(instruction, 1)[0]))));
+                return Broadcast(Reciprocal(MathF.Sqrt(Math.Abs(NotRoundingNoise(Source(instruction, 1)[0])))));
             case Opcode.Exp:
             case Opcode.ExpP when _shader.MajorVersion != 1:
                 // expp from vs_2_0 up is exp. (In vs_1_1 it is the partial form below.)
@@ -661,7 +661,7 @@ public class D3D9Machine
             case Opcode.Nrm:
                 {
                     float[] v = Source(instruction, 1);
-                    float length = MathF.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+                    float length = MathF.Sqrt(NotRoundingNoise(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]));
                     float scale = Reciprocal(length);
                     return [v[0] * scale, v[1] * scale, v[2] * scale, v[3] * scale];
                 }
@@ -723,6 +723,21 @@ public class D3D9Machine
             default:
                 throw new UnsupportedException($"opcode {instruction.Opcode}");
         }
+    }
+
+    /// <summary>
+    /// A squared length a cancellation left, not zero but rounding noise: the
+    /// direction normalizing it gives is any one, which two correct compilations
+    /// need not agree on (a spline's tangent where every control point is the
+    /// same). The trial says nothing; an exact zero stays as it is.
+    /// </summary>
+    private static float NotRoundingNoise(float squaredLength)
+    {
+        if (squaredLength != 0 && Math.Abs(squaredLength) < 1e-15f)
+        {
+            throw new D3D10Machine.UndefinedTrialException("a normalize of rounding noise");
+        }
+        return squaredLength;
     }
 
     private float[] Sample(D3D9Instruction instruction)

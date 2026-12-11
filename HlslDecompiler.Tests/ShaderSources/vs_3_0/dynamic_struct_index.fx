@@ -10,6 +10,5 @@ int g_Index;
 
 float4 main(float4 position : POSITION) : POSITION
 {
-	float t0 = 3 * g_Index;
-	return float4(g_Lights[t0 / 3].color.xyz * g_Lights[t0 / 3].range + g_Lights[t0 / 3].position + position.xyz, g_Lights[t0 / 3].color.w * g_Lights[t0 / 3].range + position.w + 1);
+	return float4(g_Lights[g_Index].color.xyz * g_Lights[g_Index].range + g_Lights[g_Index].position + position.xyz, g_Lights[g_Index].color.w * g_Lights[g_Index].range + position.w + 1);
 }

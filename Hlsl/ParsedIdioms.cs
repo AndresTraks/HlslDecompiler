@@ -567,9 +567,9 @@ internal sealed class ParsedIdioms
         {
             for (int i = 0; i < 2; i++)
             {
-                if (multiply.Inputs[i] is ConstantNode constant && constant.Value == stride)
+                if (Moved(multiply.Inputs[i]) is ConstantNode constant && constant.Value == stride)
                 {
-                    element = multiply.Inputs[1 - i];
+                    element = Moved(multiply.Inputs[1 - i]);
                     return true;
                 }
             }

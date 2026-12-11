@@ -2036,7 +2036,7 @@ public class StatementFinalizer
     private static bool IsReadBesideInlineLane(HlslTreeNode value, HlslTreeNode reader,
         HashSet<HlslTreeNode> outputValues, bool sameElement = false)
     {
-        HlslTreeNode[] lanes = value is LoadStructuredNode ? [value] : [.. value.Inputs.OfType<LoadStructuredNode>()];
+        HlslTreeNode[] lanes = value is LoadStructuredNode load ? [load] : [.. value.Inputs.OfType<LoadStructuredNode>()];
         if (lanes.Length == 0)
         {
             return false;

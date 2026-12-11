@@ -850,7 +850,7 @@ public abstract class HlslWriter
                 {
                     string components = string.Join(", ", row.Value.Select(
                         v => holdsBits
-                            ? $"{BitConverter.SingleToInt32Bits(v)}"
+                            ? BitConverter.SingleToInt32Bits(v).ToString(CultureInfo.InvariantCulture)
                             : v.ToString(CultureInfo.InvariantCulture)));
                     WriteLine($"{type}({components}),");
                 }

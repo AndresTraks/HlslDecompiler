@@ -589,9 +589,11 @@ public class D3D9Machine
             case Opcode.Mul:
                 return Zip(instruction, (a, b) => a * b);
             case Opcode.Min:
-                return Zip(instruction, Math.Min);
+                // HLSL's min and max take the other operand when one is NaN, and are
+                // NaN only when both are; .NET's Math.Min/Max propagate it.
+                return Zip(instruction, (a, b) => float.IsNaN(a) ? b : float.IsNaN(b) ? a : Math.Min(a, b));
             case Opcode.Max:
-                return Zip(instruction, Math.Max);
+                return Zip(instruction, (a, b) => float.IsNaN(a) ? b : float.IsNaN(b) ? a : Math.Max(a, b));
             case Opcode.Slt:
                 return Zip(instruction, (a, b) => a < b ? 1 : 0);
             case Opcode.Sge:

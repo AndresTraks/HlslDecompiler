@@ -1195,10 +1195,11 @@ public class D3D10Machine
                 return Double(instruction, (a, b) => a * b);
             case D3D10Opcode.DDiv:
                 return Double(instruction, (a, b) => a / b);
+            // NaN as in D3D9Machine's min and max.
             case D3D10Opcode.DMin:
-                return Double(instruction, Math.Min);
+                return Double(instruction, (a, b) => double.IsNaN(a) ? b : double.IsNaN(b) ? a : Math.Min(a, b));
             case D3D10Opcode.DMax:
-                return Double(instruction, Math.Max);
+                return Double(instruction, (a, b) => double.IsNaN(a) ? b : double.IsNaN(b) ? a : Math.Max(a, b));
             case D3D10Opcode.DRCP:
                 {
                     double[] value = Doubles(instruction, 1);
@@ -1278,10 +1279,11 @@ public class D3D10Machine
                 return Float(instruction, (a, b) => a * b);
             case D3D10Opcode.Div:
                 return Float(instruction, (a, b) => a / b);
+            // NaN as in D3D9Machine's min and max.
             case D3D10Opcode.Min:
-                return Float(instruction, Math.Min);
+                return Float(instruction, (a, b) => float.IsNaN(a) ? b : float.IsNaN(b) ? a : Math.Min(a, b));
             case D3D10Opcode.Max:
-                return Float(instruction, Math.Max);
+                return Float(instruction, (a, b) => float.IsNaN(a) ? b : float.IsNaN(b) ? a : Math.Max(a, b));
             case D3D10Opcode.Mad:
                 {
                     float[] a = Floats(instruction, 1);

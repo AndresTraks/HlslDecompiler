@@ -345,8 +345,6 @@ public class XenosTests
             + "XNA lays out differently from the decompilation's ifs.",
         ["xps_3_0/if_else_chain"] = "the else-if is written as an if in the else, testing the opposite comparison "
             + "as a 0/1 select.",
-        ["xps_3_0/input_lane_set_in_two_branches"] = "the .bin is assembled from a listing; XNA compiles the "
-            + "source's two ifs to selects.",
         ["xps_3_0/literal_loop"] = "XNA unrolls the loop and folds its literals.",
         ["xps_3_0/loop_break_continue"] = "continue is written as an if around the rest of the body, and the break's "
             + "comparison as a 0/1 select.",

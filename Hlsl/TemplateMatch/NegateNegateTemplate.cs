@@ -9,6 +9,7 @@ public class NegateNegateTemplate : NodeTemplate<NegateOperation>
 
     public override HlslTreeNode Reduce(NegateOperation node)
     {
-        return node.Value;
+        // Negate(Negate(x)) is x: unwrap both negations, not one.
+        return ((NegateOperation)node.Value).Value;
     }
 }

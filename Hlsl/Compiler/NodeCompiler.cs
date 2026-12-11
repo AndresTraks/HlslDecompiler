@@ -772,7 +772,7 @@ public sealed class NodeCompiler
     private bool IsQuotient(IEnumerable<HlslTreeNode> components)
     {
         List<HlslTreeNode> list = [.. components];
-        return list[0] is DivisionOperation
+        return list.Any(c => c is DivisionOperation)
             && (list.Count == 1 || _nodeGrouper.NormalizeGrouper.TryGetContext(list) == null);
     }
 
@@ -2645,11 +2645,13 @@ public sealed class NodeCompiler
             case SubtractOperation _:
                 {
                     bool integerSubtract = ValueTypes.ComputesInIntegers((Operation)components[0]) == true;
-                    var subtrahend = components.Select(g => g.Inputs[1]);
+                    var subtrahend = components.Select(g => g.Inputs[1]).ToList();
                     string right = CompileArithmeticOperand(subtrahend, integerSubtract);
+                    // Any lane being a sum makes the vector's text one, not only the first:
+                    // `v - (c.xyz + float3(0, 0, 512))`, never `v - c.xyz + float3(0, 0, 512)`.
                     return string.Format("{0} - {1}",
                         CompileArithmeticOperand(components.Select(g => g.Inputs[0]), integerSubtract),
-                        IsSum(subtrahend.First()) ? $"({right})" : right);
+                        subtrahend.Any(IsSum) ? $"({right})" : right);
                 }
 
             case MultiplyOperation _:
@@ -2699,8 +2701,8 @@ public sealed class NodeCompiler
 
             case ModuloOperation _:
                 {
-                    var dividend = components.Select(g => g.Inputs[0]);
-                    var divisor = components.Select(g => g.Inputs[1]);
+                    var dividend = components.Select(g => g.Inputs[0]).ToList();
+                    var divisor = components.Select(g => g.Inputs[1]).ToList();
                     string left = CompileOperand(dividend);
                     string right = CompileOperand(divisor);
                     if (components.First() is ModuloOperation { IsSigned: true })
@@ -2712,10 +2714,9 @@ public sealed class NodeCompiler
                         (left, right) = UnsignedOperands(dividend, left, divisor, right);
                     }
                     // % binds like /: bracket a sum, and a divisor that is a product
-                    // or quotient.
-                    bool bracketDividend = IsSum(dividend.First());
-                    bool bracketDivisor = IsSum(divisor.First())
-                        || divisor.First() is MultiplyOperation or ModuloOperation
+                    // or quotient. Any lane being one makes the vector's text one.
+                    bool bracketDividend = dividend.Any(IsSum);
+                    bool bracketDivisor = divisor.Any(d => IsSum(d) || d is MultiplyOperation or ModuloOperation)
                         || IsQuotient(divisor);
                     return string.Format("{0} % {1}",
                         bracketDividend ? $"({left})" : left,
@@ -2724,8 +2725,8 @@ public sealed class NodeCompiler
 
             case DivisionOperation _:
                 {
-                    var dividend = components.Select(g => g.Inputs[0]);
-                    var divisor = components.Select(g => g.Inputs[1]);
+                    var dividend = components.Select(g => g.Inputs[0]).ToList();
+                    var divisor = components.Select(g => g.Inputs[1]).ToList();
 
                     // rsq is parsed as 1 / sqrt for the templates; one no template
                     // took is written back as rsqrt.
@@ -2757,10 +2758,11 @@ public sealed class NodeCompiler
                             factor, Compile(divisor.Select(d => d.Inputs[0])));
                     }
 
-                    // A divisor that is a product or quotient needs brackets too.
-                    bool dividendIsAssociative = AssociativityTester.TestForMultiplication(dividend.First());
-                    bool divisorIsAssociative = AssociativityTester.TestForMultiplication(divisor.First())
-                        && divisor.First() is not MultiplyOperation && !IsQuotient(divisor);
+                    // A divisor that is a product or quotient needs brackets too. One
+                    // lane needing them makes the whole vector's text need them.
+                    bool dividendIsAssociative = dividend.All(AssociativityTester.TestForMultiplication);
+                    bool divisorIsAssociative = divisor.All(AssociativityTester.TestForMultiplication)
+                        && !divisor.Any(d => d is MultiplyOperation) && !IsQuotient(divisor);
                     string format = (dividendIsAssociative ? "{0}" : "({0})")
                         + " / "
                         + (divisorIsAssociative ? "{1}" : "({1})");

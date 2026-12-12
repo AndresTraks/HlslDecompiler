@@ -64,6 +64,7 @@ reworded ps_2_0/lighting_intrinsics
 reworded ps_3_0/guarded_average
 reworded ps_3_0/if_else_in_loop
 reworded ps_3_0/if_nested
+reworded ps_3_0/lane_tests
 reworded ps_3_0/loop_counter_reuse
 reworded ps_3_0/point_lights
 reworded ps_3_0/temp_assignment
@@ -79,6 +80,7 @@ reworded ps_4_0/half_packing
 reworded ps_4_0/hyperbolic
 reworded ps_4_0/index_and_scale
 reworded ps_4_0/int_divide
+reworded ps_4_0/lane_tests
 reworded ps_4_0/logical_and
 reworded ps_4_0/loop_reused_register
 reworded ps_4_0/packed_cbuffer

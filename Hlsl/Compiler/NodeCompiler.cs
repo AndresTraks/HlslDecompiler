@@ -3048,6 +3048,10 @@ public sealed class NodeCompiler
 
             case CompareOperation _:
                 {
+                    if (TryCompileLaneSelect(components) is string laneSelect)
+                    {
+                        return laneSelect;
+                    }
                     var value1 = HalfDifferenceCondition(components) ?? $"{CompileCondition(components)} >= 0";
                     var value2 = Compile(components.Select(g => g.Inputs[1]), components.Count);
                     var value3 = Compile(components.Select(g => g.Inputs[2]), components.Count);
@@ -3448,6 +3452,13 @@ public sealed class NodeCompiler
                             string text = Compile([branch]);
                             return branch is ConstantNode { IntegerValue: null } ? WithDecimalPoint(text) : text;
                         }
+                    }
+                    // A select on none of the lanes being set is one on all being so
+                    // with the branches swapped: `all(a) ? x : 0`, not `!all(a) ? 0 : x`.
+                    if (components[0].Inputs[0] is ComparisonNode { Comparison: IfComparison.EQ }
+                        && (value1.StartsWith("!any(") || value1.StartsWith("!all(")))
+                    {
+                        return $"{value1[1..]} ? {value3} : {value2}";
                     }
                     return $"{value1} ? {value2} : {value3}";
                 }
@@ -4916,6 +4927,145 @@ public sealed class NodeCompiler
         return true;
     }
 
+    /// <summary>
+    /// What fxc tests against zero for any() and all() of a float vector:
+    /// `dot(a, a)`, which is zero only if every lane is, and the product of the
+    /// lanes, which is zero if any one is. `any(a)` and `all(a)`, or null.
+    /// </summary>
+    private string TryCompileLaneTest(HlslTreeNode tested)
+    {
+        if (tested is DotProductOperation dot
+            && dot.X.Inputs.Count >= 2
+            && NodeGrouper.AreNodesEquivalent(dot.X, dot.Y))
+        {
+            MarkGrouped([dot], dot.X.Inputs);
+            return $"any({CompileAsFloat(dot.X.Inputs)})";
+        }
+        if (ProductLanes(tested) is not List<HlslTreeNode> lanes)
+        {
+            return null;
+        }
+        MarkGrouped([tested], lanes);
+        return $"all({CompileAsFloat(lanes)})";
+    }
+
+    /// <summary>
+    /// The lanes of one float vector a tree of multiplies takes the product of,
+    /// each once, in lane order; or null.
+    /// </summary>
+    private List<HlslTreeNode> ProductLanes(HlslTreeNode product)
+    {
+        if (product is not MultiplyOperation)
+        {
+            return null;
+        }
+        var lanes = new List<HlslTreeNode>();
+        var pending = new Stack<HlslTreeNode>([product]);
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (node is MultiplyOperation multiply)
+            {
+                pending.Push(multiply.Factor1);
+                pending.Push(multiply.Factor2);
+            }
+            else if (node is not ConstantNode && !IsIntegerValued(node))
+            {
+                lanes.Add(node);
+            }
+            else
+            {
+                return null;
+            }
+        }
+        // A lane of an operation (saturate(c).x) says its component through its
+        // operand, as the grouper reads it.
+        int LaneIndex(HlslTreeNode lane) => lane is IHasComponentIndex indexed ? indexed.ComponentIndex
+            : lane.Inputs.FirstOrDefault(i => i is IHasComponentIndex) is IHasComponentIndex inner ? inner.ComponentIndex
+            : -1;
+        if (lanes.Count < 2 || lanes.Any(lane => LaneIndex(lane) < 0))
+        {
+            return null;
+        }
+        lanes.Sort((a, b) => LaneIndex(a).CompareTo(LaneIndex(b)));
+        if (lanes.Select(LaneIndex).Distinct().Count() != lanes.Count
+            || lanes.Skip(1).Any(lane => !_nodeGrouper.CanGroupComponents(lanes[0], lane)))
+        {
+            return null;
+        }
+        return lanes;
+    }
+
+    /// <summary>A value that cannot be negative: saturate, abs, max(x, 0).</summary>
+    private static bool IsNonNegative(HlslTreeNode node)
+    {
+        return node is SaturateOperation or AbsoluteOperation
+            || (node is MaximumOperation maximum
+                && (maximum.Value1 is ConstantNode { Value: 0 } || maximum.Value2 is ConstantNode { Value: 0 }));
+    }
+
+    /// <summary>
+    /// any() and all() as shader model 3 selects on them, with cmp, which tests
+    /// `-dot(v, v) >= 0`, that v is all zero. For any(a), v is a; for all(a) it is
+    /// the lanes of a that are zero, `-a * a >= 0 ? 1 : 0`, so the test is that
+    /// none is: `all(a) ? x : y`, where any(a) swaps the branches.
+    /// </summary>
+    private string TryCompileLaneSelect(List<HlslTreeNode> components)
+    {
+        // Lanes that cannot be negative have a product that is zero exactly where
+        // it is not positive, and fxc tests all() of them as `-product >= 0`.
+        if (components[0] is CompareOperation { Value: NegateOperation { Value: MultiplyOperation product } }
+            && components.All(c => c is CompareOperation { Value: NegateOperation { Value: var laneProduct } }
+                && ReferenceEquals(laneProduct, product))
+            && ProductLanes(product) is List<HlslTreeNode> nonNegative
+            && nonNegative.All(IsNonNegative))
+        {
+            MarkGrouped([.. components.Select(c => c.Inputs[0])], nonNegative);
+            string allSet = $"all({CompileAsFloat(nonNegative)})";
+            return $"{allSet} ? {Compile(components.Select(c => c.Inputs[2]), components.Count)} : "
+                + Compile(components.Select(c => c.Inputs[1]), components.Count);
+        }
+        if (components[0] is not CompareOperation first
+            || first.Value is not NegateOperation { Value: DotProductOperation dot }
+            || dot.X.Inputs.Count < 2
+            || !NodeGrouper.AreNodesEquivalent(dot.X, dot.Y)
+            || !components.All(c => c is CompareOperation select
+                && select.Value is NegateOperation { Value: DotProductOperation laneDot }
+                && ReferenceEquals(laneDot, dot)))
+        {
+            return null;
+        }
+        List<HlslTreeNode> zeroOf = [.. dot.X.Inputs.Select(ZeroTestedLane)];
+        bool isAll = zeroOf.All(lane => lane != null);
+        List<HlslTreeNode> tested = isAll ? zeroOf : [.. dot.X.Inputs];
+        MarkGrouped([.. components.Select(c => c.Inputs[0])], tested);
+        string test = $"{(isAll ? "all" : "any")}({CompileAsFloat(tested)})";
+        var whenAll = Compile(components.Select(c => c.Inputs[isAll ? 1 : 2]), components.Count);
+        var otherwise = Compile(components.Select(c => c.Inputs[isAll ? 2 : 1]), components.Count);
+        return $"{test} ? {whenAll} : {otherwise}";
+    }
+
+    /// <summary>x, if the node is `-x * x >= 0 ? 1 : 0`, 1 where x is zero.</summary>
+    private static HlslTreeNode ZeroTestedLane(HlslTreeNode node)
+    {
+        if (node is not CompareOperation
+            {
+                GreaterEqualValue: ConstantNode { Value: 1 },
+                LessValue: ConstantNode { Value: 0 },
+            } select)
+        {
+            return null;
+        }
+        (HlslTreeNode a, HlslTreeNode b) = select.Value switch
+        {
+            NegateOperation { Value: MultiplyOperation square } => (square.Factor1, square.Factor2),
+            MultiplyOperation { Factor1: NegateOperation negated } square => (negated.Value, square.Factor2),
+            MultiplyOperation { Factor2: NegateOperation negated } square => (square.Factor1, negated.Value),
+            _ => (null, null),
+        };
+        return a != null && NodeGrouper.AreNodesEquivalent(a, b) ? a : null;
+    }
+
     private static int LaneOf(ComparisonNode comparison)
     {
         return comparison.Left is IHasComponentIndex left ? left.ComponentIndex
@@ -4940,6 +5090,16 @@ public sealed class NodeCompiler
         {
             string flag = Compile(first.Left);
             return first.Comparison == IfComparison.NE ? flag : $"!{flag}";
+        }
+        // fxc's any() and all() of a float vector, tested against zero; one test,
+        // though a select reads it once per lane.
+        if (components.All(c => ReferenceEquals(c, first))
+            && first.Comparison is IfComparison.NE or IfComparison.EQ
+            && !first.IsInteger && !first.IsBitsTest
+            && first.Right is ConstantNode { Value: 0 }
+            && TryCompileLaneTest(first.Left) is string laneTest)
+        {
+            return first.Comparison == IfComparison.NE ? laneTest : $"!{laneTest}";
         }
         // Two masks compared for equality compare as bools: `(a == b) == (c < d)`.
         // Only when both sides are comparisons, or one is a bool holding one: an

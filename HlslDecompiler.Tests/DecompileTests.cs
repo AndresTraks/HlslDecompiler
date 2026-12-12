@@ -223,6 +223,8 @@ public class DecompileTests
     [TestCase("ps_3_0", "glass")]
     [TestCase("ps_3_0", "antialiased_lines")]
     [TestCase("ps_3_0", "cell_split")]
+    [TestCase("ps_3_0", "waves")]
+    [TestCase("ps_2_0", "half_waves")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

@@ -37,8 +37,18 @@ public class TrigonometricRangeReductionTemplate : INodeTemplate
             return null;
         }
 
+        return TryGetReducedAngle(node.Inputs[0], 0.5f);
+    }
+
+    /// <summary>
+    /// x in `frac(x / 2pi + phase) * 2pi - pi`, the angle reduced to [-pi, pi)
+    /// and moved by a whole turn times (phase - 0.5): at 0.5 it is x itself, at
+    /// 0.25 x less a quarter turn, where cos gives sin(x).
+    /// </summary>
+    public static HlslTreeNode TryGetReducedAngle(HlslTreeNode reduced, float phase)
+    {
         bool half = false;
-        HlslTreeNode scaled = TryRemoveAddend(WithoutHalfCast(node.Inputs[0], ref half), -Pi);
+        HlslTreeNode scaled = TryRemoveAddend(WithoutHalfCast(reduced, ref half), -Pi);
         if (scaled == null)
         {
             return null;
@@ -50,7 +60,7 @@ public class TrigonometricRangeReductionTemplate : INodeTemplate
             return null;
         }
 
-        HlslTreeNode shifted = TryRemoveAddend(WithoutHalfCast(fraction.Value, ref half), 0.5f);
+        HlslTreeNode shifted = TryRemoveAddend(WithoutHalfCast(fraction.Value, ref half), phase);
         if (shifted is not MultiplyOperation inner)
         {
             return null;

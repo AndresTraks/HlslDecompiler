@@ -190,6 +190,7 @@ public class TemplateMatcher
             NodeStage("Intrinsics and idioms",
                 new MaxOfPositiveAndNegativeTemplate(),
                 new TrigonometricRangeReductionTemplate(),
+                new CosinePolynomialTemplate(),
                 new SignedDivideTemplate(this),
                 new SignTemplate(),
                 new FloorTemplate(),

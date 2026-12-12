@@ -15,7 +15,5 @@ float4 main(float4 position : POSITION) : POSITION
 	} else {
 		t0 = position;
 	}
-	float4 t1 = 6.28318548 * frac(0.159154937 * t0 + 0.25) - 3.14159274;
-	float4 t2 = t1 * t1;
-	return (t2 * (t2 * (t2 * (t2 * (-0.000000252398507 * t2 + 0.0000247609005) - 0.00138883968) + 0.0416666418) - 0.5) + 1) * m + t0;
+	return sin(t0) * m + t0;
 }

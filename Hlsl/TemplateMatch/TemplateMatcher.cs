@@ -200,6 +200,8 @@ public class TemplateMatcher
                 new NaturalExponentialTemplate(),
                 new NaturalLogarithmTemplate(),
                 new ScaleIntrinsicTemplate(),
+                new HyperbolicTemplate(),
+                new TrigonometricQuotientTemplate(),
                 new LinearInterpolateTemplate(),
                 new FloatingModuloTemplate(this),
                 new IsNotANumberTemplate(),

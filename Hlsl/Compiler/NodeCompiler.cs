@@ -541,6 +541,14 @@ public sealed class NodeCompiler
             {
                 return product;
             }
+            if (RefractMatcher.TryMatch(components) is RefractMatcher.Match refract)
+            {
+                MarkGrouped(components, refract.Incident, refract.Normal, [refract.Eta]);
+                // An argument needs no brackets: rcp's `(1 / ior)` is `1 / ior`.
+                string eta = CompileAsFloat([refract.Eta]);
+                eta = IsBracketed(eta) ? eta[1..^1] : eta;
+                return $"refract({CompileAsFloat(refract.Incident)}, {CompileAsFloat(refract.Normal)}, {eta})";
+            }
 
             // Lanes of one assignment are one statement: its values, not the
             // assignments, go in a constructor (a parallel assignment whose cycle

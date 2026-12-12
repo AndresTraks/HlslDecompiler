@@ -27,8 +27,14 @@ public static class RefractMatcher
             return null;
         }
         List<HlslTreeNode> nodes = Descendants(lanes[0]);
+        // Only a dot under a square root: refract takes sqrt(k), and k reads the
+        // dot. Checked first, as nearly every vector the writer compiles has no
+        // such root, and the candidates and their evaluation are dear.
+        List<HlslTreeNode> rooted = [.. nodes.OfType<SquareRootOperation>().SelectMany(Descendants)];
         foreach (DotProductOperation dot in nodes.OfType<DotProductOperation>()
-            .Where(dot => dot.X.Inputs.Count == lanes.Count))
+            .Where(dot => dot.X.Inputs.Count == lanes.Count && rooted.Contains(dot, ReferenceEqualityComparer.Instance)
+                // A length's dot(v, v), the commonest root, is not one of two vectors.
+                && !NodeGrouper.AreNodesEquivalent(dot.X, dot.Y)))
         {
             foreach (HlslTreeNode eta in EtaCandidates(nodes, dot))
             {

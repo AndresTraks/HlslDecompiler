@@ -4098,7 +4098,9 @@ public class HlslAstWriter : HlslWriter
             // constructor; other ops (a sincos pair) may be a constructor.
             bool packedArithmetic = group.All(node => node is AddOperation or SubtractOperation
                 or MultiplyOperation or MultiplyAddOperation or NegateOperation);
-            if ((saved >= RepeatedTextBudget || wholeAndPart) && !(packedArithmetic && IsConstructorOnly(group)))
+            // A lit's lanes written apart are the call twice over, however short.
+            bool litLanes = group.All(node => node is LitOutputNode);
+            if ((saved >= RepeatedTextBudget || wholeAndPart || litLanes) && !(packedArithmetic && IsConstructorOnly(group)))
             {
                 return [group];
             }

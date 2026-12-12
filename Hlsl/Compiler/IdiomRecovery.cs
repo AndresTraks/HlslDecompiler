@@ -493,7 +493,11 @@ public static class IdiomRecovery
         }
         foreach (var lit in found)
         {
-            var specular = new LitOutputNode(lit.L, lit.H, lit.M, 2);
+            var specular = new LitOutputNode(lit.L, lit.H, lit.M, 2)
+            {
+                SourceInstruction = lit.Specular.SourceInstruction,
+                SourceComponent = 2,
+            };
             lit.Specular.Replace(specular);
             replaced[lit.Specular] = specular;
         }
@@ -507,7 +511,13 @@ public static class IdiomRecovery
             {
                 if (IsLitDiffuse(node, lit.L, lit.Positive))
                 {
-                    var diffuse = new LitOutputNode(lit.L, lit.H, lit.M, 1);
+                    // The specular lane's instruction, as both lanes of the vertex
+                    // shaders' lit share one: naming takes them as one call's lanes.
+                    var diffuse = new LitOutputNode(lit.L, lit.H, lit.M, 1)
+                    {
+                        SourceInstruction = lit.Specular.SourceInstruction,
+                        SourceComponent = 1,
+                    };
                     node.Replace(diffuse);
                     replaced[node] = diffuse;
                     break;

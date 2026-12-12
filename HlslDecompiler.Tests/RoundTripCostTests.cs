@@ -1,4 +1,4 @@
-using HlslDecompiler.DirectXShaderModel;
+﻿using HlslDecompiler.DirectXShaderModel;
 using HlslDecompiler.Hlsl;
 using NUnit.Framework;
 using System;
@@ -302,6 +302,13 @@ public class RoundTripCostTests
             + "more than crs and a mov to hold the operand it rotates, and sign() "
             + "as the difference of two slt comparisons against the negated value, "
             + "which costs two more than sgn. Neither instruction is one fxc emits."),
+        ["ps_4_0/unit_scales"] = (13,
+            "One instruction, and it is fxc's. The original scales z and w last, by "
+            + "57.2957802 and 0.301030010, and fxc folds the two into one `mul o0.zw`. "
+            + "Recompiled it schedules the log10 lane's multiplies in source order and "
+            + "the pair no longer lines up. It is not the intrinsics: the same source "
+            + "spelled with the bare constants, as written before degrees, radians and "
+            + "log10 were recovered, is 13 as well."),
     };
 
     // Renamed so failures are not reported as Recompile(...).

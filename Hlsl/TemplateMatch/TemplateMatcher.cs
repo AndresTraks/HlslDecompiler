@@ -199,6 +199,7 @@ public class TemplateMatcher
                 new PowerTemplate(),
                 new NaturalExponentialTemplate(),
                 new NaturalLogarithmTemplate(),
+                new ScaleIntrinsicTemplate(),
                 new LinearInterpolateTemplate(),
                 new FloatingModuloTemplate(this),
                 new IsNotANumberTemplate(),

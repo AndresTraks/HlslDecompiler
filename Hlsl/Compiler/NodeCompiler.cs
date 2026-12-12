@@ -1215,7 +1215,8 @@ public sealed class NodeCompiler
             or FractionalOperation or FloorOperation or CeilingOperation or RoundOperation
             or TruncateOperation or SquareRootOperation or ReciprocalOperation
             or ReciprocalSquareRootOperation or ExponentialOperation or LogOperation
-            or NaturalExponentialOperation or NaturalLogarithmOperation
+            or NaturalExponentialOperation or NaturalLogarithmOperation or Log10Operation
+            or DegreesOperation or RadiansOperation
             or PowerOperation or SineOperation or CosineOperation or SignOperation
             or ArcSineOperation or ArcCosineOperation or ArcTangentOperation or ArcTangent2Operation
             or FloatingModuloOperation or EvaluateAttributeOperation

@@ -194,6 +194,7 @@ public class TemplateMatcher
                 new SignTemplate(),
                 new FloorTemplate(),
                 new TruncateTemplate(),
+                new CompareSignTruncateTemplate(),
                 new SignedFloorTruncateTemplate(),
                 new GuardedReciprocalTemplate(),
                 new PowerTemplate(),

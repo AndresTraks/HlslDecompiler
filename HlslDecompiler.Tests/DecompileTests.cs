@@ -218,6 +218,7 @@ public class DecompileTests
     [TestCase("ps_2_0", "partial_precision_output_copy")]
     [TestCase("ps_3_0", "guarded_average")]
     [TestCase("vs_3_0", "determinants")]
+    [TestCase("ps_3_0", "two_sided")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

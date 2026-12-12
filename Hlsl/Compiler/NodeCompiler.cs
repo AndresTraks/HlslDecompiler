@@ -1210,6 +1210,76 @@ public sealed class NodeCompiler
     }
 
     /// <summary>
+    /// faceforward(n, i, ng), which fxc compiles to `dot(i, ng) >= 0 ? -n : n`, a
+    /// select on one comparison; on shader model 3, where cmp selects against
+    /// zero, to `n + (dot(i, ng) >= 0 ? -2 * n : 0)`. All of n: the dot sets the
+    /// width, and lanes of it alone would be faceforward of a vector the shader
+    /// never had.
+    /// </summary>
+    private string TryCompileFaceForward(List<HlslTreeNode> components)
+    {
+        var lanes = components.Select(FaceForwardLane).ToList();
+        if (lanes[0] is not (DotProductOperation dot, _)
+            || dot.X.Inputs.Count != components.Count
+            || lanes.Any(lane => lane is not (DotProductOperation other, _) || !ReferenceEquals(other, dot)))
+        {
+            return null;
+        }
+        List<HlslTreeNode> normal = [.. lanes.Select(lane => lane.Value.Normal)];
+        MarkGrouped(components, normal, dot.X.Inputs, dot.Y.Inputs);
+        return $"faceforward({CompileAsFloat(normal)}, {CompileAsFloat(dot.X.Inputs)}, {CompileAsFloat(dot.Y.Inputs)})";
+    }
+
+    private static (DotProductOperation Dot, HlslTreeNode Normal)? FaceForwardLane(HlslTreeNode node)
+    {
+        if (node is MoveConditionalOperation select
+            && IsDotAtLeastZero(select.Condition) is DotProductOperation selected
+            && select.Source1 is NegateOperation negated
+            && NodeGrouper.AreNodesEquivalent(negated.Value, select.Source2))
+        {
+            return (selected, select.Source2);
+        }
+        if (node is AddOperation add)
+        {
+            foreach ((HlslTreeNode normal, HlslTreeNode flip) in new[] { (add.Addend1, add.Addend2), (add.Addend2, add.Addend1) })
+            {
+                if (flip is CompareOperation
+                    {
+                        Value: DotProductOperation compared,
+                        GreaterEqualValue: MultiplyOperation doubled,
+                        LessValue: ConstantNode { Value: 0 }
+                    }
+                    && ((IsConstant(doubled.Factor1, -2) && NodeGrouper.AreNodesEquivalent(doubled.Factor2, normal))
+                        || (IsConstant(doubled.Factor2, -2) && NodeGrouper.AreNodesEquivalent(doubled.Factor1, normal))))
+                {
+                    return (compared, normal);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static bool IsConstant(HlslTreeNode node, float value)
+    {
+        return node is ConstantNode { IntegerValue: null } constant && constant.Value == value;
+    }
+
+    /// <summary>`dot(a, b) >= 0`, as SM4's ge or as a comparison: the dot.</summary>
+    private static DotProductOperation IsDotAtLeastZero(HlslTreeNode condition)
+    {
+        return condition switch
+        {
+            GreaterEqualOperation { Inputs: [DotProductOperation dot, ConstantNode { Value: 0 }] } => dot,
+            ComparisonNode
+            {
+                Comparison: IfComparison.GE, IsInteger: false,
+                Left: DotProductOperation dot, Right: ConstantNode { Value: 0 }
+            } => dot,
+            _ => null,
+        };
+    }
+
+    /// <summary>
     /// determinant(m), expanded by fxc into a dot or a difference of products of
     /// m's registers (see DeterminantCompiler). The expansion is one expression:
     /// none of it is named apart. A scalar written to several lanes arrives once
@@ -2617,6 +2687,10 @@ public sealed class NodeCompiler
 
             case AddOperation _:
                 {
+                    if (TryCompileFaceForward(components) is string flippedNormal)
+                    {
+                        return flippedNormal;
+                    }
                     var addend1 = components.Select(g => g.Inputs[0]);
                     var addend2 = components.Select(g => g.Inputs[1]);
                     bool decided = true;
@@ -3238,6 +3312,10 @@ public sealed class NodeCompiler
 
             case MoveConditionalOperation _:
                 {
+                    if (TryCompileFaceForward(components) is string faceForward)
+                    {
+                        return faceForward;
+                    }
                     var value1 = CompileCondition(components);
 
                     // A movc moves bits, but HLSL's mixed select converts. So a branch

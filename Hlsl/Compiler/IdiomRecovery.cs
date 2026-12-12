@@ -4,7 +4,7 @@ using System.Linq;
 namespace HlslDecompiler.Hlsl;
 
 /// <summary>
-/// Recovers reflect, matrix multiply and normalize into the value graph as single
+/// Recovers reflect, matrix multiply, normalize and lit into the value graph as single
 /// nodes, so naming sees each idiom whole instead of naming half of one.
 /// Runs in GroupAssignments after the templates fold and before the hoist names
 /// anything; earlier the graph is still the raw shape the groupers match.
@@ -42,6 +42,7 @@ public static class IdiomRecovery
         {
             RecoverNormalize(length, componentOf, replaced);
         }
+        RecoverLit(all, replaced);
         foreach (HlslTreeNode[] group in groups)
         {
             for (int i = 0; i < group.Length; i++)
@@ -468,6 +469,133 @@ public static class IdiomRecovery
             replaced[division] = normalized[index];
         }
     }
+
+    /// <summary>
+    /// lit(l, h, m) outside vertex shaders, where there is no lit instruction and
+    /// fxc writes its lanes out. The specular lane is the shape only lit makes:
+    /// on shader model 4 `l >= 0 && h >= 0 ? pow(h, m) : 0`, on shader model 3
+    /// `pow(h, m) * (-h >= 0 ? 0 : (-l >= 0 ? 0 : 1))`. The diffuse lane,
+    /// `max(l, 0)` or `l * (-l >= 0 ? 0 : 1)`, is taken only beside a specular
+    /// lane of the same l; alone it is a clamp anyone writes. The lanes become
+    /// components of one LitOutputNode, as the vertex shaders' instruction
+    /// gives, so a lit read whole or as `.yz` is named once.
+    /// </summary>
+    private static void RecoverLit(List<HlslTreeNode> all, Dictionary<HlslTreeNode, HlslTreeNode> replaced)
+    {
+        List<(HlslTreeNode Specular, HlslTreeNode L, HlslTreeNode H, HlslTreeNode M, HlslTreeNode Positive)> found = [];
+        foreach (HlslTreeNode node in all)
+        {
+            if (TryGetLitSpecular(node, out HlslTreeNode l, out HlslTreeNode h, out HlslTreeNode m,
+                out HlslTreeNode positive))
+            {
+                found.Add((node, l, h, m, positive));
+            }
+        }
+        foreach (var lit in found)
+        {
+            var specular = new LitOutputNode(lit.L, lit.H, lit.M, 2);
+            lit.Specular.Replace(specular);
+            replaced[lit.Specular] = specular;
+        }
+        foreach (HlslTreeNode node in all)
+        {
+            if (replaced.ContainsKey(node))
+            {
+                continue;
+            }
+            foreach (var lit in found)
+            {
+                if (IsLitDiffuse(node, lit.L, lit.Positive))
+                {
+                    var diffuse = new LitOutputNode(lit.L, lit.H, lit.M, 1);
+                    node.Replace(diffuse);
+                    replaced[node] = diffuse;
+                    break;
+                }
+            }
+        }
+    }
+
+    private static bool TryGetLitSpecular(HlslTreeNode node,
+        out HlslTreeNode l, out HlslTreeNode h, out HlslTreeNode m, out HlslTreeNode positive)
+    {
+        l = h = m = positive = null;
+        // Shader model 4: both tests at least zero, and pow where they pass.
+        if (node is MoveConditionalOperation { Condition: LogicalAndOperation both, Source1: PowerOperation pow } select
+            && IsZero(select.Source2)
+            && IsAtLeastZero(both.Inputs[0], out HlslTreeNode first)
+            && IsAtLeastZero(both.Inputs[1], out HlslTreeNode second))
+        {
+            h = pow.Value;
+            m = pow.Power;
+            l = NodeGrouper.AreNodesEquivalent(first, h) ? second
+                : NodeGrouper.AreNodesEquivalent(second, h) ? first
+                : null;
+            return l != null;
+        }
+        // Shader model 3: pow times one where h, then l, are positive.
+        if (node is MultiplyOperation multiply)
+        {
+            foreach ((HlslTreeNode a, HlslTreeNode b) in new[] { (multiply.Factor1, multiply.Factor2), (multiply.Factor2, multiply.Factor1) })
+            {
+                if (a is PowerOperation power
+                    && IsPositiveSelect(b, out HlslTreeNode tested, out HlslTreeNode inner)
+                    && NodeGrouper.AreNodesEquivalent(tested, power.Value)
+                    && IsPositiveSelect(inner, out HlslTreeNode diffuseTested, out HlslTreeNode one)
+                    && IsOne(one))
+                {
+                    h = power.Value;
+                    m = power.Power;
+                    l = diffuseTested;
+                    positive = inner;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// <summary>max(l, 0), or l times the specular lane's own test of l.</summary>
+    private static bool IsLitDiffuse(HlslTreeNode node, HlslTreeNode l, HlslTreeNode positive)
+    {
+        if (node is MaximumOperation max)
+        {
+            return (IsZero(max.Value2) && NodeGrouper.AreNodesEquivalent(max.Value1, l))
+                || (IsZero(max.Value1) && NodeGrouper.AreNodesEquivalent(max.Value2, l));
+        }
+        return positive != null
+            && node is MultiplyOperation multiply
+            && ((NodeGrouper.AreNodesEquivalent(multiply.Factor1, l) && NodeGrouper.AreNodesEquivalent(multiply.Factor2, positive))
+                || (NodeGrouper.AreNodesEquivalent(multiply.Factor2, l) && NodeGrouper.AreNodesEquivalent(multiply.Factor1, positive)));
+    }
+
+    // `-v >= 0 ? 0 : x`: x where v is positive.
+    private static bool IsPositiveSelect(HlslTreeNode node, out HlslTreeNode tested, out HlslTreeNode value)
+    {
+        if (node is CompareOperation { Value: NegateOperation negate } select && IsZero(select.GreaterEqualValue))
+        {
+            tested = negate.Value;
+            value = select.LessValue;
+            return true;
+        }
+        tested = value = null;
+        return false;
+    }
+
+    private static bool IsAtLeastZero(HlslTreeNode node, out HlslTreeNode tested)
+    {
+        if (node is GreaterEqualOperation ge && IsZero(ge.Source1))
+        {
+            tested = ge.Source0;
+            return true;
+        }
+        tested = null;
+        return false;
+    }
+
+    private static bool IsZero(HlslTreeNode node) => node is ConstantNode { Value: 0 };
+
+    private static bool IsOne(HlslTreeNode node) => node is ConstantNode { Value: 1 };
 
     private static IEnumerable<HlslTreeNode> Reachable(IEnumerable<HlslTreeNode> roots)
     {

@@ -752,6 +752,7 @@ public class DecompileDxbcTests
     [TestCase("ps_4_0", "lane_tests")]
     [TestCase("ps_4_0", "glass")]
     [TestCase("ps_5_0", "antialiased_lines")]
+    [TestCase("ps_4_0", "blinn_lit")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

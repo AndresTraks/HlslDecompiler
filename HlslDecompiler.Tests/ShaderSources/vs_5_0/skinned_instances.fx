@@ -45,7 +45,7 @@ VS_OUT main(VS_IN i)
 	o.sv_position = mul(float4(t4.x, t5, t4.yz), viewProjection);
 	o.normal = normalize(mul(mul(i.normal, (float3x3)t2), (float3x3)world));
 	o.texcoord = float2(0.00999999978 * time + i.texcoord.x, i.texcoord.y);
-	o.fog = max(-0.00999999978 * length(float3(t4.x, t5, t4.y) - cameraPosition) + 1, 0);
+	o.fog = max(-0.00999999978 * distance(float3(t4.x, t5, t4.y), cameraPosition) + 1, 0);
 	o.color = t0 * tint;
 
 	return o;

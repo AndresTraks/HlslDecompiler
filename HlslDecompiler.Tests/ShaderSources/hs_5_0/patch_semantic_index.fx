@@ -24,9 +24,9 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch)
 {
 	HS_CONST o;
 
-	float t0 = length(patch[1].position - patch[2].position);
-	float t1 = length(patch[2].position - patch[0].position);
-	float t2 = length(patch[0].position - patch[1].position);
+	float t0 = distance(patch[1].position, patch[2].position);
+	float t1 = distance(patch[2].position, patch[0].position);
+	float t2 = distance(patch[0].position, patch[1].position);
 	float t3 = t0 * scale;
 	float t4 = t1 * scale;
 	float t5 = t2 * scale;

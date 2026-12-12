@@ -1187,6 +1187,26 @@ public sealed class NodeCompiler
     }
 
     // A comparison, or a constant all ones or all zeroes.
+    /// <summary>
+    /// `length(a - b)` is distance(a, b), which fxc compiles the same way. Only a
+    /// difference nothing else reads (see LengthTemplate): a shared one is better
+    /// named once, and its length is then `length(t0)`.
+    /// </summary>
+    private string TryCompileDistance(List<HlslTreeNode> components)
+    {
+        if (components.Count != 1
+            || components[0] is not LengthOperation { IsDistance: true }
+            || components[0].Inputs[0] is not GroupNode difference
+            || difference.Inputs.Count < 2
+            || !difference.Inputs.All(c => c is SubtractOperation))
+        {
+            return null;
+        }
+        List<HlslTreeNode> minuends = [.. difference.Inputs.Select(c => ((SubtractOperation)c).Minuend)];
+        List<HlslTreeNode> subtrahends = [.. difference.Inputs.Select(c => ((SubtractOperation)c).Subtrahend)];
+        return $"distance({CompileAsFloat(minuends)}, {CompileAsFloat(subtrahends)})";
+    }
+
     private static bool IsMask(HlslTreeNode node)
     {
         return node is ComparisonNode
@@ -2979,6 +2999,10 @@ public sealed class NodeCompiler
                 }
             case LengthOperation _:
                 {
+                    if (TryCompileDistance(components) is string distance)
+                    {
+                        return distance;
+                    }
                     var value1 = Compile(components.Select(g => g.Inputs[0]));
                     return $"length({value1})";
                 }

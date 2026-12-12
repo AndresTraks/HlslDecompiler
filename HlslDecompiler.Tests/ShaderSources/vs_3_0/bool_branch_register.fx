@@ -20,7 +20,7 @@ VS_OUT main(float4 position : POSITION)
 	float t2 = t1 * morph.w;
 	float2 t3;
 	if (useMorph) {
-		float t4 = saturate((length(float3(position.x, t2, position.y) - eye) - morph.x) / morph.y);
+		float t4 = saturate((distance(float3(position.x, t2, position.y), eye) - morph.x) / morph.y);
 		t3 = lerp(position.xy, 2 * floor(0.5 * position.xy), t4);
 	} else {
 		t3 = position.xy;

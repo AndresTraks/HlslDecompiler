@@ -29,7 +29,7 @@ HS_CONST constants(InputPatch<HS_IN, 4> patch)
 
 	float3 t0 = patch[0].position + patch[1].position + patch[2].position + patch[3].position;
 	float3 t1 = 0.25 * t0;
-	float t2 = detail / max(length(t1 - eye), 0.00100000005);
+	float t2 = detail / max(distance(t1, eye), 0.00100000005);
 	float t3 = clamp(t2, 1, 64);
 	float t4 = clamp(0.5 * t2, 1, 64);
 	o.edges[0] = t3;

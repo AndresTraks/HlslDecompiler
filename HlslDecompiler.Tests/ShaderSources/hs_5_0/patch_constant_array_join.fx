@@ -26,10 +26,10 @@ HS_CONST constants(InputPatch<HS_IN, 4> patch)
 {
 	HS_CONST o;
 
-	float t0 = k / length(0.5 * (patch[1].wpos + patch[0].wpos) - eye);
-	float t1 = k / length(0.5 * (patch[2].wpos + patch[1].wpos) - eye);
-	float t2 = k / length(0.5 * (patch[3].wpos + patch[2].wpos) - eye);
-	float t3 = k / length(0.5 * (patch[0].wpos + patch[3].wpos) - eye);
+	float t0 = k / distance(0.5 * (patch[1].wpos + patch[0].wpos), eye);
+	float t1 = k / distance(0.5 * (patch[2].wpos + patch[1].wpos), eye);
+	float t2 = k / distance(0.5 * (patch[3].wpos + patch[2].wpos), eye);
+	float t3 = k / distance(0.5 * (patch[0].wpos + patch[3].wpos), eye);
 	float t4 = clamp(t0, 1, 16);
 	float t5 = clamp(t1, 1, 16);
 	float t6 = clamp(t2, 1, 16);

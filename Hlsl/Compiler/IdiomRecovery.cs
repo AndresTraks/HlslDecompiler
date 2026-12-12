@@ -42,10 +42,6 @@ public static class IdiomRecovery
         {
             RecoverNormalize(length, componentOf, replaced);
         }
-        if (replaced.Count == 0)
-        {
-            return;
-        }
         foreach (HlslTreeNode[] group in groups)
         {
             for (int i = 0; i < group.Length; i++)
@@ -55,6 +51,41 @@ public static class IdiomRecovery
                     group[i] = replacement;
                 }
             }
+        }
+        // Last, once a normalize has taken the differences it divides.
+        RecoverDistances(groups);
+    }
+
+    /// <summary>
+    /// Lengths of a difference nothing else here reads, written as distance(a, b).
+    /// A difference read apart as well is better named once, and its length is
+    /// then `length(t0)`. Readers are counted from the roots: a node's Outputs
+    /// still lists what templates have since replaced, such as the dot product a
+    /// length was recovered from.
+    /// </summary>
+    private static void RecoverDistances(IList<HlslTreeNode[]> groups)
+    {
+        List<HlslTreeNode> live = [.. Reachable(groups.SelectMany(group => group))];
+        var readers = new Dictionary<HlslTreeNode, List<HlslTreeNode>>(ReferenceEqualityComparer.Instance);
+        foreach (HlslTreeNode node in live)
+        {
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                if (!readers.TryGetValue(input, out List<HlslTreeNode> list))
+                {
+                    readers[input] = list = [];
+                }
+                list.Add(node);
+            }
+        }
+        bool IsReadOnlyByLengths(HlslTreeNode node) =>
+            readers[node].All(reader => reader is GroupNode vector
+                && readers.TryGetValue(vector, out List<HlslTreeNode> vectorReaders)
+                && vectorReaders.All(r => r is LengthOperation));
+        foreach (LengthOperation length in live.OfType<LengthOperation>())
+        {
+            length.IsDistance = length.X is GroupNode { Inputs.Count: >= 2 } difference
+                && difference.Inputs.All(c => c is SubtractOperation && IsReadOnlyByLengths(c));
         }
     }
 

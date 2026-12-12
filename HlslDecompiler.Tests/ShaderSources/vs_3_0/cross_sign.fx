@@ -23,7 +23,7 @@ VS_OUT main(VS_IN i)
 	float t0 = dot(planeA, i.position);
 	o.position = mul(i.position, worldViewProj);
 	o.texcoord = cross(i.normal.xyz, axis);
-	o.texcoord1 = float4(sign(t0), sign(dot(planeB, i.position)), length(i.position.xyz - axis), smoothstep(0, 1, t0));
+	o.texcoord1 = float4(sign(t0), sign(dot(planeB, i.position)), distance(i.position.xyz, axis), smoothstep(0, 1, t0));
 
 	return o;
 }

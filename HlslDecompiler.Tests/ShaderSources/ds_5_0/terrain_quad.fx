@@ -40,7 +40,7 @@ DS_OUT main(DS_CONST constants, float2 sv_domainlocation : SV_DomainLocation, co
 	float t4 = t3 * amplitude + t0.y;
 	o.sv_position = mul(float4(t0.x, t4, t0.z, 1), viewProjection);
 	o.texcoord = lerp(t2, t1, sv_domainlocation.y);
-	o.texcoord1 = saturate(length(float3(t0.x, t4, t0.z) - eye) / fogRange);
+	o.texcoord1 = saturate(distance(float3(t0.x, t4, t0.z), eye) / fogRange);
 
 	return o;
 }

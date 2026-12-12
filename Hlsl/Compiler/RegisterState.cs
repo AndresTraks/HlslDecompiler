@@ -1533,6 +1533,29 @@ public sealed class RegisterState
     }
 
     /// <summary>
+    /// The matrix (with element subscript), register and lane a node reads, if it
+    /// is a register input of a matrix constant.
+    /// </summary>
+    public (string Matrix, ShaderTypeInfo TypeInfo, int Register, int Lane)? TryGetMatrixRegisterLane(HlslTreeNode node)
+    {
+        if (node is not RegisterInputNode input)
+        {
+            return null;
+        }
+        RegisterComponentKey key = input.RegisterComponentKey;
+        // As GetRegisterComponents asks: a scalar packed after a matrix's rows is
+        // in its register but not the matrix.
+        if (key.RegisterKey is D3D10RegisterKey { OperandType: OperandType.ConstantBuffer }
+            && FindConstantOfComponent(key) is { } component && !IsMatrix(component.TypeInfo))
+        {
+            return null;
+        }
+        return TryGetMatrixRegister(key.RegisterKey, key.ComponentIndex) is (ShaderTypeInfo type, string name, int register)
+            ? (name, type, register, key.ComponentIndex)
+            : null;
+    }
+
+    /// <summary>
     /// The matrix (with element subscript) a constant register belongs to and which
     /// of its registers it is. For a cbuffer, RegisterIndex is the buffer, so the
     /// offset comes from VariableOffset.

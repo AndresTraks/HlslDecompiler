@@ -123,9 +123,11 @@ reworded ps_5_0/sample_position_loop
 reworded ps_5_0/broadcast_convert_lanes
 reworded ps_5_0/edge_select_compare
 reworded vs_2_0/distance_falloff
+reworded vs_3_0/determinants
 reworded vs_3_0/loop_nested_uniform
 reworded vs_3_0/loop_repeat_count
 reworded vs_3_0/nested_select
+reworded vs_4_0/determinants
 reworded vs_4_0/dual_quaternion_skin
 reworded vs_4_0/packed_colour
 reworded vs_5_0/packed_matrix_members

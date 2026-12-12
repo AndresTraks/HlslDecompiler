@@ -14,6 +14,7 @@ public sealed class NodeCompiler
     private readonly NodeGrouper _nodeGrouper;
     private readonly ConstantCompiler _constantCompiler;
     private readonly MatrixMultiplicationCompiler _matrixMultiplicationCompiler;
+    private readonly DeterminantCompiler _determinantCompiler;
     private int _tempAssignmentindexCounter = 0;
 
     // Variables numbered during a rolled-back measurement, with their prior state.
@@ -124,6 +125,7 @@ public sealed class NodeCompiler
         _nodeGrouper = new NodeGrouper(registers);
         _constantCompiler = new ConstantCompiler();
         _matrixMultiplicationCompiler = new MatrixMultiplicationCompiler(this);
+        _determinantCompiler = new DeterminantCompiler(registers, _nodeGrouper.CrossProductGrouper);
     }
 
     public string Compile(HlslTreeNode node)
@@ -1205,6 +1207,24 @@ public sealed class NodeCompiler
         List<HlslTreeNode> minuends = [.. difference.Inputs.Select(c => ((SubtractOperation)c).Minuend)];
         List<HlslTreeNode> subtrahends = [.. difference.Inputs.Select(c => ((SubtractOperation)c).Subtrahend)];
         return $"distance({CompileAsFloat(minuends)}, {CompileAsFloat(subtrahends)})";
+    }
+
+    /// <summary>
+    /// determinant(m), expanded by fxc into a dot or a difference of products of
+    /// m's registers (see DeterminantCompiler). The expansion is one expression:
+    /// none of it is named apart. A scalar written to several lanes arrives once
+    /// per lane, as one node or as equal ones.
+    /// </summary>
+    private string TryCompileDeterminant(List<HlslTreeNode> components)
+    {
+        string determinant = _determinantCompiler.TryCompile(components[0]);
+        if (determinant == null
+            || components.Skip(1).Any(c => _determinantCompiler.TryCompile(c) != determinant))
+        {
+            return null;
+        }
+        MarkGrouped(components);
+        return determinant;
     }
 
     private static bool IsMask(HlslTreeNode node)
@@ -2665,6 +2685,10 @@ public sealed class NodeCompiler
 
             case SubtractOperation _:
                 {
+                    if (TryCompileDeterminant(components) is string subtractDeterminant)
+                    {
+                        return subtractDeterminant;
+                    }
                     bool integerSubtract = ValueTypes.ComputesInIntegers((Operation)components[0]) == true;
                     var subtrahend = components.Select(g => g.Inputs[1]).ToList();
                     string right = CompileArithmeticOperand(subtrahend, integerSubtract);
@@ -2971,6 +2995,10 @@ public sealed class NodeCompiler
                 }
             case DotProductOperation _:
                 {
+                    if (TryCompileDeterminant(components) is string dotDeterminant)
+                    {
+                        return dotDeterminant;
+                    }
                     // Keep the full width: dot(r0.ww, r1.xx) is a dp2add, dot(r0.w, r1.x)
                     // a multiply.
                     int vectorSize = components[0].Inputs[0] is GroupNode vector

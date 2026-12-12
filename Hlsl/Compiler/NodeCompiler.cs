@@ -173,6 +173,28 @@ public sealed class NodeCompiler
     /// A vector times the product of two matrices, `mul(p, mul(world, viewProjection))`,
     /// where an fx_2_0 preshader computed the matrix product.
     /// </summary>
+    /// <summary>
+    /// `float4(1, lit(l, h, m).yz, 1)` is lit(l, h, m): outside vertex shaders
+    /// fxc writes lit's outer lanes as the constant one they always are, and
+    /// only its middle two lanes come back as lit.
+    /// </summary>
+    private string TryCompileWholeLit(List<HlslTreeNode> components)
+    {
+        if (components.Count != 4
+            || components[0] is not ConstantNode { Value: 1 }
+            || components[3] is not ConstantNode { Value: 1 }
+            || components[1] is not LitOutputNode { ComponentIndex: 1 } diffuse
+            || components[2] is not LitOutputNode { ComponentIndex: 2 } specular
+            || !NodeGrouper.AreNodesEquivalent(diffuse.NDotL, specular.NDotL)
+            || !NodeGrouper.AreNodesEquivalent(diffuse.NDotH, specular.NDotH)
+            || !NodeGrouper.AreNodesEquivalent(diffuse.SpecularPower, specular.SpecularPower))
+        {
+            return null;
+        }
+        return Compile([new LitOutputNode(diffuse.NDotL, diffuse.NDotH, diffuse.SpecularPower, 0), diffuse, specular,
+            new LitOutputNode(diffuse.NDotL, diffuse.NDotH, diffuse.SpecularPower, 3)]);
+    }
+
     private string TryCompileVectorByMatrixProduct(List<HlslTreeNode> components)
     {
         List<(HlslTreeNode, HlslTreeNode)>[] terms = [.. components.Select(Terms)];
@@ -540,6 +562,10 @@ public sealed class NodeCompiler
             if (TryCompileVectorByMatrixProduct(components) is string product)
             {
                 return product;
+            }
+            if (TryCompileWholeLit(components) is string lit)
+            {
+                return lit;
             }
             if (RefractMatcher.TryMatch(components) is RefractMatcher.Match refract)
             {

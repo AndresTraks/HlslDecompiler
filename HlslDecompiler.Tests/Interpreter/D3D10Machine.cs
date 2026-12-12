@@ -1560,13 +1560,13 @@ public class D3D10Machine
                     return [read[swizzle[0]], read[swizzle[1]], read[swizzle[2]], read[swizzle[3]]];
                 }
             case D3D10Opcode.DerivRtx:
-            case D3D10Opcode.DerivRty:
             case D3D10Opcode.DerivRtxCoarse:
             case D3D10Opcode.DerivRtxFine:
+                return MapFloat(instruction, Derivatives.AcrossOf);
+            case D3D10Opcode.DerivRty:
             case D3D10Opcode.DerivRtyCoarse:
             case D3D10Opcode.DerivRtyFine:
-                // No neighbouring pixels: zero.
-                return [0, 0, 0, 0];
+                return MapFloat(instruction, Derivatives.DownOf);
             case D3D10Opcode.Rcp:
                 return Pack([.. Floats(instruction, 1).Select(v => 1f / v)]);
             default:

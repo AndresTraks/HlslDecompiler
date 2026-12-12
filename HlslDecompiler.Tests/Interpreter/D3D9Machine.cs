@@ -715,9 +715,9 @@ public class D3D9Machine
             case Opcode.M3x2:
                 return Multiply(instruction, 3, 2);
             case Opcode.DSX:
+                return Map(instruction, v => Derivatives.AcrossOf(v));
             case Opcode.DSY:
-                // No neighbouring pixels: zero.
-                return [0, 0, 0, 0];
+                return Map(instruction, v => Derivatives.DownOf(v));
             case Opcode.Tex:
             case Opcode.TexLDL:
             case Opcode.TexLDD:

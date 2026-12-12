@@ -1721,7 +1721,7 @@ public class HlslAstWriter : HlslWriter
     // A derivative, or a sample that takes its mip level from derivatives.
     private static bool IsGradientOperation(HlslTreeNode node)
     {
-        return node is PartialDerivativeXOperation or PartialDerivativeYOperation
+        return node is PartialDerivativeXOperation or PartialDerivativeYOperation or FilterWidthOperation
             || (node is TextureLoadOutputNode sample
                 && (sample.Controls & (TextureLoadControls.Lod | TextureLoadControls.Grad
                     | TextureLoadControls.LevelZero | TextureLoadControls.Gather)) == 0);
@@ -4405,7 +4405,8 @@ public class HlslAstWriter : HlslWriter
             or ReflectOutputNode
             or MatrixMultiplyOutputNode
             or PartialDerivativeXOperation
-            or PartialDerivativeYOperation;
+            or PartialDerivativeYOperation
+            or FilterWidthOperation;
     }
 
     // Operations and call-like multi-output nodes; register reads and variables

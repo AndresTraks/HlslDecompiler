@@ -1336,6 +1336,7 @@ public sealed class NodeCompiler
             or NaturalExponentialOperation or NaturalLogarithmOperation or Log10Operation
             or DegreesOperation or RadiansOperation or TangentOperation
             or HyperbolicSineOperation or HyperbolicCosineOperation or HyperbolicTangentOperation
+            or FilterWidthOperation
             or PowerOperation or SineOperation or CosineOperation or SignOperation
             or ArcSineOperation or ArcCosineOperation or ArcTangentOperation or ArcTangent2Operation
             or FloatingModuloOperation or EvaluateAttributeOperation

@@ -201,6 +201,7 @@ public class TemplateMatcher
                 new NaturalLogarithmTemplate(),
                 new ScaleIntrinsicTemplate(),
                 new HyperbolicTemplate(),
+                new FilterWidthTemplate(),
                 new TrigonometricQuotientTemplate(),
                 new LinearInterpolateTemplate(),
                 new FloatingModuloTemplate(this),

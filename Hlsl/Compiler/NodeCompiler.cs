@@ -2240,7 +2240,9 @@ public sealed class NodeCompiler
             int copies = group.Count > 1 && BroadcastsScalar(group) ? group.Count : 1;
             parts.AddRange(Enumerable.Repeat(compiled, copies));
         }
-        return $"{type}{components.Count}({string.Join(", ", parts)})";
+        // Each part is one argument among commas: the brackets a nested sum gets
+        // are not needed there.
+        return $"{type}{components.Count}({string.Join(", ", parts.Select(part => IsBracketed(part) ? part[1..^1] : part))})";
     }
 
     /// <summary>

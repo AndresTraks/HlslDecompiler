@@ -78,19 +78,25 @@ public class DotProduct3Template : IGroupTemplate
                 return new DotProductContext(new GroupNode(a, b, c), new GroupNode(x, y, z));
             }
             if (_templateMatcher.CanGroupComponents(y, z, allowMatrixColumn)
-                || _templateMatcher.AreFreeDots(x, y, z))
+                || _templateMatcher.AreFreeDots(x, y, z)
+                || NodeGrouper.SameVectorInstruction(x, y, z))
             {
                 return new DotProductContext(new GroupNode(a, b, c), new GroupNode(x, y, z));
             }
         }
         else if ((allowMatrixColumn
             && _templateMatcher.SharesMatrixColumnOrRow(dot.Y.Inputs[1], cz.Factor2))
-            || (_templateMatcher.CanGroupComponents(dot.Y.Inputs[1], cz.Factor2, allowMatrixColumn)
+            || ((_templateMatcher.CanGroupComponents(dot.Y.Inputs[1], cz.Factor2, allowMatrixColumn)
+                    || (NodeGrouper.SameVectorInstruction(dot.Y.Inputs[1], cz.Factor2)
+                        && (NodeGrouper.SameVectorInstruction(dot.X.Inputs[0], b, c)
+                            || _templateMatcher.AreFreeDots(dot.X.Inputs[0], b, c))))
                 && !_templateMatcher.MayBeMatrixRows(dot.X.Inputs[0], b, c)
                 && !IsTransposedGather(dot.X.Inputs[0], b, c)))
         {
             // The other side is a matrix or one register, so this side may be
-            // arbitrary, except matrix rows: those are a matrix multiply.
+            // arbitrary, except matrix rows: those are a matrix multiply. A dot of
+            // two computed vectors is one vector on each side, however its lanes
+            // were built: one instruction, or a tangent frame of free dots.
             return new DotProductContext(
                 new GroupNode(dot.X.Inputs[0], b, c),
                 new GroupNode(dot.Y.Inputs[0], dot.Y.Inputs[1], cz.Factor2));

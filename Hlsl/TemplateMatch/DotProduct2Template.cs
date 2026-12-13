@@ -64,12 +64,24 @@ public class DotProduct2Template : IGroupTemplate
                     // If one of the arguments is a matrix, allow the other argument to be arbitrary.
                     return new DotProductContext(new GroupNode(a, b), new GroupNode(x, y));
                 }
-                if (_templateMatcher.CanGroupComponents(x, y, allowMatrixColumn)
+                bool oneVector = _templateMatcher.CanGroupComponents(x, y, allowMatrixColumn);
+                bool freeDotSide = _templateMatcher.AreFreeDots(a, b);
+                // One instruction on this side is a vector too, and a tangent
+                // frame of free dots is one however its lanes were built.
+                oneVector |= freeDotSide && NodeGrouper.SameVectorInstruction(x, y);
+                if (oneVector
                     && !_templateMatcher.MayBeMatrixRows(a, b)
                     && !IsTransposedGather(a, b))
                 {
                     // The other side is one register, so this side may be arbitrary.
                     // Not matrix rows: they group as a matrix multiply instead.
+                    return new DotProductContext(new GroupNode(a, b), new GroupNode(x, y));
+                }
+                if (NodeGrouper.SameVectorInstruction(a, b)
+                    && NodeGrouper.SameVectorInstruction(x, y))
+                {
+                    // Both sides are one vector-valued instruction: the dot was taken
+                    // over two computed vectors, however their lanes were built.
                     return new DotProductContext(new GroupNode(a, b), new GroupNode(x, y));
                 }
                 // `a*a + b*b` is a length squared over any components.
@@ -95,8 +107,12 @@ public class DotProduct2Template : IGroupTemplate
             // so are dots outside a matrix multiply.
             // Not lanes of two vector products (`p.x + q.y`): fxc would gather the
             // other side with a mov apiece, where a mul and a mad do.
+            // A side whose lanes one vector-valued instruction wrote is still one
+            // vector, so it may be arbitrary where the other side is one register.
+            bool sameVector = NodeGrouper.SameVectorInstruction(x, y);
             if (!(IsPlainRead(x) && IsPlainRead(y) && !(IsLaneProduct(ax) && IsLaneProduct(by))
-                    || _templateMatcher.AreFreeDots(x, y))
+                    || _templateMatcher.AreFreeDots(x, y)
+                    || sameVector)
                 || IsTransposedGather(x, y))
             {
                 return null;

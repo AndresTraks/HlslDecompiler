@@ -182,12 +182,22 @@ public class NodeGrouper
             return array1.Register == array2.Register && AreNodesEquivalent(array1.Index, array2.Index);
         }
 
-        if (node1 is DotProductOperation)
+        if (node1 is DotProductOperation dot1)
         {
             // Only two rows of one matrix against one vector. Whether they make a
             // whole matrix is decided by the multiplication grouper later.
-            return node2 is DotProductOperation dot2
-                && MatrixMultiplicationGrouper.AreRowsOfOneMatrix((DotProductOperation)node1, dot2);
+            if (node2 is DotProductOperation dot2)
+            {
+                // Two dots are lanes of one vector only where the instruction wrote
+                // them as different values: not a broadcast of the same dot, and not
+                // a literal row of a matrix, which the multiplication grouper takes.
+                return MatrixMultiplicationGrouper.AreRowsOfOneMatrix(dot1, dot2)
+                    || (HlslTreeNode.IsSameInstruction(dot1, dot2)
+                        && !AreNodesEquivalent(dot1, dot2)
+                        && !IsLiteralVector(dot1.X) && !IsLiteralVector(dot1.Y)
+                        && !IsLiteralVector(dot2.X) && !IsLiteralVector(dot2.Y));
+            }
+            return false;
         }
 
         if (node1 is TempAssignmentNode assignment1 && node2 is TempAssignmentNode assignment2)
@@ -605,6 +615,38 @@ public class NodeGrouper
     {
         return constantRegister.TypeInfo.ParameterClass == ParameterClass.MatrixColumns
             || constantRegister.TypeInfo.ParameterClass == ParameterClass.MatrixRows;
+    }
+
+    /// <summary>
+    /// Whether a group is a literal vector, `float4(2, 3, 5, 7)`: a matrix row, which
+    /// the multiplication grouper takes, not a value whose lanes are a vector.
+    /// </summary>
+    private static bool IsLiteralVector(GroupNode group)
+    {
+        return group.Inputs.Count != 0 && group.Inputs.All(input => input is ConstantNode);
+    }
+
+    /// <summary>
+    /// Whether these are lanes of one vector-valued instruction: distinct values
+    /// the same nonzero source instruction wrote. A broadcast (one node repeated)
+    /// is not a vector, and neither are values of different instructions.
+    /// </summary>
+    public static bool SameVectorInstruction(params HlslTreeNode[] nodes)
+    {
+        int instruction = nodes[0].SourceInstruction;
+        if (instruction == 0)
+        {
+            return false;
+        }
+        var seen = new HashSet<HlslTreeNode>(ReferenceEqualityComparer.Instance);
+        foreach (HlslTreeNode node in nodes)
+        {
+            if (node.SourceInstruction != instruction || !seen.Add(node))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     public static bool AreNodesEquivalent(HlslTreeNode node1, HlslTreeNode node2)

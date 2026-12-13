@@ -82,15 +82,19 @@ public class DotProduct4Template : IGroupTemplate
                 // If one of the arguments is a matrix, allow the other argument to be arbitrary.
                 return new DotProductContext(new GroupNode(a, b, c, d), new GroupNode(x, y, z, w));
             }
-            if (_templateMatcher.CanGroupComponents(z, w, allowMatrixColumn))
+            if (_templateMatcher.CanGroupComponents(z, w, allowMatrixColumn)
+                || NodeGrouper.SameVectorInstruction(x, y, z, w))
             {
                 return new DotProductContext(new GroupNode(a, b, c, d), new GroupNode(x, y, z, w));
             }
         }
-        else if (allowMatrixColumn
-            && _templateMatcher.SharesMatrixColumnOrRow(dot.Y.Inputs[2], wFactor))
+        else if ((allowMatrixColumn
+                && _templateMatcher.SharesMatrixColumnOrRow(dot.Y.Inputs[2], wFactor))
+            || (NodeGrouper.SameVectorInstruction(dot.X.Inputs[0], dot.X.Inputs[1], dot.X.Inputs[2], dFactor)
+                && NodeGrouper.SameVectorInstruction(dot.Y.Inputs[0], dot.Y.Inputs[1], dot.Y.Inputs[2], wFactor)))
         {
-            // The other side is a matrix, so this one may be arbitrary.
+            // The other side is a matrix, or both sides are one vector-valued
+            // instruction apiece, so this one may be arbitrary.
             return new DotProductContext(
                 new GroupNode(dot.X.Inputs[0], dot.X.Inputs[1], dot.X.Inputs[2], dFactor),
                 new GroupNode(dot.Y.Inputs[0], dot.Y.Inputs[1], dot.Y.Inputs[2], wFactor));

@@ -196,7 +196,7 @@ public class SelfUpdatingBranchJoinTests
                 string path = Path.Combine(TestContext.CurrentContext.TestDirectory,
                     TestContext.CurrentContext.Test.ClassName.Split('.')[^1] + "_" + TestContext.CurrentContext.Test.MethodName + ".hlsl");
                 File.WriteAllText(path, hlsl);
-                string failure = RecompileTests.RunFxc("ps_3_0", path, path + ".fxo");
+                string failure = RecompileTests.RunFxc(shader.Profile, path, path + ".fxo");
                 Assert.That(failure, Is.Null);
                 if (failure == null)
                 {

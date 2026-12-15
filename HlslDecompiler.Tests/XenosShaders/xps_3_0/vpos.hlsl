@@ -7,5 +7,5 @@ struct PS_IN
 float4 main(PS_IN i) : COLOR
 {
 	float t0 = i.vface >= 0 ? i.vpos.x : -i.vpos.x;
-	return float4(abs(t0), abs(i.vpos.y), 2 * step(0, (1 / t0)) - 1, 1);
+	return float4(abs(t0), abs(i.vpos.y), 2 * step(0, 1 / t0) - 1, 1);
 }

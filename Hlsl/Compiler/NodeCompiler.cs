@@ -1165,13 +1165,18 @@ public sealed class NodeCompiler
     }
 
     /// <summary>
-    /// An if's or a loop's condition. A cmp is its test against zero, not the
-    /// select its branches make: `if (v >= 0)`, not `if (step(0, v))`. The step
-    /// recovery is for values (see <see cref="CompileOperation"/>).
+    /// An if's or a loop's condition. A cmp that selects a nonzero constant where
+    /// v >= 0 and zero elsewhere is its test against zero, not the select its
+    /// branches make: `if (v >= 0)`, not `if (step(0, v))`. The step recovery is
+    /// for values (see <see cref="CompileOperation"/>). Any other cmp is truthy
+    /// as its selected value is, so it stays the select.
     /// </summary>
     public string CompilePredicate(List<HlslTreeNode> components)
     {
-        if (components.All(c => c is CompareOperation))
+        if (components.All(c => c is CompareOperation select
+            && select.GreaterEqualValue is ConstantNode { Value: not 0 } taken
+            && !float.IsNaN(taken.Value)
+            && ConstantMatcher.IsZero(select.LessValue)))
         {
             return HalfDifferenceCondition(components) ?? $"{CompileCondition(components)} >= 0";
         }
@@ -2256,7 +2261,7 @@ public sealed class NodeCompiler
         }
         // Each part is one argument among commas: the brackets a nested sum gets
         // are not needed there.
-        return $"{type}{components.Count}({string.Join(", ", parts.Select(part => IsBracketed(part) ? part[1..^1] : part))})";
+        return $"{type}{components.Count}({string.Join(", ", parts.Select(Unbracketed))})";
     }
 
     /// <summary>
@@ -5062,6 +5067,9 @@ public sealed class NodeCompiler
     /// <summary>
     /// ps_3_0 cmp v, 1, 0 is `v >= 0 ? 1 : 0`, which is step(0, v). A cmp printed
     /// as a predicate never gets here: CompilePredicate writes its test.
+    /// A tested difference is its two sides, `step(b, a)` for `a - b`: fxc
+    /// compiles a step at full precision whatever its operands, but a written
+    /// `a - b` of halves as an add_pp (see <see cref="HalfDifferenceCondition"/>).
     /// </summary>
     private string TryCompileStep(List<HlslTreeNode> components)
     {
@@ -5071,8 +5079,18 @@ public sealed class NodeCompiler
         {
             return null;
         }
-        return $"step(0, {Compile(components.Select(c => c.Inputs[0]))})";
+        List<HlslTreeNode> tested = [.. components.Select(c => c.Inputs[0])];
+        if (tested.All(t => t is SubtractOperation))
+        {
+            string edge = Compile(tested.Select(t => ((SubtractOperation)t).Subtrahend), components.Count);
+            string value = Compile(tested.Select(t => ((SubtractOperation)t).Minuend), components.Count);
+            return $"step({Unbracketed(edge)}, {Unbracketed(value)})";
+        }
+        return $"step(0, {Unbracketed(Compile(tested))})";
     }
+
+    // An argument among commas needs no brackets of its own.
+    private static string Unbracketed(string text) => IsBracketed(text) ? text[1..^1] : text;
 
     /// <summary>
     /// any() and all() as shader model 3 selects on them, with cmp, which tests

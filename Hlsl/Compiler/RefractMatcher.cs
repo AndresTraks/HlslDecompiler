@@ -181,6 +181,9 @@ public static class RefractMatcher
                     return Input(0) is double condition ? (condition != 0 ? Input(1) : Input(2)) : null;
                 case GreaterEqualOperation:
                     return Input(0) is double left && Input(1) is double right ? (left >= right ? 1 : 0) : null;
+                case StepOperation:
+                    // step(edge, x) is `x >= edge ? 1 : 0`.
+                    return Input(0) is double edge && Input(1) is double stepped ? (stepped >= edge ? 1 : 0) : null;
                 case ComparisonNode { IsInteger: false } comparison:
                     {
                         if (Input(0) is not double a || Input(1) is not double b)

@@ -58,8 +58,8 @@ public class LoopCarriedOneSidedIfTests
             	float t1 = texcoord.x;
             	float4 t2 = texcoord;
             	float t3 = 0;
-            	float t0 = texcoord.z >= 0 ? 1 : 0;
-            	float t4 = (texcoord.y >= 0 ? 1 : 0) * t0;
+            	float t0 = step(0, texcoord.z);
+            	float t4 = step(0, texcoord.y) * t0;
             	if (t4 != 0) {
             		t1 = t1 + 1;
             	}
@@ -111,8 +111,8 @@ public class LoopCarriedOneSidedIfTests
         SelfUpdatingBranchJoinTests.AssertDecompiles(shader, """
             float4 main(float4 texcoord : TEXCOORD) : COLOR
             {
-            	float t0 = texcoord.y >= 0 ? 1 : 0;
-            	float t1 = texcoord.z >= 0 ? 1 : 0;
+            	float t0 = step(0, texcoord.y);
+            	float t1 = step(0, texcoord.z);
             	float2 t2 = texcoord.xz;
             	for (int i = 0; i < 255 && t0 != 0; i++) {
             		if (t0 != 0) {
@@ -158,7 +158,7 @@ public class LoopCarriedOneSidedIfTests
             float4 main(float4 texcoord : TEXCOORD) : COLOR
             {
             	float t0 = texcoord.x;
-            	float t1 = (texcoord.y >= 0 ? 1 : 0) * (texcoord.z >= 0 ? 1 : 0);
+            	float t1 = step(0, texcoord.y) * step(0, texcoord.z);
             	if (t1 != 0) {
             		t0 = t0 + 1;
             	}

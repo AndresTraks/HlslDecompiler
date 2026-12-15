@@ -207,6 +207,7 @@ public class TemplateMatcher
                 new TrigonometricQuotientTemplate(),
                 new LinearInterpolateTemplate(),
                 new FloatingModuloTemplate(this),
+                new FloatingModuloOneTemplate(this),
                 new IsNotANumberTemplate(),
                 new FloatClassTemplate(),
                 new SmoothStepTemplate(),

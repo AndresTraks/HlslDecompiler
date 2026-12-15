@@ -1164,6 +1164,20 @@ public sealed class NodeCompiler
             : condition;
     }
 
+    /// <summary>
+    /// An if's or a loop's condition. A cmp is its test against zero, not the
+    /// select its branches make: `if (v >= 0)`, not `if (step(0, v))`. The step
+    /// recovery is for values (see <see cref="CompileOperation"/>).
+    /// </summary>
+    public string CompilePredicate(List<HlslTreeNode> components)
+    {
+        if (components.All(c => c is CompareOperation))
+        {
+            return HalfDifferenceCondition(components) ?? $"{CompileCondition(components)} >= 0";
+        }
+        return Compile(components);
+    }
+
     // A full-precision `a - b` of halves tested by a cmp, written `a >= b`: fxc
     // compiles a comparison at full precision whatever its operands, but
     // `a - b >= 0` as an add_pp.
@@ -3088,6 +3102,10 @@ public sealed class NodeCompiler
                     if (TryCompileLaneSelect(components) is string laneSelect)
                     {
                         return laneSelect;
+                    }
+                    if (TryCompileStep(components) is string step)
+                    {
+                        return step;
                     }
                     var value1 = HalfDifferenceCondition(components) ?? $"{CompileCondition(components)} >= 0";
                     var value2 = Compile(components.Select(g => g.Inputs[1]), components.Count);
@@ -5039,6 +5057,21 @@ public sealed class NodeCompiler
         return node is SaturateOperation or AbsoluteOperation
             || (node is MaximumOperation maximum
                 && (maximum.Value1 is ConstantNode { Value: 0 } || maximum.Value2 is ConstantNode { Value: 0 }));
+    }
+
+    /// <summary>
+    /// ps_3_0 cmp v, 1, 0 is `v >= 0 ? 1 : 0`, which is step(0, v). A cmp printed
+    /// as a predicate never gets here: CompilePredicate writes its test.
+    /// </summary>
+    private string TryCompileStep(List<HlslTreeNode> components)
+    {
+        if (!components.All(c => c is CompareOperation select
+            && ConstantMatcher.IsOne(select.GreaterEqualValue)
+            && ConstantMatcher.IsZero(select.LessValue)))
+        {
+            return null;
+        }
+        return $"step(0, {Compile(components.Select(c => c.Inputs[0]))})";
     }
 
     /// <summary>

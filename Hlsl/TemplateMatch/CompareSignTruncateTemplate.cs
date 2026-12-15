@@ -47,6 +47,17 @@ public class CompareSignTruncateTemplate : NodeTemplate<AddOperation>
         {
             return new TruncateOperation(floor.Value);
         }
+        // trunc from two multiplied selects: fxc's ps_3_0 writes the two tests as
+        // `(x >= 0 ? 0 : 1) * (-frac(x) >= 0 ? 0 : 1) + floor(x)`.
+        if (second is FloorOperation multipliedFloor
+            && first is MultiplyOperation multiply
+            && IsSelect(multiply.Factor1, out HlslTreeNode factor1, ConstantMatcher.IsZero, ConstantMatcher.IsOne)
+            && IsSelect(multiply.Factor2, out HlslTreeNode factor2, ConstantMatcher.IsZero, ConstantMatcher.IsOne)
+            && ((IsNegativeTest(factor1, multipliedFloor.Value) && IsFractionTest(factor2, multipliedFloor.Value))
+                || (IsFractionTest(factor1, multipliedFloor.Value) && IsNegativeTest(factor2, multipliedFloor.Value))))
+        {
+            return new TruncateOperation(multipliedFloor.Value);
+        }
         return null;
     }
 

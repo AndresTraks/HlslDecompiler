@@ -1449,7 +1449,7 @@ public class HlslAstWriter : HlslWriter
             // Through CompileAssignment so the header declares the counter only if
             // nothing above does; a second declaration shadows it (X3078).
             string initializer = CompileAssignment([Reduce(loop.Initializer)]).TrimEnd(';');
-            string condition = _compiler.Compile(Reduce(loop.ContinueCondition));
+            string condition = _compiler.CompilePredicate([Reduce(loop.ContinueCondition)]);
             string increment = _compiler.Compile(Reduce(loop.Increment)).TrimEnd(';');
             WriteLine($"for ({initializer}; {condition}; {increment}) {{");
         }
@@ -1457,7 +1457,7 @@ public class HlslAstWriter : HlslWriter
             && TryGetExitTest(loop, out HlslTreeNode whileCondition, out IStatement[] whileExitTest))
         {
             // fxc's rep for a while loop: a break opening it is the condition again.
-            WriteLine($"while ({_compiler.Compile(Reduce(whileCondition))}) {{");
+            WriteLine($"while ({_compiler.CompilePredicate([Reduce(whileCondition)])}) {{");
             body = [.. loop.Body.Where(statement => !whileExitTest.Contains(statement))];
         }
         else if (loop.RepeatCount is uint || loop.RepeatCountNode != null)
@@ -1472,7 +1472,7 @@ public class HlslAstWriter : HlslWriter
             if (TryGetExitTest(loop, out HlslTreeNode exitCondition, out IStatement[] exitTest)
                 || TryGetTrailingExitTest(loop, out exitCondition, out exitTest))
             {
-                string exit = _compiler.Compile(Reduce(exitCondition));
+                string exit = _compiler.CompilePredicate([Reduce(exitCondition)]);
                 condition += exit.Contains("||") ? $" && ({exit})" : $" && {exit}";
                 body = [.. loop.Body.Where(statement => !exitTest.Contains(statement))];
             }
@@ -1487,7 +1487,7 @@ public class HlslAstWriter : HlslWriter
         {
             // A break at the top as the while condition recompiles to one breakc,
             // not if/break/endif.
-            string condition = _compiler.Compile(Reduce(continueCondition));
+            string condition = _compiler.CompilePredicate([Reduce(continueCondition)]);
             WriteLine($"while ({condition}) {{");
             body = [.. loop.Body.Where(statement => !exitTest.Contains(statement))];
         }
@@ -1792,7 +1792,7 @@ public class HlslAstWriter : HlslWriter
         }
         else
         {
-            string comparison = _compiler.Compile(Reduce(comparisonNode));
+            string comparison = _compiler.CompilePredicate([Reduce(comparisonNode)]);
             WriteLine($"if ({comparison}) {{");
             indent += "\t";
             WriteLine($"{keyword};");
@@ -1832,7 +1832,7 @@ public class HlslAstWriter : HlslWriter
         {
             WriteLine("[branch]");
         }
-        string condition = _compiler.Compile(tested);
+        string condition = _compiler.CompilePredicate(tested);
         // An if that only returns is written `if (c) return a;`. The body goes to a
         // buffer first to see if it is one line, so it is compiled once.
         if (falseBody == null && trueBody.Count == 1 && trueBody[0] is ReturnStatement { Comparison: null })
@@ -2050,7 +2050,7 @@ public class HlslAstWriter : HlslWriter
         WriteSharedSubexpressions(roots);
         string condition = returnStatement.Comparison == null
             ? null
-            : _compiler.Compile(Reduce(returnStatement.Comparison));
+            : _compiler.CompilePredicate([Reduce(returnStatement.Comparison)]);
         string compiled = _compiler.CompileAsFloat(roots[0]);
         WriteLine(condition == null
             ? $"return {compiled};"
@@ -2100,7 +2100,7 @@ public class HlslAstWriter : HlslWriter
 
         string condition = returnStatement.Comparison == null
             ? null
-            : _compiler.Compile(Reduce(returnStatement.Comparison));
+            : _compiler.CompilePredicate([Reduce(returnStatement.Comparison)]);
 
         // Compute and geometry shaders return void (`return o;` in a GS is X3079).
         if (_registers.MethodOutputRegisters.Count == 0 || _shader.Type == ShaderType.Geometry)

@@ -16,7 +16,7 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 			t0.w = t0.x >= 0 ? t0.w : -20;
 		}
 	}
-	float t2 = t0.w >= 0 ? 1 : 0;
+	float t2 = step(0, t0.w);
 	if ((t1 == 0 ? 0.0 : 1.0) != 0) {
 		if (t2 != 0) {
 			float3 t3 = t0.yxz + stepPerIteration.xyz;

@@ -82,7 +82,10 @@ public class ArcCosineTemplate : NodeTemplate<AddOperation>
         return multiply.Factor2 is ConstantNode { Value: -2f } && ReferenceEquals(multiply.Factor1, product);
     }
 
-    /// <summary>slt x, -x: the value the sign is taken of.</summary>
+    /// <summary>
+    /// The value the sign is taken of: `slt x, -x` in a vertex shader, and
+    /// `cmp x, 0, 1` in a pixel shader, which has no slt.
+    /// </summary>
     private static HlslTreeNode TryGetSignTest(HlslTreeNode node)
     {
         if (node is SignLessOperation less
@@ -90,6 +93,12 @@ public class ArcCosineTemplate : NodeTemplate<AddOperation>
             && ReferenceEquals(less.Inputs[0], negated.Value))
         {
             return less.Inputs[0];
+        }
+        if (node is CompareOperation select
+            && ConstantMatcher.IsZero(select.GreaterEqualValue)
+            && ConstantMatcher.IsOne(select.LessValue))
+        {
+            return select.Value;
         }
         return null;
     }

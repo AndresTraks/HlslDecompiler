@@ -191,6 +191,8 @@ public class TemplateMatcher
                 new MaxOfPositiveAndNegativeTemplate(),
                 new TrigonometricRangeReductionTemplate(),
                 new CosinePolynomialTemplate(),
+                new ArcCosineTemplate(),
+                new ArcSineTemplate(),
                 new SignedDivideTemplate(this),
                 new SignTemplate(),
                 new FloorTemplate(),

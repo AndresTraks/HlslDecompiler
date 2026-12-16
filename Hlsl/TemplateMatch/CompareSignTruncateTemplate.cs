@@ -36,6 +36,14 @@ public class CompareSignTruncateTemplate : NodeTemplate<AddOperation>
         {
             return new SignOperation(value);
         }
+        // The mirror, sign(-x): one where x is not negative, minus one where -x is.
+        if (IsSelect(first, out HlslTreeNode mirrored, ConstantMatcher.IsZero, ConstantMatcher.IsOne)
+            && IsSelect(second, out HlslTreeNode mirrorNegated, ConstantMatcher.IsZero, ConstantMatcher.IsNegativeOne)
+            && mirrorNegated is NegateOperation { Value: var mirrorPositive }
+            && NodeGrouper.AreNodesEquivalent(mirrored, mirrorPositive))
+        {
+            return new SignOperation(new NegateOperation(mirrored));
+        }
         // trunc: one where x is negative and its fraction is not zero, the two
         // tests nested either way round.
         if (second is FloorOperation floor

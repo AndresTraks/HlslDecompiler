@@ -158,6 +158,7 @@ public class DecompileTests
     [TestCase("vs_3_0", "vertex_outputs")]
     [TestCase("vs_3_0", "vertex_texture")]
     [TestCase("vs_3_0", "cross_sign")]
+    [TestCase("vs_3_0", "asin_acos")]
     [TestCase("vs_3_0", "bool_branches")]
     [TestCase("vs_2_0", "distance_falloff")]
     [TestCase("vs_2_0", "light_tint")]

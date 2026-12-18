@@ -96,13 +96,11 @@ public class RoundTripCostTests
             + "(`min r2.xy, r1.ywyy, r1.xzxx`), the decompilation computes each "
             + "lane alone. What the fixture is for costs nothing: the selects "
             + "compared by `>=` are bracketed."),
-        ["ps_5_0/decal_clip_lanes"] = (43,
-            "Three instructions, the lane-split class: the w lane of one div is its "
-            + "own `t3 / t3`, and the box test's three lanes are rebuilt from "
-            + "scalars. What the fixture is for costs nothing: the clip's "
-            + "comparisons read only by `||` go into the if itself (46 as an int3, "
-            + "45 as bool3 = int3(...), 44 as bool3(...)), and the atlas cell is "
-            + "one float2 add."),
+        ["ps_5_0/decal_clip_lanes"] = (41,
+            "One instruction, the lane-split class: the w lane of one div is its "
+            + "own `t3 / t3`. What the fixture is for costs nothing: the clip's "
+            + "comparisons read only by `||` go into the if itself, and the atlas "
+            + "cell is one float2 add."),
         ["ps_5_0/parallax_while_and"] = (35,
             "One instruction: the loop steps the coordinate and samples at the new "
             + "one, and the decompilation samples at the step's expression "

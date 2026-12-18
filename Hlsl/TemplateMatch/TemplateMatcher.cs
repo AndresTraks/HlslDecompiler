@@ -178,6 +178,7 @@ public class TemplateMatcher
                 new SetComparisonTestedTemplate(),
                 new CompareConstantTemplate(),
                 new CompareNegativeWithZeroTemplate(),
+                new CompareShiftedWithZeroTemplate(),
                 new CompareAbsoluteWithZeroTemplate(),
                 new CompareAbsoluteEqualityTemplate(this),
                 new AddMaskTemplate(),

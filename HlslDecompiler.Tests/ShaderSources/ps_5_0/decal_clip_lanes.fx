@@ -26,7 +26,7 @@ float4 main(PS_IN i) : SV_Target
 	float t4 = t3 / t3;
 	float3 t0 = mul(float4(t1, depth.Load(t2).x, 1), (float4x3)invViewProj) / t3;
 	float2 t5 = float2(dot(float4(t0, t4), transpose(decalInv)[0]), dot(float4(t0, t4), transpose(decalInv)[2]));
-	if (0.5 - abs(t5.y) < 0 || 0.5 - abs(dot(float4(t0, t4), transpose(decalInv)[1])) < 0 || 0.5 - abs(t5.x) < 0) {
+	if (abs(t5.y) > 0.5 || abs(dot(float4(t0, t4), transpose(decalInv)[1])) > 0.5 || abs(t5.x) > 0.5) {
 		discard;
 	}
 	float2 t6 = (t5 + float2((float)(tile % tilesPerRow), (float)(tile / tilesPerRow)) + 0.5) / (float)tilesPerRow;

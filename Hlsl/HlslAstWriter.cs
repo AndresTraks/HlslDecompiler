@@ -160,7 +160,7 @@ public class HlslAstWriter : HlslWriter
         TempResolver resolver = TempResolver.Build(statements);
         _templateMatcher.TempResolver = resolver;
         ReduceAll(statements);
-        resolver.RemoveUnreadAssignments(statements);
+        resolver.RemoveUnreadAssignments(statements, _templateMatcher.Current);
 
         _linkageReturnRegister = returnRegister;
         WriteStatements(statements);

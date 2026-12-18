@@ -154,19 +154,21 @@ public class TempResolver
     /// Removes assignments a fold left unread. The variable's Outputs still list the
     /// replaced nodes, so liveness is asked from what statements write instead.
     /// </summary>
-    public void RemoveUnreadAssignments(IList<IStatement> statements)
+    public void RemoveUnreadAssignments(IList<IStatement> statements,
+        Func<HlslTreeNode, HlslTreeNode> current = null)
     {
         // Repeat: removing one dead assignment can leave another unread.
         bool removed;
         do
         {
-            removed = RemoveUnreadAssignments(statements, statements);
+            removed = RemoveUnreadAssignments(statements, statements, current);
         }
         while (removed);
     }
 
     // Liveness always needs the whole function, hence `all`.
-    private bool RemoveUnreadAssignments(IList<IStatement> statements, IList<IStatement> all)
+    private bool RemoveUnreadAssignments(IList<IStatement> statements, IList<IStatement> all,
+        Func<HlslTreeNode, HlslTreeNode> current)
     {
         bool removed = false;
         for (int i = statements.Count - 1; i >= 0; i--)
@@ -177,7 +179,7 @@ public class TempResolver
                 .Where(o => IsCandidate(statement, o.Key, o.Value))
                 .ToList())
             {
-                if (IsLive((TempAssignmentNode)value, all))
+                if (IsLive((TempAssignmentNode)value, all, current))
                 {
                     continue;
                 }
@@ -194,19 +196,19 @@ public class TempResolver
             switch (statement)
             {
                 case IfStatement ifStatement:
-                    removed |= RemoveUnreadAssignments(ifStatement.TrueBody, all);
+                    removed |= RemoveUnreadAssignments(ifStatement.TrueBody, all, current);
                     if (ifStatement.FalseBody != null)
                     {
-                        removed |= RemoveUnreadAssignments(ifStatement.FalseBody, all);
+                        removed |= RemoveUnreadAssignments(ifStatement.FalseBody, all, current);
                     }
                     break;
                 case LoopStatement loopStatement:
-                    removed |= RemoveUnreadAssignments(loopStatement.Body, all);
+                    removed |= RemoveUnreadAssignments(loopStatement.Body, all, current);
                     break;
                 case SwitchStatement switchStatement:
                     foreach (SwitchCase switchCase in switchStatement.Cases)
                     {
-                        removed |= RemoveUnreadAssignments(switchCase.Body, all);
+                        removed |= RemoveUnreadAssignments(switchCase.Body, all, current);
                     }
                     break;
             }
@@ -224,13 +226,14 @@ public class TempResolver
     // Whether anything the function writes reaches the variable, starting from every
     // root except the assignment itself. Its value counts too: a vector value shared
     // with a sibling component that is still written keeps it.
-    private bool IsLive(TempAssignmentNode assignment, IList<IStatement> statements)
+    private bool IsLive(TempAssignmentNode assignment, IList<IStatement> statements,
+        Func<HlslTreeNode, HlslTreeNode> current)
     {
         HashSet<HlslTreeNode> written = HlslTreeNode.NewNodeSet();
         var stack = new Stack<HlslTreeNode>();
         new StatementVisitor(statements).Visit(statement =>
         {
-            foreach (HlslTreeNode root in Roots(statement))
+            foreach (HlslTreeNode root in Roots(statement, current))
             {
                 if (!ReferenceEquals(root, assignment))
                 {
@@ -293,8 +296,10 @@ public class TempResolver
     /// <summary>
     /// The values a statement renders: its non-carried outputs and held nodes.
     /// </summary>
-    private static IEnumerable<HlslTreeNode> Roots(IStatement statement)
+    private static IEnumerable<HlslTreeNode> Roots(IStatement statement,
+        Func<HlslTreeNode, HlslTreeNode> current)
     {
+        HlslTreeNode Resolve(HlslTreeNode node) => current != null ? current(node) : node;
         switch (statement)
         {
             case AssignmentStatement assignment:
@@ -304,20 +309,20 @@ public class TempResolver
                     {
                         continue;
                     }
-                    yield return value;
+                    yield return Resolve(value);
                 }
                 break;
             case ReturnStatement returnValue:
                 // Carried entries too: the return prints them.
                 foreach (HlslTreeNode value in returnValue.Outputs.Values)
                 {
-                    yield return value;
+                    yield return Resolve(value);
                 }
                 break;
         }
         foreach (HlslTreeNode held in statement.HeldNodes)
         {
-            yield return held;
+            yield return Resolve(held);
         }
     }
 }

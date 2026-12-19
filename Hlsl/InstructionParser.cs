@@ -579,9 +579,13 @@ public class InstructionParser
                             destinationKeys[0].RegisterKey);
                         HlslTreeNode[] coordinates = [.. Enumerable.Range(0, dimensions)
                             .Select(component => GetInputs(instruction, component)[0])];
+                        // Each lane as written: a view narrower than four drops the
+                        // padding, which read as its twin would be one more reader.
+                        _readingLanesApart = true;
                         HlslTreeNode[] values = destinationKeys
                             .Select(key => GetInputs(instruction, key.ComponentIndex)[1])
                             .ToArray();
+                        _readingLanesApart = false;
                         SplitStoredDoubles(values);
                         RecordStoredType(instruction, values);
                         InsertStatement(new StoreTypedStatement(
@@ -2407,7 +2411,86 @@ public class InstructionParser
             return UnwrittenTemp(registerComponent)
                 ?? throw new InvalidOperationException($"No value for {registerComponent}");
         }
+        // A lane its instruction computed again beside an equal one is read as that
+        // one while it is still there.
+        if (!_readingLanesApart && _laneTwins.TryGetValue(output, out var twin)
+            && ActiveOutputs.TryGetValue(twin.Key, out HlslTreeNode held)
+            && ReferenceEquals(held, twin.Value))
+        {
+            return twin.Value;
+        }
         return output;
+    }
+
+    /// <summary>
+    /// Lanes one instruction computed the same (`add r1.xyz, -r0.xxxx, 1`, `iadd r0,
+    /// r0.xyxy, x`), each with the first such lane and its register. The lanes stay
+    /// apart in the registers, one node per lane written; readers read the first, so
+    /// it is one value: named once, and `imax r2, r0, -r0.zwzw` is max(a, -a).
+    /// </summary>
+    private bool _readingLanesApart;
+
+    private readonly Dictionary<HlslTreeNode, (RegisterComponentKey Key, HlslTreeNode Value)> _laneTwins =
+        new(ReferenceEqualityComparer.Instance);
+
+    private void RecordLaneTwins(Dictionary<RegisterComponentKey, HlslTreeNode> newOutputs)
+    {
+        var earlier = new List<KeyValuePair<RegisterComponentKey, HlslTreeNode>>();
+        foreach (var output in newOutputs.OrderBy(o => o.Key.ComponentIndex))
+        {
+            if (!output.Key.RegisterKey.IsTempRegister || output.Value is not Operation
+                || output.Value.SourceInstruction != _instructionPointer + 1
+                || _doubleValues.Contains(output.Value))
+            {
+                continue;
+            }
+            var first = earlier.FirstOrDefault(e => !ReferenceEquals(e.Value, output.Value)
+                && e.Key.RegisterKey.Equals(output.Key.RegisterKey)
+                && IsSameComputation(e.Value, output.Value));
+            if (first.Value != null)
+            {
+                _laneTwins[output.Value] = (first.Key, first.Value);
+            }
+            else
+            {
+                earlier.Add(output);
+            }
+        }
+    }
+
+    private static bool IsSameComputation(HlslTreeNode earlier, HlslTreeNode node)
+    {
+        return Operation.IsSameKind(earlier, node)
+            && earlier.ConsumesInteger == node.ConsumesInteger
+            && earlier.MinPrecision == node.MinPrecision
+            && earlier.Inputs.Count == node.Inputs.Count
+            && earlier.Inputs.Zip(node.Inputs).All(pair => IsSameRead(pair.First, pair.Second));
+    }
+
+    // The same operand read, though each lane built its own (`-cb0[0].x`). Only
+    // source modifiers over register reads: an indexed read keeps its lane
+    // outside its inputs.
+    private static bool IsSameRead(HlslTreeNode first, HlslTreeNode second)
+    {
+        if (ReferenceEquals(first, second))
+        {
+            return true;
+        }
+        if (first.SourceInstruction != 0 || second.SourceInstruction != 0)
+        {
+            return false;
+        }
+        if (first is RegisterInputNode input1 && second is RegisterInputNode input2)
+        {
+            return input1.RegisterComponentKey.Equals(input2.RegisterComponentKey);
+        }
+        if (first is ConstantNode constant1 && second is ConstantNode constant2)
+        {
+            return constant1.Value == constant2.Value && constant1.IntegerValue == constant2.IntegerValue;
+        }
+        return (first is NegateOperation && second is NegateOperation
+                || first is AbsoluteOperation && second is AbsoluteOperation)
+            && IsSameRead(first.Inputs[0], second.Inputs[0]);
     }
 
     /// <summary>
@@ -2493,6 +2576,7 @@ public class InstructionParser
             }
         }
 
+        RecordLaneTwins(newOutputs);
         foreach (var output in newOutputs)
         {
             SetActiveOutput(output.Key, output.Value);

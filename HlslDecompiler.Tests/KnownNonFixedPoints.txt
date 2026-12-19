@@ -48,7 +48,6 @@ reworded ps_4_0/index_and_scale
 reworded ps_4_0/loop_reused_register
 reworded ps_4_0/shadow_pcf
 reworded ps_4_1/cascade_shadow
-reworded ps_5_0/antialiased_lines
 reworded ps_5_0/any_not_all
 reworded ps_5_0/bit_scans
 reworded ps_5_0/depth_aware_blur
@@ -65,7 +64,6 @@ reworded ps_5_0/occlusion_kernel
 reworded ps_5_0/output_lanes_in_branches
 reworded ps_5_0/parallax_steps
 reworded ps_5_0/typed_view_load
-reworded ps_5_0/uint_texel_signed_max
 reworded ps_5_0/taa_neighbourhood_clamp
 reworded ps_5_0/edge_select_compare
 reworded vs_2_0/distance_falloff

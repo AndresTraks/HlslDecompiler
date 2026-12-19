@@ -85,6 +85,145 @@ public class StatementFinalizer
         SplitUncarriedLoopValues();
         CoalesceCopies();
         LocalizeDeadJoins();
+        ReuseNamedProducts();
+    }
+
+    /// <summary>
+    /// A product named once and computed again later in its scope, inside a sum,
+    /// reads the name: `t2 + L` for fxc's `mad r9, r3, r0.w, L` in a loop, beside
+    /// the `mul r4, r0.w, r3` named t2 before it, not `t0 * t3 + L`.
+    /// </summary>
+    private void ReuseNamedProducts()
+    {
+        var assignments = new Dictionary<TempVariableNode, List<(IStatement Statement, TempAssignmentNode Assignment)>>(
+            ReferenceEqualityComparer.Instance);
+        List<IStatement> all = [];
+        new StatementVisitor(_statements).Visit(statement =>
+        {
+            all.Add(statement);
+            foreach (HlslTreeNode output in statement.Outputs.Values)
+            {
+                if (output is TempAssignmentNode assignment
+                    && !(statement.Inputs.TryGetValue(
+                        statement.Outputs.First(o => ReferenceEquals(o.Value, output)).Key, out HlslTreeNode input)
+                        && ReferenceEquals(input, output)))
+                {
+                    if (!assignments.TryGetValue(assignment.TempVariable, out var list))
+                    {
+                        assignments[assignment.TempVariable] = list = [];
+                    }
+                    if (!list.Any(a => ReferenceEquals(a.Assignment, assignment)))
+                    {
+                        list.Add((statement, assignment));
+                    }
+                }
+            }
+        });
+        HlslTreeNode ValueOf(HlslTreeNode node) =>
+            node is TempVariableNode variable && assignments.TryGetValue(variable, out var list) && list.Count == 1
+                ? list[0].Assignment.Value
+                : node;
+        bool Same(HlslTreeNode a, HlslTreeNode b) =>
+            ReferenceEquals(a, b) || ReferenceEquals(ValueOf(a), ValueOf(b))
+            || (a is ConstantNode ca && b is ConstantNode cb && ca.Value == cb.Value);
+        static IEnumerable<HlslTreeNode> Roots(IStatement statement) =>
+            statement.Outputs.Values.Concat(statement.HeldNodes).Where(node => node != null);
+        static HashSet<HlslTreeNode> ReachableFrom(IEnumerable<IStatement> statements)
+        {
+            HashSet<HlslTreeNode> seen = HlslTreeNode.NewNodeSet();
+            Stack<HlslTreeNode> stack = new(statements.SelectMany(Roots));
+            while (stack.Count != 0)
+            {
+                HlslTreeNode node = stack.Pop();
+                if (seen.Add(node))
+                {
+                    foreach (HlslTreeNode input in node.Inputs)
+                    {
+                        stack.Push(input);
+                    }
+                }
+            }
+            return seen;
+        }
+
+        foreach ((TempVariableNode variable, var list) in assignments)
+        {
+            if (list.Count != 1 || list[0].Assignment.Value is not MultiplyOperation product
+                || product.Inputs.Count != 2 || variable.IsInteger
+                || FindPlace(_statements, list[0].Statement) is not (IList<IStatement> body, int index))
+            {
+                continue;
+            }
+            List<IStatement> inScope = [];
+            new StatementVisitor([.. body.Skip(index + 1)]).Visit(inScope.Add);
+            HashSet<IStatement> scoped = new(inScope, ReferenceEqualityComparer.Instance);
+            HashSet<HlslTreeNode> outside = ReachableFrom(all.Where(statement => !scoped.Contains(statement)));
+            List<MultiplyOperation> again = [.. ReachableFrom(inScope).OfType<MultiplyOperation>()
+                .Where(other => !ReferenceEquals(other, product) && !outside.Contains(other)
+                    && other.Inputs.Count == 2
+                    && other.Outputs.Count != 0
+                    && other.Outputs.All(reader => reader is AddOperation or SubtractOperation)
+                    && ((Same(other.Inputs[0], product.Inputs[0]) && Same(other.Inputs[1], product.Inputs[1]))
+                        || (Same(other.Inputs[0], product.Inputs[1]) && Same(other.Inputs[1], product.Inputs[0]))))];
+            bool SameFactors(HlslTreeNode a, HlslTreeNode b) =>
+                (Same(a, product.Inputs[0]) && Same(b, product.Inputs[1]))
+                || (Same(a, product.Inputs[1]) && Same(b, product.Inputs[0]));
+            // fxc's mad: the product read again as one, `a * b + c` becomes `t + c`.
+            List<MultiplyAddOperation> fused = [.. ReachableFrom(inScope).OfType<MultiplyAddOperation>()
+                .Where(mad => !outside.Contains(mad) && mad.Outputs.Count != 0
+                    && SameFactors(mad.Factor1, mad.Factor2))];
+            foreach (MultiplyAddOperation mad in fused)
+            {
+                var sum = new AddOperation(variable, mad.Addend)
+                {
+                    SourceInstruction = mad.SourceInstruction,
+                    SourceComponent = mad.SourceComponent,
+                    MinPrecision = mad.MinPrecision,
+                };
+                foreach (HlslTreeNode reader in mad.Outputs.ToList())
+                {
+                    for (int i = 0; i < reader.Inputs.Count; i++)
+                    {
+                        if (ReferenceEquals(reader.Inputs[i], mad))
+                        {
+                            reader.Inputs[i] = sum;
+                            sum.Outputs.Add(reader);
+                        }
+                    }
+                }
+                mad.Outputs.Clear();
+                foreach (HlslTreeNode input in mad.Inputs)
+                {
+                    input.Outputs.Remove(mad);
+                }
+                foreach (IStatement statement in inScope)
+                {
+                    foreach (var map in new[] { statement.Inputs, statement.Outputs })
+                    {
+                        foreach (var entry in map.Where(e => ReferenceEquals(e.Value, mad)).ToList())
+                        {
+                            map[entry.Key] = sum;
+                        }
+                    }
+                    statement.ReplaceHeldNode(mad, sum);
+                }
+            }
+            foreach (MultiplyOperation other in again)
+            {
+                foreach (HlslTreeNode reader in other.Outputs.ToList())
+                {
+                    for (int i = 0; i < reader.Inputs.Count; i++)
+                    {
+                        if (ReferenceEquals(reader.Inputs[i], other))
+                        {
+                            reader.Inputs[i] = variable;
+                            variable.Outputs.Add(reader);
+                        }
+                    }
+                    other.Outputs.Remove(reader);
+                }
+            }
+        }
     }
 
     /// <summary>

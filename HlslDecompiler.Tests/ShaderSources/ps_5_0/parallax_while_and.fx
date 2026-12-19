@@ -28,7 +28,7 @@ float4 main(PS_IN i) : SV_Target
 		t5 = t5 + t0 * -t1;
 		t4 = float2(t0 + t4.x, height.SampleLevel(s, t5, 0).x);
 	}
-	float t6 = height.SampleLevel(s, t0 * t1 + t5, 0).x;
+	float t6 = height.SampleLevel(s, t3 + t5, 0).x;
 	float t7 = (t4.y - t4.x) / (t4.y - t4.x - (t6 - t4.x + t0));
 	return albedo.Sample(s, t3 * t7 + t5);
 }

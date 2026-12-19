@@ -18,12 +18,13 @@ PS_OUT main(PS_IN i)
 	PS_OUT o;
 
 	float2 t0 = i.texcoord.xy / i.texcoord.w;
-	float2 t1 = float2(0.5 * t0.x, 0.25 * t0.y + 2);
-	float3 t2 = i.texcoord3.xyw;
-	float4 t3 = tex2D(s1, i.texcoord1.xy / i.texcoord1.z);
-	clip(t3.xyz);
-	o.color = float4(2 * t2 + t3.xyz, t3.w);
-	o.depth = t1.y == 0 ? 1 : t1.x / t1.y;
+	float t1 = 0.5 * t0.x;
+	float t2 = 0.25 * t0.y + 2;
+	float3 t3 = i.texcoord3.xyw;
+	float4 t4 = tex2D(s1, i.texcoord1.xy / i.texcoord1.z);
+	clip(t4.xyz);
+	o.color = float4(2 * t3 + t4.xyz, t4.w);
+	o.depth = t2 == 0 ? 1 : t1 / t2;
 
 	return o;
 }

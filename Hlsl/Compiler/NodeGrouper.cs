@@ -110,6 +110,23 @@ public class NodeGrouper
         return false;
     }
 
+    // Whether one instruction reads both variables, or a reader is not an
+    // instruction's (a copy, a phi) and might. Lanes one instruction wrote, or
+    // written more than once, are read together as far as this can tell.
+    private static bool ReadTogether(TempVariableNode variable1, TempVariableNode variable2)
+    {
+        if (variable1.WritingInstructions.Count != 1 || variable2.WritingInstructions.Count != 1
+            || variable1.WritingInstructions.Contains(0) || variable2.WritingInstructions.Contains(0)
+            || variable1.WritingInstructions.SetEquals(variable2.WritingInstructions)
+            || variable1.Outputs.Count == 0 || variable2.Outputs.Count == 0
+            || variable1.Outputs.Concat(variable2.Outputs).Any(reader => reader.SourceInstruction == 0))
+        {
+            return true;
+        }
+        HashSet<int> instructions = [.. variable1.Outputs.Select(reader => reader.SourceInstruction)];
+        return variable2.Outputs.Any(reader => instructions.Contains(reader.SourceInstruction));
+    }
+
     // Whether children differ at most by component index, so `a.x + b.x` and
     // `a.y + b.y` combine into `a.xy + b.xy`.
     public bool CanGroupComponents(HlslTreeNode node1, HlslTreeNode node2, bool allowMatrixColumn = false)
@@ -209,6 +226,13 @@ public class NodeGrouper
             {
                 return false;
             }
+            // Lanes no instruction reads together were values of their own, packed
+            // in one register: `float3(uv, depth)` for a uv tested and a depth biased.
+            if (!HlslTreeNode.IsSameInstruction(assignment1.Value, assignment2.Value)
+                && !ReadTogether(assignment1.TempVariable, assignment2.TempVariable))
+            {
+                return false;
+            }
             // Unnumbered variables compare equal, so differing types must be checked.
             if (assignment1.TempVariable.IsInteger != assignment2.TempVariable.IsInteger
                 || assignment1.TempVariable.IsBits != assignment2.TempVariable.IsBits
@@ -225,7 +249,8 @@ public class NodeGrouper
             // this group must not join an integer to a float (int and uint may share).
             return tempVariable1.DeclarationIndex == tempVariable2.DeclarationIndex
                 && (tempVariable1.DeclarationIndex != null
-                    || (tempVariable1.IsInteger == tempVariable2.IsInteger
+                    || (ReadTogether(tempVariable1, tempVariable2)
+                        && tempVariable1.IsInteger == tempVariable2.IsInteger
                         && tempVariable1.IsDouble == tempVariable2.IsDouble
                         && tempVariable1.IsBool == tempVariable2.IsBool));
         }

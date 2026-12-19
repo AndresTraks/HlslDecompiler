@@ -1919,7 +1919,7 @@ public sealed class NodeCompiler
         {
             return null;
         }
-        // A lane alone was multiplied by zero: by the offset's lane in the base's place.
+        // A lane alone was multiplied by zero.
         List<string> offsetParts = [.. offsets.Select(o => o == null ? null : Compile([o]))];
         string offsetName = offsetParts.Select(part => part == null ? null
             : System.Text.RegularExpressions.Regex.Match(part, @"^([A-Za-z_]\w*)\.[xyzw]$") is { Success: true } m
@@ -1928,9 +1928,16 @@ public sealed class NodeCompiler
         {
             return null;
         }
+        // Its lanes in the result's places, `.xy` for two lanes, so the zero's
+        // lane is known; fxc's mad read the offset that way.
         for (int k = 0; k < offsetParts.Count; k++)
         {
-            offsetParts[k] ??= $"{offsetName}.{baseSwizzle[k]}";
+            string inPlace = $"{offsetName}.{"xyzw"[k]}";
+            if (offsetParts[k] != null && offsetParts[k] != inPlace)
+            {
+                return null;
+            }
+            offsetParts[k] = inPlace;
         }
         if (SwizzleOfOneName(offsetParts) is not (string offsetVector, string offsetSwizzle)
             || offsetVector != offsetName || offsetName == baseName)

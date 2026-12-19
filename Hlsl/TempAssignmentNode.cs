@@ -10,7 +10,17 @@ public class TempAssignmentNode : HlslTreeNode, IHasComponentIndex
         TempVariable = tempVariable;
     }
 
-    public TempVariableNode TempVariable { get; set; }
+    public TempVariableNode TempVariable
+    {
+        get => _tempVariable;
+        set
+        {
+            _tempVariable = value;
+            value?.WritingInstructions.Add(Value.SourceInstruction);
+        }
+    }
+
+    private TempVariableNode _tempVariable;
 
     public HlslTreeNode Value => Inputs[0];
     public int ComponentIndex => TempVariable.ComponentIndex;

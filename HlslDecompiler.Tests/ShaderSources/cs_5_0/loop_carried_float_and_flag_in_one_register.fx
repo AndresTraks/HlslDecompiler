@@ -30,22 +30,24 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	float t2 = Luma.Load(int3(t1, t0.y, 0)).x - Luma.Load(int3(t0, 0)).x;
 	float2 t3 = (float2)t0;
 	float t4 = (float)sign(t2);
-	float4 t5 = float4(0.25 * abs(t2), 0.00196850393 * (float)(Work.Load(sv_dispatchthreadid.x).x & 254), t3.x + (float)(Work.Load(sv_dispatchthreadid.x).x & 1), t3.y + 0.5);
-	float t6 = Luma.Load(int3(t1, t0.y, 0)).x + Luma.Load(int3(t0, 0)).x;
-	float2 t7 = float2(22.5, 0);
-	float2 t8 = float2(22.5, 0);
-	for (uint t9 = 0; t9 < 7; t9 = t9 + 1) {
-		float t10 = Luma.SampleLevel(S, float2(t5.z * Step.x, icb[t9].x * Step.y + t5.w * Step.y), 0).x;
-		float t11 = -0.5 * t6 + t10;
-		bool t12 = abs(t11) >= t5.x && icb[t9].x < t8.x;
-		float t13 = Luma.SampleLevel(S, float2(t5.z * Step.x, t5.w * Step.y - icb[t9].x * Step.y), 0).x;
-		float t14 = -0.5 * t6 + t13;
-		bool t15 = abs(t14) >= t5.x && icb[t9].x < t7.x;
-		t7 = t15 ? float2(icb[t9].x, asfloat(t4 == (float)sign(t14) ? -1 : 0)) : t7;
-		t8 = t12 ? float2(icb[t9].x, asfloat(t4 == (float)sign(t11) ? -1 : 0)) : t8;
+	float t5 = 0.25 * abs(t2);
+	float t6 = 0.00196850393 * (float)(Work.Load(sv_dispatchthreadid.x).x & 254);
+	float2 t7 = t3 + float2((float)(Work.Load(sv_dispatchthreadid.x).x & 1), 0.5);
+	float t8 = Luma.Load(int3(t1, t0.y, 0)).x + Luma.Load(int3(t0, 0)).x;
+	float2 t9 = float2(22.5, 0);
+	float2 t10 = float2(22.5, 0);
+	for (uint t11 = 0; t11 < 7; t11 = t11 + 1) {
+		float t12 = Luma.SampleLevel(S, float2(t7.x * Step.x, icb[t11].x * Step.y + t7.y * Step.y), 0).x;
+		float t13 = -0.5 * t8 + t12;
+		bool t14 = abs(t13) >= t5 && icb[t11].x < t10.x;
+		float t15 = Luma.SampleLevel(S, float2(t7.x * Step.x, t7.y * Step.y - icb[t11].x * Step.y), 0).x;
+		float t16 = -0.5 * t8 + t15;
+		bool t17 = abs(t16) >= t5 && icb[t11].x < t9.x;
+		t9 = t17 ? float2(icb[t11].x, asfloat(t4 == (float)sign(t16) ? -1 : 0)) : t9;
+		t10 = t14 ? float2(icb[t11].x, asfloat(t4 == (float)sign(t13) ? -1 : 0)) : t10;
 	}
-	float t16 = max(t5.y, asfloat(asint(0.5 - min(t7.x, t8.x) / (t7.x + t8.x)) & asint(t7.x < t8.x ? t7.y : t8.y)));
-	if (t16 > 0.00999999978) {
-		Out[t0] = lerp(Src.Load(int3(t0, 0)).xyz, Queue.Load(sv_dispatchthreadid.x).xyz, t16);
+	float t18 = max(t6, asfloat(asint(0.5 - min(t9.x, t10.x) / (t9.x + t10.x)) & asint(t9.x < t10.x ? t9.y : t10.y)));
+	if (t18 > 0.00999999978) {
+		Out[t0] = lerp(Src.Load(int3(t0, 0)).xyz, Queue.Load(sv_dispatchthreadid.x).xyz, t18);
 	}
 }

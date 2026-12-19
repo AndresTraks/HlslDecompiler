@@ -10,6 +10,10 @@ public class TempVariableNode : HlslTreeNode, IHasComponentIndex
 
     public bool IsInteger { get; set; }
 
+    // The instructions whose values are assigned to it (0 for none's), so a
+    // register's lanes written apart can be told from one instruction's.
+    public System.Collections.Generic.HashSet<int> WritingInstructions { get; } = [];
+
     // HLSL takes signedness of `<` and `>>` from the operand type, so values used
     // only unsigned are declared uint.
     public bool IsUnsigned { get; set; }

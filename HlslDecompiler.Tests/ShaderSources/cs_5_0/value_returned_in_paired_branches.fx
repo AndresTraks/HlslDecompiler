@@ -37,5 +37,5 @@ void main(uint sv_groupindex : SV_GroupIndex)
 			t3 = (uint3)t1 * (64 - icb[t0.x].z) + t2 * icb[t0.x].z + 32 >> 6;
 		}
 	}
-	o[sv_groupindex] = (t3.x | (t3.y * 256)) | (t3.z * 65536);
+	o[sv_groupindex] = (t3.x | (t3.y << 8)) | (t3.z << 16);
 }

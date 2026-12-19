@@ -49,5 +49,5 @@ void main(uint sv_groupindex : SV_GroupIndex)
 		t1 = 255;
 	}
 	int t4 = t3.z & 3;
-	o[sv_groupindex] = ((((t4 == 1 ? t3.y : t4 == 2 ? t1 : t3.y) * 256) | (t4 == 1 ? t1 : t3.z)) | ((t4 == 1 ? t3.x : t4 == 2 ? t3.x : t4 == 3 ? t1 : t3.x) * 65536)) | ((t4 == 1 ? t3.z : t4 == 2 ? t3.y : t4 == 3 ? t3.x : t1) * 16777216);
+	o[sv_groupindex] = ((((t4 == 1 ? t3.y : t4 == 2 ? t1 : t3.y) << 8) | (t4 == 1 ? t1 : t3.z)) | ((t4 == 1 ? t3.x : t4 == 2 ? t3.x : t4 == 3 ? t1 : t3.x) << 16)) | ((t4 == 1 ? t3.z : t4 == 2 ? t3.y : t4 == 3 ? t3.x : t1) << 24);
 }

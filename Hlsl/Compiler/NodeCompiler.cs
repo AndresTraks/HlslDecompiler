@@ -1333,7 +1333,15 @@ public sealed class NodeCompiler
             && amount[0] is ConstantNode shift
             && amount.All(a => a is ConstantNode c && c.Value == shift.Value)
             && shift.Value >= 0 && shift.Value < 31
-            && shift.Value == (int)shift.Value;
+            && shift.Value == (int)shift.Value
+            && !components.All(IsPackedBits);
+    }
+
+    // Shifted into place for a bitwise op: packing, `x | y << 16`, not `y * 65536`.
+    private static bool IsPackedBits(HlslTreeNode shift)
+    {
+        return shift.Outputs.Count != 0
+            && shift.Outputs.All(reader => reader is BitwiseOrOperation or BitwiseAndOperation or BitwiseXorOperation);
     }
 
     // A comparison, or a constant all ones or all zeroes.

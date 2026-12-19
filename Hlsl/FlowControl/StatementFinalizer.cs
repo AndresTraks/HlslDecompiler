@@ -215,10 +215,20 @@ public class StatementFinalizer
                     .Where(assignment => Unmoved(assignment.Value) is TempVariableNode source
                         && !ReferenceEquals(source, assignment.TempVariable))
                     .Select(assignment => (assignment.TempVariable, (TempVariableNode)Unmoved(assignment.Value)))];
-                if (copies.Count == 0
-                    || !copies.All(copy => CanCoalesce(copy.Copy, copy.Source, statement, statements, liveness))
-                    || SplitsAVector([.. copies.Select(copy => copy.Copy)], statement, statements)
-                    || SplitsAVector([.. copies.Select(copy => copy.Source)], statement, statements))
+                // The copies that can merge do, though others beside them cannot.
+                copies = [.. copies.Where(copy => CanCoalesce(copy.Copy, copy.Source, statement, statements, liveness))];
+                bool SplitsNone(List<(TempVariableNode Copy, TempVariableNode Source)> merging)
+                {
+                    return !SplitsAVector([.. merging.Select(copy => copy.Copy)], statement, statements)
+                        && !SplitsAVector([.. merging.Select(copy => copy.Source)], statement, statements);
+                }
+                // Else each on its own: a scalar copied beside a vector some of whose
+                // lanes cannot merge.
+                if (!SplitsNone(copies))
+                {
+                    copies = [.. copies.Where(copy => SplitsNone([copy]))];
+                }
+                if (copies.Count == 0)
                 {
                     continue;
                 }
@@ -359,7 +369,10 @@ public class StatementFinalizer
         if (copy.IsInteger != source.IsInteger || copy.IsUnsigned != source.IsUnsigned
             || copy.IsBits != source.IsBits || copy.IsDouble != source.IsDouble
             || copy.IsBool != source.IsBool || copy.IsHalf != source.IsHalf
-            || IsLoopClauseVariable(copy) || IsLoopClauseVariable(source)
+            || IsLoopClauseVariable(copy)
+            // A loop counter's copy that nothing writes again reads the counter.
+            || IsLoopClauseVariable(source) && statements.Any(s => !ReferenceEquals(s, copyStatement)
+                && VariableLiveness.Writes(s).Contains(copy))
             // An atomic's out variable is declared at the call: merged with a
             // loop's `cur = prev`, the call redeclared cur inside the loop.
             || statements.Any(s => s is AtomicStatement atomic

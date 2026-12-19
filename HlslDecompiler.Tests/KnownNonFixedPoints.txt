@@ -64,7 +64,6 @@ reworded ps_5_0/lane_joined_before_final_if
 reworded ps_5_0/linkage_scratch_argument
 reworded ps_5_0/local_array_offset_index
 reworded ps_5_0/nested_else_join
-reworded ps_5_0/nested_loop_copy
 reworded ps_5_0/occlusion_kernel
 reworded ps_5_0/output_lanes_in_branches
 reworded ps_5_0/parallax_steps

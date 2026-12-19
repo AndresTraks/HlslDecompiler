@@ -10,12 +10,11 @@ float4 main(PS_IN i) : SV_Target
 	float4 t1 = 0;
 	for (uint t2 = 0; t2 < t0.x; t2 = t2 + 1) {
 		float4 t3 = t1;
-		uint t4 = t2;
-		for (uint t5 = 0; t5 < t0.y; t5 = t5 + 1) {
-			if (t4 == t5) {
+		for (uint t4 = 0; t4 < t0.y; t4 = t4 + 1) {
+			if (t2 == t4) {
 				break;
 			}
-			t3 = t3 + i.texcoord * (float)(t4 + t5);
+			t3 = t3 + i.texcoord * (float)(t2 + t4);
 		}
 		t1 = t3 + float4(0, 0, 0, 1);
 	}

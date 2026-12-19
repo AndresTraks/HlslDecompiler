@@ -336,6 +336,25 @@ public sealed class NodeCompiler
     /// reinterpreted. An output carries no type of its own; fxc would have converted
     /// a number with itof before such an intrinsic.
     /// </summary>
+    /// <summary>
+    /// A value a float operand reads directly, as a sample's comparison reference:
+    /// an integer variable there holds a float's bits (a stencil load's lane
+    /// passed as the depth to compare), read back with asfloat.
+    /// </summary>
+    private string CompileFloatOperand(HlslTreeNode value)
+    {
+        int wasFloatArithmeticOperandDepth = _floatArithmeticOperandDepth;
+        _floatArithmeticOperandDepth = _compileDepth + 1;
+        try
+        {
+            return CompileAsFloat([value]);
+        }
+        finally
+        {
+            _floatArithmeticOperandDepth = wasFloatArithmeticOperandDepth;
+        }
+    }
+
     public string CompileAsFloat(IEnumerable<HlslTreeNode> group)
     {
         bool wasReadingAsFloat = _readingAsFloat;
@@ -4759,7 +4778,7 @@ public sealed class NodeCompiler
                     if (textureLoad.Controls.HasFlag(TextureLoadControls.Compare))
                     {
                         method = "GatherCmp" + channel;
-                        extraArguments = $", {Compile(new[] { textureLoad.ScalarArgument })}";
+                        extraArguments = $", {CompileFloatOperand(textureLoad.ScalarArgument)}";
                     }
                     else
                     {
@@ -4780,7 +4799,7 @@ public sealed class NodeCompiler
                         TextureLoadControls.Compare => "SampleCmp",
                         _ => "SampleCmpLevelZero",
                     };
-                    extraArguments = $", {Compile(new[] { textureLoad.ScalarArgument })}";
+                    extraArguments = $", {CompileFloatOperand(textureLoad.ScalarArgument)}";
                 }
                 extraArguments += CompileSampleOffsets(textureLoad.SampleOffsets, textureDefinition);
                 if (textureLoad.Controls.HasFlag(TextureLoadControls.ProgrammableOffset))

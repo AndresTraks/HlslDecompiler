@@ -25,29 +25,32 @@ RWTexture2D<float3> Out : register(u0);
 [numthreads(64, 1, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
-	uint2 t0 = (Work.Load(sv_dispatchthreadid.x).x >> uint2(8, 20)) & 4095;
-	int t1 = t0.x + ((Work.Load(sv_dispatchthreadid.x).x << 1) & 2) - 1;
-	float t2 = Luma.Load(int3(t1, t0.y, 0)).x - Luma.Load(int3(t0, 0)).x;
-	float2 t3 = (float2)t0;
-	float t4 = (float)sign(t2);
-	float t5 = 0.25 * abs(t2);
-	float t6 = 0.00196850393 * (float)(Work.Load(sv_dispatchthreadid.x).x & 254);
-	float2 t7 = t3 + float2((float)(Work.Load(sv_dispatchthreadid.x).x & 1), 0.5);
-	float t8 = Luma.Load(int3(t1, t0.y, 0)).x + Luma.Load(int3(t0, 0)).x;
-	float2 t9 = float2(22.5, 0);
-	float2 t10 = float2(22.5, 0);
-	for (uint t11 = 0; t11 < 7; t11 = t11 + 1) {
-		float t12 = Luma.SampleLevel(S, float2(t7.x * Step.x, icb[t11].x * Step.y + t7.y * Step.y), 0).x;
-		float t13 = -0.5 * t8 + t12;
-		bool t14 = abs(t13) >= t5 && icb[t11].x < t10.x;
-		float t15 = Luma.SampleLevel(S, float2(t7.x * Step.x, t7.y * Step.y - icb[t11].x * Step.y), 0).x;
-		float t16 = -0.5 * t8 + t15;
-		bool t17 = abs(t16) >= t5 && icb[t11].x < t9.x;
-		t9 = t17 ? float2(icb[t11].x, asfloat(t4 == (float)sign(t16) ? -1 : 0)) : t9;
-		t10 = t14 ? float2(icb[t11].x, asfloat(t4 == (float)sign(t13) ? -1 : 0)) : t10;
+	uint t3 = Work.Load(sv_dispatchthreadid.x).x;
+	uint2 t0 = (t3 >> uint2(8, 20)) & 4095;
+	float2 t1 = (float2)t0;
+	float t2 = Luma.Load(int3(t0, 0)).x;
+	int t4 = t0.x + ((t3 << 1) & 2) - 1;
+	float t5 = Luma.Load(int3(t4, t0.y, 0)).x;
+	float t6 = t5 - t2;
+	float t7 = (float)sign(t6);
+	float t8 = 0.25 * abs(t6);
+	float t9 = 0.00196850393 * (float)(t3 & 254);
+	float2 t10 = t1 + float2((float)(t3 & 1), 0.5);
+	float t11 = t2 + t5;
+	float2 t12 = float2(22.5, 0);
+	float2 t13 = float2(22.5, 0);
+	for (uint t14 = 0; t14 < 7; t14 = t14 + 1) {
+		float t15 = Luma.SampleLevel(S, float2(t10.x * Step.x, icb[t14].x * Step.y + t10.y * Step.y), 0).x;
+		float t16 = -0.5 * t11 + t15;
+		bool t17 = abs(t16) >= t8 && icb[t14].x < t13.x;
+		float t18 = Luma.SampleLevel(S, float2(t10.x * Step.x, t10.y * Step.y - icb[t14].x * Step.y), 0).x;
+		float t19 = -0.5 * t11 + t18;
+		bool t20 = abs(t19) >= t8 && icb[t14].x < t12.x;
+		t12 = t20 ? float2(icb[t14].x, asfloat(t7 == (float)sign(t19) ? -1 : 0)) : t12;
+		t13 = t17 ? float2(icb[t14].x, asfloat(t7 == (float)sign(t16) ? -1 : 0)) : t13;
 	}
-	float t18 = max(t6, asfloat(asint(0.5 - min(t9.x, t10.x) / (t9.x + t10.x)) & asint(t9.x < t10.x ? t9.y : t10.y)));
-	if (t18 > 0.00999999978) {
-		Out[t0] = lerp(Src.Load(int3(t0, 0)).xyz, Queue.Load(sv_dispatchthreadid.x).xyz, t18);
+	float t21 = max(t9, asfloat(asint(0.5 - min(t12.x, t13.x) / (t12.x + t13.x)) & asint(t12.x < t13.x ? t12.y : t13.y)));
+	if (t21 > 0.00999999978) {
+		Out[t0] = lerp(Src.Load(int3(t0, 0)).xyz, Queue.Load(sv_dispatchthreadid.x).xyz, t21);
 	}
 }

@@ -3775,6 +3775,7 @@ public class HlslAstWriter : HlslWriter
                     ?? SharedRoots(registerGroups, readers, recording, groupMatches)
                     ?? SharedInstruction(readers, recording, roots)
                     ?? ScatteredInstruction(readers, recording, roots)
+                    ?? LoadWrittenApart(readers, recording, grouped, roots)
                     ?? LaneBesideItsVector(recording, grouped, roots)
                     ?? PackedDerivatives(readers, roots, named.Concat(assignments))
                     ?? DroppedHalfCast(readers, roots, named.Concat(assignments));
@@ -5020,6 +5021,45 @@ public class HlslAstWriter : HlslWriter
             .Select(node => node.Node)
             .FirstOrDefault();
         return chosen == null ? null : [[chosen]];
+    }
+
+    /// <summary>
+    /// Names a resource load or sample whose lanes are written in more than one
+    /// place, as the one read it was: `float4 t1 = gAlbedo.Load(t0);` for an
+    /// albedo whose alpha scales the specular and whose rgb is returned, not
+    /// `gAlbedo.Load(t0).w` and `gAlbedo.Load(t0).xyz`. fxc loads once either
+    /// way; this is for the reader.
+    /// </summary>
+    private static List<HlslTreeNode[]> LoadWrittenApart(
+        HashSet<HlslTreeNode> readers,
+        List<(HlslTreeNode[] Nodes, string Text)> recording,
+        HashSet<HlslTreeNode> grouped,
+        HashSet<HlslTreeNode> roots)
+    {
+        foreach (IGrouping<int, HlslTreeNode> instruction in readers
+            .Where(node => node is ResourceLoadNode or TextureLoadOutputNode
+                && node.SourceInstruction != 0 && !roots.Contains(node) && !grouped.Contains(node)
+                && !node.Outputs.Any(reader => reader is TempAssignmentNode))
+            .GroupBy(node => node.SourceInstruction))
+        {
+            HlslTreeNode[] lanes = [.. instruction.OrderBy(node => ((IHasComponentIndex)node).ComponentIndex)];
+            if (lanes.Select(node => ((IHasComponentIndex)node).ComponentIndex).Distinct().Count() != lanes.Length
+                || lanes.Select(node => node.GetType()).Distinct().Count() != 1)
+            {
+                continue;
+            }
+            // Each write of the load's own lanes; the expressions around them are
+            // recorded too, and hold other nodes.
+            List<HlslTreeNode[]> written = [.. recording
+                .Select(r => Broadcast(r.Nodes))
+                .Where(nodes => nodes.All(lanes.Contains))];
+            if (written.Count < 2)
+            {
+                continue;
+            }
+            return [lanes];
+        }
+        return null;
     }
 
     // Whether recomputing the node costs fxc an instruction (it does not CSE these).

@@ -15,13 +15,14 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	int3 t0 = int3((int2)i.sv_position.xy, 0);
-	float2 t1 = 0.0000305180438 * float2((float)(gbuffer1.Load(t0).x & 65535), (float)(gbuffer1.Load(t0).x >> 16)) - 1;
-	float t2 = 1 - abs(t1.x) - abs(t1.y);
-	float t3 = max(-t2, 0);
-	float2 t4 = t1 + (t1 >= 0 ? -t3 : t3);
-	float3 t5 = -i.texcoord1 * asfloat(gbuffer1.Load(t0).y) + lightPosition.xyz;
-	float t6 = saturate(1 - length(t5) / lightPosition.w);
-	float t7 = t6 * t6 * saturate(dot(normalize(float3(t4, t2)), normalize(t5)));
-	float3 t8 = gbuffer0.Sample(samp, i.texcoord).xyz;
-	return float4(t8 * lightColour.xyz * t7, 1);
+	float3 t1 = gbuffer0.Sample(samp, i.texcoord).xyz;
+	int2 t2 = gbuffer1.Load(t0).xy;
+	float2 t3 = 0.0000305180438 * float2((float)(uint)(t2.x & 65535), (float)((uint)t2.x >> 16)) - 1;
+	float t4 = 1 - abs(t3.x) - abs(t3.y);
+	float t5 = max(-t4, 0);
+	float2 t6 = t3 + (t3 >= 0 ? -t5 : t5);
+	float3 t7 = asfloat(t2.y) * -i.texcoord1 + lightPosition.xyz;
+	float t8 = saturate(1 - length(t7) / lightPosition.w);
+	float t9 = t8 * t8 * saturate(dot(normalize(float3(t6, t4)), normalize(t7)));
+	return float4(t1 * lightColour.xyz * t9, 1);
 }

@@ -22,14 +22,15 @@ float4 main(PS_IN i) : SV_Target
 {
 	float2 t1 = float2(2, -2) * i.texcoord + float2(-1, 1);
 	int3 t2 = int3((int2)i.sv_position.xy, 0);
-	float t3 = dot(float4(t1, depth.Load(t2).x, 1), transpose(invViewProj)[3]);
-	float t4 = t3 / t3;
-	float3 t0 = mul(float4(t1, depth.Load(t2).x, 1), (float4x3)invViewProj) / t3;
-	float2 t5 = float2(dot(float4(t0, t4), transpose(decalInv)[0]), dot(float4(t0, t4), transpose(decalInv)[2]));
-	if (abs(dot(float4(t0, t4), transpose(decalInv)[1])) > 0.5 || abs(t5.x) > 0.5 || abs(t5.y) > 0.5) {
+	float t3 = depth.Load(t2).x;
+	float t4 = dot(float4(t1, t3, 1), transpose(invViewProj)[3]);
+	float t5 = t4 / t4;
+	float3 t0 = mul(float4(t1, t3, 1), (float4x3)invViewProj) / t4;
+	float2 t6 = float2(dot(float4(t0, t5), transpose(decalInv)[0]), dot(float4(t0, t5), transpose(decalInv)[2]));
+	if (abs(dot(float4(t0, t5), transpose(decalInv)[1])) > 0.5 || abs(t6.x) > 0.5 || abs(t6.y) > 0.5) {
 		discard;
 	}
-	float2 t6 = (t5 + float2((float)(tile % tilesPerRow), (float)(tile / tilesPerRow)) + 0.5) / (float)tilesPerRow;
-	float3 t7 = normalize(cross(ddy_coarse(t0), ddx_coarse(t0)));
-	return float4(atlas.Sample(s, t6).xyz, saturate((dot(t7, i.normal) - fadeAngle) / (1 - fadeAngle)) * atlas.Sample(s, t6).w);
+	float2 t7 = (t6 + float2((float)(tile % tilesPerRow), (float)(tile / tilesPerRow)) + 0.5) / (float)tilesPerRow;
+	float3 t8 = normalize(cross(ddy_coarse(t0), ddx_coarse(t0)));
+	return float4(atlas.Sample(s, t7).xyz, saturate((dot(t8, i.normal) - fadeAngle) / (1 - fadeAngle)) * atlas.Sample(s, t7).w);
 }

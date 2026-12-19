@@ -45,7 +45,6 @@ reworded ps_4_0/shadow_pcf
 reworded ps_4_1/cascade_shadow
 reworded ps_5_0/depth_aware_blur
 reworded ps_5_0/gather_uint_texture
-reworded ps_5_0/integer_texture_load
 reworded ps_5_0/linkage_scratch_argument
 reworded ps_5_0/local_array_offset_index
 reworded ps_5_0/nested_else_join

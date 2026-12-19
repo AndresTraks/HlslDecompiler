@@ -181,7 +181,7 @@ public abstract class HlslWriter
         return resource.ShaderInputType switch
         {
             D3DShaderInputType.TBuffer => null,
-            D3DShaderInputType.Texture => resource.TypeName,
+            D3DShaderInputType.Texture => MinimumPrecisionTextureType(resource) ?? resource.TypeName,
             D3DShaderInputType.Sampler => resource.Flags.HasFlag(D3DShaderInputFlags.ComparisonSampler)
                 ? "SamplerComparisonState"
                 : "SamplerState",
@@ -201,6 +201,47 @@ public abstract class HlslWriter
                 : resource.ReadWriteTypeName,
             _ => throw new NotImplementedException(),
         };
+    }
+
+    /// <summary>
+    /// A float texture every read of which writes at a minimum precision was
+    /// declared with it, `Texture2D<min16float4>`: reflection says float, and only
+    /// the reads' {min16f} say otherwise. Read as a plain float4, fxc samples at
+    /// full precision and converts at the arithmetic.
+    /// </summary>
+    private string MinimumPrecisionTextureType(ResourceDefinition resource)
+    {
+        if (resource.IsIntegerReturnType || resource.IsNormalisedReturnType
+            || resource.Dimension is ResourceDimension.Buffer
+                or ResourceDimension.Texture2Dms or ResourceDimension.Texture2DmsArray)
+        {
+            return null;
+        }
+        var precisions = new HashSet<int>();
+        foreach (D3D10Instruction instruction in _shader.Instructions.OfType<D3D10Instruction>())
+        {
+            string opcode = instruction.Opcode.ToString();
+            if (!(opcode.StartsWith("Sample") || opcode.StartsWith("Ld") || opcode.StartsWith("Gather"))
+                || instruction.GetDestinationParamIndex() is not int destination)
+            {
+                continue;
+            }
+            for (int operand = destination + 1; operand < instruction.OperandTokens.OperandCount; operand++)
+            {
+                if (instruction.GetOperandType(operand) == OperandType.Resource
+                    && instruction.GetParamRegisterNumber(operand) == resource.BindPoint)
+                {
+                    precisions.Add(instruction.GetOperandMinPrecision(destination));
+                }
+            }
+        }
+        string scalar = precisions.Count == 1 ? precisions.Single() switch
+        {
+            1 => "min16float",
+            2 => "min10float",
+            _ => null,
+        } : null;
+        return scalar == null ? null : $"{resource.Dimension}<{scalar}{Math.Max(resource.ReturnComponents, 1)}>";
     }
 
     private string PatchConstantFunctionName => Named(PatchConstants.FunctionName);

@@ -57,7 +57,6 @@ reworded ps_5_0/edge_select_compare
 reworded vs_3_0/loop_repeat_count
 reworded vs_4_0/packed_colour
 reworded hs_5_0/fork_factor_select
-reworded ps_5_0/min16_sample_temp
 reworded cs_5_0/table_read_past_split
 reworded cs_5_0/one_sided_value_read_in_else
 reworded cs_5_0/groupshared_bits_difference

@@ -19,11 +19,6 @@ public class MinPrecisionTests
     // A listed shader that starts keeping its precision fails, so its entry gets removed.
     private static readonly Dictionary<string, string> KnownDifferences = new()
     {
-        ["ps_5_0/min16_sample_temp"] =
-            "The sample's destination is min16 because the original's texture was "
-            + "Texture2D<min16float4>, which neither the bytecode nor the reflection "
-            + "records (both say float4). The decompilation samples a float4 texture, "
-            + "and fxc converts it into the min16float4 variable instead.",
         ["ps_5_0/minimum_precision_bits_in_integer_temps"] =
             "One operand: the sign test. The original compares the min16 input "
             + "with its own negation (lt v0.x, -v0.x, both min16); the decompilation "

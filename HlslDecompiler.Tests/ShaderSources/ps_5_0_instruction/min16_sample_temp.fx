@@ -1,7 +1,7 @@
 min16float4 c;
 
 SamplerState s;
-Texture2D t;
+Texture2D<min16float4> t;
 
 float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {

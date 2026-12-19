@@ -95,12 +95,6 @@ public class RoundTripCostTests
             + "own `t3 / t3`. What the fixture is for costs nothing: the clip's "
             + "comparisons read only by `||` go into the if itself, and the atlas "
             + "cell is one float2 add."),
-        ["ps_5_0/parallax_while_and"] = (35,
-            "One instruction: the loop steps the coordinate and samples at the new "
-            + "one, and the decompilation samples at the step's expression "
-            + "(`-t1 * t0 + t5`) before assigning it, so the mad is done twice. "
-            + "What the fixture is for costs nothing: `int t6 = a && b; if (t6 == 0) "
-            + "break;` at the loop top is `while (a && b)` (37 before)."),
         ["ps_5_0/local_array_offset_index"] = (27,
             "One instruction, and it is fog_volume's: the original doubles the "
             + "four texcoord lanes in one add, whose x goes straight into a store "

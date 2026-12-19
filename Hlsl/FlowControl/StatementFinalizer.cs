@@ -724,6 +724,14 @@ public class StatementFinalizer
                                 oldValues.Add(own);
                             }
                         }
+                        // The variable the loop is entered with, where the step reads
+                        // it; not every variable the step reads, or a step size read
+                        // beside it (`t5 - t1 * t0`) makes a reader of the size mixed.
+                        else if (GetExistingVariable(((PhiNode)oldInput).PreLoopValue) is TempVariableNode entered
+                            && fed.Value.Inputs.Contains(entered))
+                        {
+                            oldValues.Add(entered);
+                        }
                         else
                         {
                             oldValues.AddRange(fed.Value.Inputs.OfType<TempVariableNode>());

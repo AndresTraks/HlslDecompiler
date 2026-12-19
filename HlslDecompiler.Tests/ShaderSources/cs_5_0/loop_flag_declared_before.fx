@@ -27,7 +27,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 			t3 = t3 >> 1;
 			t5 = 0;
 		}
-		t1 = (1 & 1) | (((t2 & (t4 & t5)) << 1) & -2);
+		t1 = ((t2 & (t4 & t5)) << 1) | 1;
 	}
 	outBuf[sv_dispatchthreadid.x] = t1;
 }

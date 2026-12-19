@@ -205,5 +205,5 @@ RWStructuredBuffer<uint4> o : register(u0);
 void main(uint sv_groupindex : SV_GroupIndex)
 {
 	uint4 t0 = i[sv_groupindex];
-	o[sv_groupindex] = int4(icb0[t0.y & 63].x, (t0.x & 15) ^ icb0[t0.y & 63].y, icb0[t0.x & 127].w, icb1[(t0.w & 15) | ((t0.z % 3 << 4) & -16)].x);
+	o[sv_groupindex] = int4(icb0[t0.y & 63].x, (t0.x & 15) ^ icb0[t0.y & 63].y, icb0[t0.x & 127].w, icb1[(t0.w & 15) | (t0.z % 3 << 4)].x);
 }

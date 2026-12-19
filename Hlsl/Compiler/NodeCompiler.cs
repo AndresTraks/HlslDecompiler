@@ -1538,9 +1538,24 @@ public sealed class NodeCompiler
             string keptText = mask.All(m => ~m >= 0)
                 ? CompileIntegers([.. mask.Select(m => ~m)])
                 : $"~{maskText}";
+            // A field reaching bit 31 loses nothing to its shift but what the
+            // mask would: `x << 2`, not `(x << 2) & -4`.
+            string field = width.Zip(offset, (w, o) => w + o >= 32).All(top => top)
+                ? shifted
+                : $"({shifted} & {maskText})";
+            // A literal base keeps literal bits: `(x << 2) | 1`, not `(1 & 3) | ...`.
+            if (!insertsIntoNothing && AllIntegers([.. components.Select(c => c.Inputs[3])], out int[] baseBits))
+            {
+                int[] kept = [.. baseBits.Zip(mask, (b, m) => b & ~m)];
+                insertsIntoNothing = kept.All(k => k == 0);
+                if (!insertsIntoNothing)
+                {
+                    return $"{field} | {CompileIntegers(kept)}";
+                }
+            }
             return insertsIntoNothing
-                ? $"({shifted} & {maskText})"
-                : $"({value} & {keptText}) | ({shifted} & {maskText})";
+                ? field
+                : $"({value} & {keptText}) | {field}";
         }
         // Masked before the shift, the form fxc folds back into one bfi; shifted
         // then masked, it stays a shift, two ands and an or. A literal width's mask

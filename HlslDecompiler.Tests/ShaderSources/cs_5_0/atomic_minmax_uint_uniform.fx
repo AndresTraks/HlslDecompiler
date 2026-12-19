@@ -11,6 +11,6 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	int t0;
 	InterlockedMax(si[sv_dispatchthreadid.x & 1], (int)w, t0);
-	InterlockedMin(si[(2 & ~1) | (sv_dispatchthreadid.x & 1)], (int)w2);
+	InterlockedMin(si[(sv_dispatchthreadid.x & 1) | 2], (int)w2);
 	si[sv_dispatchthreadid.x + 4] = t0;
 }

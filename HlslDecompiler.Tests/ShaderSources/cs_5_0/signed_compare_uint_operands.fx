@@ -11,6 +11,6 @@ RWStructuredBuffer<int> o : register(u0);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	int t0 = sv_dispatchthreadid.x - 4;
-	int t1 = (int)(s[sv_dispatchthreadid.x] - 3) >= k ? (2 & ~1) | ((t0 < (int)n ? -1 : 0) & 1) : t0 < (int)n ? 1 : 0;
+	int t1 = (int)(s[sv_dispatchthreadid.x] - 3) >= k ? ((t0 < (int)n ? -1 : 0) & 1) | 2 : t0 < (int)n ? 1 : 0;
 	o[sv_dispatchthreadid.x] = (int)s[0] < t0 ? t1 + 4 : t1;
 }

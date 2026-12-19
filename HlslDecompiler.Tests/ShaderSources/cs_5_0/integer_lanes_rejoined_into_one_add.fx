@@ -13,7 +13,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	uint t0 = Prefix.Load(sv_dispatchthreadid.x * 2).x;
 	uint t1 = Prefix.Load(sv_dispatchthreadid.x * 2).y;
 	uint2 t2 = uint2(min(Prefix.Load(2 * sv_dispatchthreadid.x + 1).x - 1, 12), t0 * 2);
-	int3 t3 = int3((1 & 1) | ((t0 << 1) & -2), t0 - 1, t1 + 1);
+	int3 t3 = int3((t0 << 1) | 1, t0 - 1, t1 + 1);
 	float3 t4 = 0;
 	float3 t5 = 0;
 	uint t6 = 2;

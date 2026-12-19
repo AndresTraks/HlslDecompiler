@@ -137,7 +137,7 @@ RWStructuredBuffer<int2> o : register(u0);
 void main(uint sv_groupindex : SV_GroupIndex)
 {
 	int4 t0 = i[sv_groupindex];
-	int2 t1 = (uint2)((t0.zw << 6) & 64) < 1 ? 15 : (uint2)((11 & ~64) | ((t0.zw << 6) & 64)) % 68;
+	int2 t1 = (uint2)((t0.zw << 6) & 64) < 1 ? 15 : (uint2)(((t0.zw << 6) & 64) | 11) % 68;
 	float3 t2 = (float3)t0.xyz;
 	int2 t3 = int2(any(t0.xy <= 0) ? 0 : t0.x < t0.y ? icb[((t0.z << 6) & 64) + (uint)(63.4999886 * t2.x / t2.y)].x : t1.x, t0.z <= 0 || t0.w * t0.w <= 0 ? 0 : t0.z < t0.w * t0.w ? icb[((t0.w << 6) & 64) + (uint)(63.4999886 * t2.z / (float)(t0.w * t0.w))].x : t1.y);
 	o[sv_groupindex] = t0.x & 1 ? t3.yx : t3;

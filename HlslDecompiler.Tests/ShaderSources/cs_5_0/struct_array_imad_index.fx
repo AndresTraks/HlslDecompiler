@@ -19,5 +19,5 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	int t0 = mode | 1;
 	uint t1 = sv_dispatchthreadid.x >> 1;
 	int t2 = t0 + 1;
-	o[sv_dispatchthreadid.x] = arr[t1 + 1].y + arr[(mode & 1) + 2].z + arr[t2].x;
+	o[sv_dispatchthreadid.x] = arr[(mode & 1) + 2].z + arr[t1 + 1].y + arr[t2].x;
 }

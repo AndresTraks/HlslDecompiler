@@ -15,5 +15,5 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	int t0 = i.idx & 3;
-	return float4(asfloat(icb[t0].x), (float)(uint)(icb[t0 ^ 1].x), i.texcoord.x * asfloat(icb[t0].y), 1 & icb[t0].x ? 3 : asfloat(icb[t0].y));
+	return float4(asfloat(icb[t0].x), (float)(uint)(icb[t0 ^ 1].x), i.texcoord.x * asfloat(icb[t0].y), icb[t0].x & 1 ? 3 : asfloat(icb[t0].y));
 }

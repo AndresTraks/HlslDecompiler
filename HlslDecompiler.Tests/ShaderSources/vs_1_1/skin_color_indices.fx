@@ -10,6 +10,6 @@ struct VS_IN
 
 float4 main(VS_IN i) : POSITION
 {
-	float3 t0 = mul(i.position, bones[D3DCOLORtoUBYTE4(i.blendindices).x]) * i.blendweight.x + (1 - i.blendweight.x) * mul(i.position, bones[D3DCOLORtoUBYTE4(i.blendindices).y]);
+	float3 t0 = (1 - i.blendweight.x) * mul(i.position, bones[D3DCOLORtoUBYTE4(i.blendindices).y]) + i.blendweight.x * mul(i.position, bones[D3DCOLORtoUBYTE4(i.blendindices).x]);
 	return mul(float4(t0, 1), viewProj);
 }

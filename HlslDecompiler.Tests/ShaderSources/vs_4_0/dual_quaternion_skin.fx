@@ -11,9 +11,9 @@ struct VS_IN
 
 float4 main(VS_IN i) : SV_Position
 {
-	float4 t0 = real[i.blendindices.x] * i.blendweight.x + i.blendweight.y * real[i.blendindices.y];
+	float4 t0 = i.blendweight.x * real[i.blendindices.x] + i.blendweight.y * real[i.blendindices.y];
 	float t1 = length(t0);
-	float4 t2 = (dual[i.blendindices.x] * i.blendweight.x + i.blendweight.y * dual[i.blendindices.y]) / t1;
+	float4 t2 = (i.blendweight.x * dual[i.blendindices.x] + i.blendweight.y * dual[i.blendindices.y]) / t1;
 	float4 t3 = t0 / t1;
 	float3 t4 = 2 * cross(t3.xyz, cross(t3.xyz, i.position) + t3.w * i.position) + i.position + 2 * (cross(t3.xyz, t2.xyz) + (t2.xyz * t3.w - t2.w * t3.xyz));
 	return mul(float4(t4, 1), vp);

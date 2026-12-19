@@ -29,12 +29,12 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	int3 t2 = i[sv_groupindex + 128].xyz & 255;
 	uint3 t3;
 	if (t0.y == 2) {
-		t3 = (uint3)(64 - icb[t0.x].x) * t1 + t2 * icb[t0.x].x + 32 >> 6;
+		t3 = (uint3)t1 * (64 - icb[t0.x].x) + t2 * icb[t0.x].x + 32 >> 6;
 	} else {
 		if (t0.y == 3) {
-			t3 = (uint3)(64 - icb[t0.x].y) * t1 + t2 * icb[t0.x].y + 32 >> 6;
+			t3 = (uint3)t1 * (64 - icb[t0.x].y) + t2 * icb[t0.x].y + 32 >> 6;
 		} else {
-			t3 = (uint3)(64 - icb[t0.x].z) * t1 + t2 * icb[t0.x].z + 32 >> 6;
+			t3 = (uint3)t1 * (64 - icb[t0.x].z) + t2 * icb[t0.x].z + 32 >> 6;
 		}
 	}
 	o[sv_groupindex] = (t3.x | (t3.y * 256)) | (t3.z * 65536);

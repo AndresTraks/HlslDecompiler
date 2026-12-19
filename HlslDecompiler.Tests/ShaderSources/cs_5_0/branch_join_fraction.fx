@@ -21,7 +21,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	float2 t0 = (float2)sv_dispatchthreadid.xy + 0.5;
 	float t1 = 0;
 	for (uint t2 = 0; t2 < 7; t2 = t2 + 1) {
-		float t3 = src.SampleLevel(smp, float2(t0.x * rcpSize.x + rcpSize.x * icb[t2].x, t0.y * rcpSize.y), 0).x;
+		float t3 = src.SampleLevel(smp, float2(icb[t2].x * rcpSize.x + t0.x * rcpSize.x, t0.y * rcpSize.y), 0).x;
 		t1 = max(t1, t3);
 	}
 	float3 t4;

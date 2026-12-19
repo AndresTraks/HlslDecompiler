@@ -1589,9 +1589,20 @@ public sealed class NodeCompiler
             }
             switch (node)
             {
-                case ConstantNode or RegisterInputNode or TempVariableNode:
+                case ConstantNode or DoubleConstantNode or RegisterInputNode or TempVariableNode or LoopCounterNode:
                     continue;
-                case GroupNode or Operation or ComparisonNode:
+                // But an input array, control points or vertices, keeps fxc's order: a
+                // patch constant function's `patch[i] + patch[(i + 1) % 3]` per edge is
+                // one loop to fxc only while each edge reads them the same way round
+                // (three instructions in constant_register_beside_an_equal_float).
+                case RelativeAddressNode { RegisterComponentKey.RegisterKey: D3D10RegisterKey
+                    {
+                        OperandType: OperandType.Input or OperandType.InputControlPoint or OperandType.OutputControlPoint
+                    } }:
+                    return false;
+                // Indexed reads of registers, constants and local arrays bind nothing,
+                // unlike a resource, whose register fxc gives in the order of use.
+                case GroupNode or Operation or ComparisonNode or RelativeAddressNode or IndexableTempLoadNode:
                     foreach (HlslTreeNode input in node.Inputs)
                     {
                         pending.Push(input);

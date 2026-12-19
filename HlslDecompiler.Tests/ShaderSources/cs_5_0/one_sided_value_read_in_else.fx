@@ -31,14 +31,14 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	if (i[sv_groupindex].y >= 4) {
 		t0.x = t0.x & 3;
 		if (t0.y == 2) {
-			t2 = (64 - icb[t0.x].x) * t1 + t0.z * icb[t0.x].x + 32 >> 6;
+			t2 = t0.z * icb[t0.x].x + t1 * (64 - icb[t0.x].x) + 32 >> 6;
 		}
 		if (t0.y != 2) {
 			if (t0.y == 3) {
-				t2 = (64 - icb[t0.x].y) * t1 + t0.z * icb[t0.x].y + 32 >> 6;
+				t2 = t0.z * icb[t0.x].y + t1 * (64 - icb[t0.x].y) + 32 >> 6;
 			}
 			if (t0.y != 3) {
-				t1 = (64 - icb[t0.x].z) * t1 + t0.z * icb[t0.x].z + 32 >> 6;
+				t1 = t0.z * icb[t0.x].z + t1 * (64 - icb[t0.x].z) + 32 >> 6;
 			} else {
 				t1 = t2;
 			}

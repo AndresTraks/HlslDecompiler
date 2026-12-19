@@ -9,5 +9,5 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
-	return float4(mul(bones[i.blendindices.x], i.texcoord) * i.blendweight.x + mul(bones[i.blendindices.y], i.texcoord) * i.blendweight.y, 1);
+	return float4(i.blendweight.x * mul(bones[i.blendindices.x], i.texcoord) + i.blendweight.y * mul(bones[i.blendindices.y], i.texcoord), 1);
 }

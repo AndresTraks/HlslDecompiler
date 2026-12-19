@@ -9,5 +9,5 @@ int g_Index;
 
 float4 main(float4 position : POSITION) : POSITION
 {
-	return mul(position, g_Instances[g_Index].world) + g_Instances[g_Index].tint;
+	return g_Instances[g_Index].tint + mul(position, g_Instances[g_Index].world);
 }

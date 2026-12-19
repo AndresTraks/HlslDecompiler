@@ -15,5 +15,5 @@ int main(PS_IN i) : SV_Target
 	x1[0].x = 4;
 	x1[1].x = 5;
 	x1[2].x = 6;
-	return x1[i.j].x + x0[i.i].x;
+	return x0[i.i].x + x1[i.j].x;
 }

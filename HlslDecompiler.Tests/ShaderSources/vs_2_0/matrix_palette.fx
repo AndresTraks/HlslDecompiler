@@ -19,9 +19,9 @@ VS_OUT main(VS_IN i)
 {
 	VS_OUT o;
 
-	float3 t0 = mul(i.position, bones[i.blendindices.x]) * i.blendweight.x + mul(i.position, bones[i.blendindices.y]) * i.blendweight.y;
+	float3 t0 = i.blendweight.x * mul(i.position, bones[i.blendindices.x]) + i.blendweight.y * mul(i.position, bones[i.blendindices.y]);
 	o.position = mul(float4(t0, 1), vp);
-	o.texcoord = normalize(mul(i.normal.xyz, (float3x3)bones[i.blendindices.x]) * i.blendweight.x + mul(i.normal.xyz, (float3x3)bones[i.blendindices.y]) * i.blendweight.y);
+	o.texcoord = normalize(i.blendweight.x * mul(i.normal.xyz, (float3x3)bones[i.blendindices.x]) + i.blendweight.y * mul(i.normal.xyz, (float3x3)bones[i.blendindices.y]));
 
 	return o;
 }

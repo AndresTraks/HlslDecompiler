@@ -211,9 +211,9 @@ void main(uint sv_groupindex : SV_GroupIndex)
 {
 	uint t1 = i[sv_groupindex] % 50;
 	uint t0 = sv_groupindex + 64;
-	int t2 = icb1[t1].y * icb0[t1].z + ((uint)icb0[t1].x >> i[t0]);
+	int t2 = icb0[t1].z * icb1[t1].y + ((uint)icb0[t1].x >> i[t0]);
 	if (sv_groupindex < (mode ? 64 : 16)) {
-		t2 = icb1[t0 - 64].z * i[t2 & 63] + t2 ^ icb1[t0 - 64].y;
+		t2 = i[t2 & 63] * icb1[t0 - 64].z + t2 ^ icb1[t0 - 64].y;
 	}
 	o[sv_groupindex] = t2;
 }

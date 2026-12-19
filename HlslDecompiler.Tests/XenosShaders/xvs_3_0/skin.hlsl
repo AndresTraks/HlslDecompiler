@@ -10,6 +10,6 @@ struct VS_IN
 
 float4 main(VS_IN i) : POSITION
 {
-	float3 t0 = mul(i.position, bones[trunc(i.blendindices.w)]) * i.blendweight.w + mul(i.position, bones[trunc(i.blendindices.z)]) * i.blendweight.z + mul(i.position, bones[trunc(i.blendindices.y)]) * i.blendweight.y + mul(i.position, bones[trunc(i.blendindices.x)]) * i.blendweight.x;
+	float3 t0 = i.blendweight.z * mul(i.position, bones[trunc(i.blendindices.z)]) + i.blendweight.w * mul(i.position, bones[trunc(i.blendindices.w)]) + i.blendweight.y * mul(i.position, bones[trunc(i.blendindices.y)]) + i.blendweight.x * mul(i.position, bones[trunc(i.blendindices.x)]);
 	return mul(float4(t0, abs(trunc(i.blendindices.w)) >= 0), vp);
 }

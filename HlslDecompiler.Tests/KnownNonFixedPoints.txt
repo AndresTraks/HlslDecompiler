@@ -11,12 +11,10 @@ reordered ps_5_0/light_list
 reordered ps_5_0/parallax_while_and
 reordered ps_5_0/decal_clip_lanes
 reworded cs_4_0/particle_update
-reworded cs_5_0/double_array_element
 reworded cs_5_0/fog_volume
 reworded cs_5_0/group_shared_addzero
 reworded cs_5_0/groupshared_neighbours
 reworded cs_5_0/local_array_select
-reworded cs_5_0/local_array_window
 reworded cs_5_0/nested_struct_name
 reworded cs_5_0/structured_float3x4
 reworded cs_5_0/tile_luminance
@@ -57,7 +55,6 @@ reworded ps_5_0/any_not_all
 reworded ps_5_0/bit_scans
 reworded ps_5_0/depth_aware_blur
 reworded ps_5_0/gather_uint_texture
-reworded ps_5_0/icb_signed_table
 reworded ps_5_0/icb_special_floats
 reworded ps_5_0/icb_struct_rows
 reworded ps_5_0/inf_select_shared
@@ -96,7 +93,6 @@ reordered hs_5_0/constant_register_beside_an_equal_float
 reordered cs_5_0/resource_array_elements_bound_apart
 reworded ps_5_0/float_immediate_into_integer_variable
 reworded ps_5_0/integer_bits_beside_float_constants
-reordered ps_5_0/integer_table_of_immediates
 reworded ps_5_0/structured_matrix_rows_swizzled
 reworded cs_5_0/condition_register_reused_for_value
 reworded cs_5_0/double_words_loaded_apart

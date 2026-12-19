@@ -20,5 +20,5 @@ struct DS_CONST
 [domain("tri")]
 float4 main(DS_CONST constants, float sv_domainlocation : SV_DomainLocation, const OutputPatch<DS_IN, 3> patch) : SV_Position
 {
-	return constants.weights[3 * (uint)sv_domainlocation & 3] * constants.factor + patch[mode & 1].edge[mode & 3] + patch[1].color;
+	return constants.factor * constants.weights[3 * (uint)sv_domainlocation & 3] + patch[mode & 1].edge[mode & 3] + patch[1].color;
 }

@@ -6,5 +6,5 @@ cbuffer C : register(b0)
 
 float4 main() : SV_Target
 {
-	return arr[(mode >> 2) + 1] + arr[(mode & 3) + 2];
+	return arr[(mode & 3) + 2] + arr[(mode >> 2) + 1];
 }

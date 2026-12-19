@@ -35,10 +35,10 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	float2 t7 = float2(22.5, 0);
 	float2 t8 = float2(22.5, 0);
 	for (uint t9 = 0; t9 < 7; t9 = t9 + 1) {
-		float t10 = Luma.SampleLevel(S, float2(t5.z * Step.x, t5.w * Step.y + Step.y * icb[t9].x), 0).x;
+		float t10 = Luma.SampleLevel(S, float2(t5.z * Step.x, icb[t9].x * Step.y + t5.w * Step.y), 0).x;
 		float t11 = -0.5 * t6 + t10;
 		bool t12 = abs(t11) >= t5.x && icb[t9].x < t8.x;
-		float t13 = Luma.SampleLevel(S, float2(t5.z * Step.x, t5.w * Step.y - Step.y * icb[t9].x), 0).x;
+		float t13 = Luma.SampleLevel(S, float2(t5.z * Step.x, t5.w * Step.y - icb[t9].x * Step.y), 0).x;
 		float t14 = -0.5 * t6 + t13;
 		bool t15 = abs(t14) >= t5.x && icb[t9].x < t7.x;
 		t7 = t15 ? float2(icb[t9].x, asfloat(t4 == (float)sign(t14) ? -1 : 0)) : t7;

@@ -9,8 +9,8 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 	float t2 = t0;
 	[branch]
 	if (t2 >= 0) {
-		t0 = t1.y + velocity.x >= 0 ? t1.y + velocity.x : 1 + velocity.x + t1.y;
-		t1.xy = t1.zx + velocity.yz >= 0 ? t1.zx + velocity.yz : 1 + velocity.yz + t1.zx;
+		t0 = t1.y + velocity.x >= 0 ? t1.y + velocity.x : velocity.x + 1 + t1.y;
+		t1.xy = t1.zx + velocity.yz >= 0 ? t1.zx + velocity.yz : velocity.yz + 1 + t1.zx;
 		t1.z = t1.x - offset.y >= 0 ? t1.x - offset.y : t1.x + 1 - offset.y;
 	} else {
 		if (t2 < 0) {

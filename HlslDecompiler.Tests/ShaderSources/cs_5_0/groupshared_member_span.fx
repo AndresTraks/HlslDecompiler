@@ -24,5 +24,5 @@ void main(CS_IN i)
 	GroupMemoryBarrierWithGroupSync();
 	uint t1 = i.sv_groupindex + 1 & 63;
 	float t2 = g0[t1].m4;
-	o[i.sv_dispatchthreadid.x] = float4(g0[t1].m0.xyz * t2, g0[t1].m0.w);
+	o[i.sv_dispatchthreadid.x] = float4(t2 * g0[t1].m0.xyz, g0[t1].m0.w);
 }

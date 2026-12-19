@@ -12,7 +12,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	float t0 = t[sv_dispatchthreadid.x].x;
 	if (n != 0) {
-		float t1 = t[sv_dispatchthreadid.x + 1].x + t0;
+		float t1 = t0 + t[sv_dispatchthreadid.x + 1].x;
 		t0 = 0.25 * t1;
 		o[sv_dispatchthreadid.x] = t1 < 0.00999999978 ? 3 * t1 : sqrt(t1);
 	}

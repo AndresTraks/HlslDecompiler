@@ -4,8 +4,8 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 	float t1 = texcoord.y;
 	float t5 = texcoord.w;
 	float t2 = abs(t0) >= 0 ? 0 : 1;
-	float t4 = 1 + t0;
-	float t3 = step(0, texcoord.z) * step(0, t1);
+	float t4 = t0 + 1;
+	float t3 = step(0, t1) * step(0, texcoord.z);
 	float2 t6 = float2(t2, 0);
 	float3 t7 = float3(t3 == 0 ? t0 : t4, 0, 0);
 	float2 t8 = float2(t3 == 0 ? 0.0 : 1.0, 0);

@@ -42,7 +42,7 @@ float4 main(PS_IN i) : SV_Target
 		float t16 = sm.SampleCmpLevelZero(cmp, float3(poisson[1] * texel + t12.xy, t14), t13).x;
 		float t17 = sm.SampleCmpLevelZero(cmp, float3(poisson[2] * texel + t12.xy, t14), t13).x;
 		float t18 = sm.SampleCmpLevelZero(cmp, float3(poisson[3] * texel + t12.xy, t14), t13).x;
-		t11 = lerp(0.25 * (t16 + t15 + t17 + t18), 0.25 * t2, t10);
+		t11 = lerp(0.25 * (t15 + t16 + t17 + t18), 0.25 * t2, t10);
 	}
 	return float4(t11, t11, t11, 1);
 }

@@ -18,7 +18,7 @@ void main(point GS_IN i[1], inout PointStream<GS_OUT> stream)
 {
 	GS_OUT o;
 
-	o.position = i[0].position + i[0].extent;
+	o.position = i[0].extent + i[0].position;
 	o.weight = i[0].weights[1];
 	o.offset = i[0].offsets[1];
 	stream.Append(o);

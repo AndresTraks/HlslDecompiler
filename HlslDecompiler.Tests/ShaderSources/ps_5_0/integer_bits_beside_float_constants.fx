@@ -11,7 +11,7 @@ float4 main() : SV_Target
 			t1 = 1;
 			break;
 		case 32:
-			t1 = float2(1, 3) + scale;
+			t1 = scale + float2(1, 3);
 			t0 = scale * float2(1, 2);
 			break;
 		default:

@@ -12,7 +12,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 		int4 t3 = (uint4)ceil(t2) * 2;
 		t0.xy = uint2(max((uint)t3.w, mode & 4 ? 4 : 3), t3.x + t3.y + t3.z - 3);
 		int t1 = t0.x >> 1;
-		t0.z = t0.y + (mode & 4 ? 3 * ((t1 - 1) * t1 - t1 + 1) : 3 * t1 * (t1 - 1) + 1);
+		t0.z = t0.y + (mode & 4 ? 3 * (t1 * (t1 - 1) - t1 + 1) : 3 * t1 * (t1 - 1) + 1);
 	} else {
 		t0 = uint3(0, 0, 3);
 	}

@@ -13,5 +13,5 @@ struct DS_CONST
 [domain("tri")]
 float4 main(DS_CONST constants, float3 sv_domainlocation : SV_DomainLocation, const OutputPatch<DS_IN, 3> patch) : SV_Position
 {
-	return (patch[0].pos * sv_domainlocation.x + sv_domainlocation.y * patch[1].pos + patch[2].pos * sv_domainlocation.z) * constants.scale;
+	return constants.scale * (patch[0].pos * sv_domainlocation.x + patch[1].pos * sv_domainlocation.y + patch[2].pos * sv_domainlocation.z);
 }

@@ -22,7 +22,7 @@ DS_OUT main(DS_CONST constants, float3 sv_domainlocation : SV_DomainLocation, co
 {
 	DS_OUT o;
 
-	o.sv_position = patch[0].pos * sv_domainlocation.x + sv_domainlocation.y * patch[1].pos + asfloat(constants.bits) * sv_domainlocation.z;
+	o.sv_position = patch[0].pos * sv_domainlocation.x + patch[1].pos * sv_domainlocation.y + asfloat(constants.bits) * sv_domainlocation.z;
 	o.id = sv_domainlocation.x > 0.5 ? constants.bits ^ patch[0].id : asint(sv_domainlocation.y);
 
 	return o;

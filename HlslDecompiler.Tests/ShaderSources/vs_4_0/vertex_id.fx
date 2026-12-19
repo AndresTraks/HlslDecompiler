@@ -11,5 +11,5 @@ struct VS_IN
 
 float4 main(VS_IN i) : SV_Position
 {
-	return arr[0] * (float)i.sv_vertexid + (float)i.sv_instanceid * arr[1];
+	return (float)i.sv_vertexid * arr[0] + (float)i.sv_instanceid * arr[1];
 }

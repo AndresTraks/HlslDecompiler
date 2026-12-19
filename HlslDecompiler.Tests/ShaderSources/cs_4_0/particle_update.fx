@@ -14,7 +14,7 @@ RWStructuredBuffer<ParticlesElement> particles : register(u0);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	float3 t0 = particles[sv_dispatchthreadid.x].velocity;
-	float3 t1 = float3(t0.x, t0.y + simulation.x * -simulation.y, t0.z);
+	float3 t1 = float3(t0.x, t0.y - simulation.y * simulation.x, t0.z);
 	float t2 = particles[sv_dispatchthreadid.x].size;
 	float4 t3 = float4(particles[sv_dispatchthreadid.x].position, particles[sv_dispatchthreadid.x].life);
 	particles[sv_dispatchthreadid.x].position = t1 * simulation.x + t3.xyz;

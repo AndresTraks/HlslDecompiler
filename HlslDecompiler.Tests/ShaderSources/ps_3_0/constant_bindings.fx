@@ -19,5 +19,5 @@ float4 main(PS_IN i) : COLOR
 	float t1 = saturate(dot(lightColor.xyz, float3(mul(i.texcoord1, (float3x2)basis), t0))) * lightColor.w;
 	float2 t2 = i.texcoord * scales[0] + scales[1];
 	float4 t3 = tex2D(albedo, t2) * tint;
-	return rim * t0 + lerp(float4(t1 * t3.xyz, t3.w), fade, tex2D(mask, i.texcoord).x);
+	return t0 * rim + lerp(float4(t1 * t3.xyz, t3.w), fade, tex2D(mask, i.texcoord).x);
 }

@@ -16,5 +16,5 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	double t0 = data[sv_dispatchthreadid.x].d;
 	float t1 = data[sv_dispatchthreadid.x].f;
 	float3 t2 = data[sv_dispatchthreadid.x].v;
-	result[sv_dispatchthreadid.x] = (float)t0 + float4(t2, t1);
+	result[sv_dispatchthreadid.x] = float4(t2, t1) + (float)t0;
 }

@@ -9,5 +9,5 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	uint t0 = (uint)i.texcoord.x ^ g.x;
-	return float4((min16float2)uint2(t0 & 1, t0 >> 1) * i.scale.xx, 0, 1);
+	return float4(i.scale.xx * (min16float2)uint2(t0 & 1, t0 >> 1), 0, 1);
 }

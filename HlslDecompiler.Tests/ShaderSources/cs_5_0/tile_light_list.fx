@@ -53,7 +53,7 @@ void main(CS_IN i)
 		uint t8 = g0[t7];
 		float t9 = saturate(1 - distance(lights[t8].position, t0) / lights[t8].radius);
 		float t10 = t9 * t9;
-		t5 = t5 + t10 * (lights[t8].intensity * lights[t8].colour);
+		t5 = t5 + lights[t8].colour * lights[t8].intensity * t10;
 	}
 	output[i.sv_dispatchthreadid.xy] = float4(t4 * t5, gbuffer.Load(int3(i.sv_dispatchthreadid.xy, 0)).w);
 }

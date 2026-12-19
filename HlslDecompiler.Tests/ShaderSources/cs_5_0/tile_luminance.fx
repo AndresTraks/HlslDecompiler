@@ -32,7 +32,7 @@ void main(CS_IN i)
 		if (i.sv_groupindex < t3) {
 			uint t4 = t3 + i.sv_groupindex;
 			float t5 = g1[i.sv_groupindex];
-			g1[i.sv_groupindex] = g1[t4] + t5;
+			g1[i.sv_groupindex] = t5 + g1[t4];
 			int t6 = g0[i.sv_groupindex];
 			g0[i.sv_groupindex] = t6 + g0[t4];
 		}

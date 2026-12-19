@@ -9,5 +9,5 @@ struct VS_IN
 
 float4 main(VS_IN i) : POSITION
 {
-	return mul(float4(i.position + i.position1, 1 + i.texcoord.w), transform);
+	return mul(float4(i.position + i.position1, i.texcoord.w + 1), transform);
 }

@@ -25,10 +25,10 @@ float4 main(PS_IN i) : SV_Target
 	float2 t4 = float2(0, height.SampleLevel(s, i.texcoord, 0).x);
 	float2 t5 = i.texcoord;
 	while (t4.x < 1 && t4.x < t4.y) {
-		t5 = t5 - t1 * t0;
+		t5 = t5 + t0 * -t1;
 		t4 = float2(t0 + t4.x, height.SampleLevel(s, t5, 0).x);
 	}
-	float t6 = height.SampleLevel(s, t1 * t0 + t5, 0).x;
+	float t6 = height.SampleLevel(s, t0 * t1 + t5, 0).x;
 	float t7 = (t4.y - t4.x) / (t4.y - t4.x - (t6 - t4.x + t0));
-	return albedo.Sample(s, t7 * t3 + t5);
+	return albedo.Sample(s, t3 * t7 + t5);
 }

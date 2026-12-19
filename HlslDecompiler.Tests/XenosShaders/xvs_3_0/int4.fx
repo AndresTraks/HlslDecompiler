@@ -6,5 +6,5 @@ struct VS_IN
 
 float4 main(VS_IN i) : POSITION
 {
-	return i.position * i.blendindices;
+	return i.blendindices * i.position;
 }

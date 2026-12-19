@@ -24,10 +24,10 @@ VS_OUT main(VS_IN i)
 	o.texcoord = i.color;
 	o.texcoord1 = 2 * i.color;
 	o.texcoord2 = i.color.wzyx;
-	o.texcoord3 = i.position * i.color;
-	o.texcoord4 = i.position + i.color;
+	o.texcoord3 = i.color * i.position;
+	o.texcoord4 = i.color + i.position;
 	o.texcoord5 = i.position.yzwx;
-	o.texcoord6 = float4(i.position.x * i.color.x, i.color.yzw * i.position.xxx);
+	o.texcoord6 = float4(i.color.x * i.position.x, i.color.yzw * i.position.xxx);
 	o.texcoord7 = frac(i.position);
 	o.position = i.position;
 

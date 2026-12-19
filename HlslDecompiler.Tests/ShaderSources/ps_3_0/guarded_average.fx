@@ -13,8 +13,8 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 			break;
 		}
 		float4 t4 = tex2Dlod(source, float4(offsets[t1.y].xy * control.x + texcoord, t2));
-		t0 = t0 + t4 * t3;
-		t1 = float2(t3 + t1.x, t1.y + 1);
+		t0 = t0 + t3 * t4;
+		t1 = float2(t1.x + t3, t1.y + 1);
 	}
 	return t0 / max(t1.x, 0.0000999999975);
 }

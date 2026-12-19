@@ -1593,6 +1593,25 @@ public sealed class NodeCompiler
         return true;
     }
 
+    // A product whose factors fxc may take in either order: no constant, which
+    // goes first by its own rule, and nothing whose order binds resources.
+    private static bool CanonicalProduct(IEnumerable<HlslTreeNode> first, string firstText,
+        IEnumerable<HlslTreeNode> second, string secondText)
+    {
+        // A chain stays on the left, `a * b * c`, as a sum does: moved right it
+        // would need brackets, `c * (a * b)`.
+        return first.First() is MultiplyOperation == second.First() is MultiplyOperation
+            && !first.Any(node => node is ConstantNode) && !second.Any(node => node is ConstantNode)
+            && !IsConstantText(firstText) && !IsConstantText(secondText)
+            && CanReorder(first, second, products: true);
+    }
+
+    private static bool ChainGoesFirst(IEnumerable<HlslTreeNode> first, IEnumerable<HlslTreeNode> second)
+    {
+        return second.First() is MultiplyOperation && first.First() is not (MultiplyOperation or ConstantNode)
+            && CanReorder(first, second, products: true);
+    }
+
     // Canonical order for commutative operands, independent of fxc's scheduling:
     // temp, input, computed, constant buffer, literal; then natural text order.
     private static bool SortsAfter(HlslTreeNode firstNode, string first, HlslTreeNode secondNode, string second)
@@ -2784,11 +2803,16 @@ public sealed class NodeCompiler
                     bool integerAdd = ValueTypes.ComputesInIntegers((Operation)components[0]) == true;
                     string right = CompileArithmeticOperand(addend2, integerAdd);
                     string leftText = CompileArithmeticOperand(addend1, integerAdd);
-                    // Otherwise canonical order, for integer adds only (a float add's
-                    // order changes fxc's output) or two named values at the top.
+                    // Otherwise canonical order, as fxc's schedule picks either.
                     bool namedPair = _compileDepth == _topDepth
                         && addend1.All(a => a is TempVariableNode) && addend2.All(a => a is TempVariableNode);
-                    if (!decided && (namedPair || (!IsFloatValued(addend1.First()) && !IsFloatValued(addend2.First())))
+                    // Not a float sum a normalize reads: which side is which decides
+                    // whether fxc keeps its nrm (point_lights' `normalize(t12 + t10)`).
+                    // Nor two selects, whose variables are named in the order they are
+                    // read: put in order by text, they would swap names each round.
+                    bool floatsInOrder = !components.Any(sum => sum.Outputs.Any(reader => reader is NormalizeOutputNode))
+                        && !(addend1.First() is MoveConditionalOperation && addend2.First() is MoveConditionalOperation);
+                    if (!decided && (namedPair || floatsInOrder)
                         && CanReorder(addend1, addend2, products: false)
                         && SortsAfter(addend1.First(), leftText, addend2.First(), right))
                     {
@@ -2842,11 +2866,29 @@ public sealed class NodeCompiler
                         multiplicand2 = temp;
                     }
 
+                    // In integers, a float-typed load is its bits, as for an add.
+                    bool integerMultiply = ValueTypes.ComputesInIntegers((Operation)components[0]) == true;
+                    string first = IsFloatTypedLoad(multiplicand1, integerMultiply)
+                        ? $"asint({Compile(multiplicand1, promoteToVectorSize)})"
+                        : Compile(multiplicand1, promoteToVectorSize);
+                    string second = IsFloatTypedLoad(multiplicand2, integerMultiply)
+                        ? $"asint({Compile(multiplicand2, promoteToVectorSize)})"
+                        : Compile(multiplicand2, promoteToVectorSize);
+                    // Otherwise canonical order, as fxc's schedule picks either: two
+                    // named values at the top, or two operands neither a constant.
+                    if ((_compileDepth == _topDepth
+                            && multiplicand1.All(m => m is TempVariableNode) && multiplicand2.All(m => m is TempVariableNode)
+                            || CanonicalProduct(multiplicand1, first, multiplicand2, second))
+                        && SortsAfter(multiplicand1.First(), first, multiplicand2.First(), second)
+                        // A chain goes first, `a * b * c` rather than `c * (a * b)`.
+                        || ChainGoesFirst(multiplicand1, multiplicand2))
+                    {
+                        (multiplicand1, multiplicand2) = (multiplicand2, multiplicand1);
+                        (first, second) = (second, first);
+                    }
                     // Keep `a * (b / c)`: `a * b / c` rounds differently. Every lane: one
                     // whose zero was folded away is bare beside a sum.
                     bool firstIsAssociative = multiplicand1.All(AssociativityTester.TestForMultiplication);
-                    // In integers, a float-typed load is its bits, as for an add.
-                    bool integerMultiply = ValueTypes.ComputesInIntegers((Operation)components[0]) == true;
                     // `%` binds like `/`: `3 * (i % 3)`, not `(3 * i) % 3`. A product
                     // on the right keeps its brackets beside a constant too: fxc multiplies
                     // in the order written, and `0.9 * a * b` rounds as `(0.9 * a) * b`.
@@ -2857,19 +2899,6 @@ public sealed class NodeCompiler
                         && !(multiplicand2.First() is MultiplyOperation
                             && (multiplicand1.First() is not ConstantNode
                                 || (!integerMultiply && !multiplicand1.All(IsPowerOfTwoScale))));
-                    string first = IsFloatTypedLoad(multiplicand1, integerMultiply)
-                        ? $"asint({Compile(multiplicand1, promoteToVectorSize)})"
-                        : Compile(multiplicand1, promoteToVectorSize);
-                    string second = IsFloatTypedLoad(multiplicand2, integerMultiply)
-                        ? $"asint({Compile(multiplicand2, promoteToVectorSize)})"
-                        : Compile(multiplicand2, promoteToVectorSize);
-                    // Two named values at the top go in canonical order.
-                    if (_compileDepth == _topDepth
-                        && multiplicand1.All(m => m is TempVariableNode) && multiplicand2.All(m => m is TempVariableNode)
-                        && SortsAfter(multiplicand1.First(), first, multiplicand2.First(), second))
-                    {
-                        (first, second) = (second, first);
-                    }
                     return (firstIsAssociative || IsOneCall(first) ? first : $"({first})")
                         + " * "
                         + (secondIsAssociative || IsOneCall(second) ? second : $"({second})");

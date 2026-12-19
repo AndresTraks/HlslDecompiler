@@ -17,5 +17,5 @@ float4 main(PS_IN i) : SV_Target
 	float t2 = dot(t1, lightDir);
 	float t3 = dot(t1, t0);
 	float2 t4 = lit(t2, t3, shininess).yz;
-	return diffuseColor * t4.x + ambient + specularColor * t4.y;
+	return t4.x * diffuseColor + ambient + t4.y * specularColor;
 }

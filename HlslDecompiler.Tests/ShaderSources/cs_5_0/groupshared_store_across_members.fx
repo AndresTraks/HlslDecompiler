@@ -24,7 +24,7 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	uint t2 = sv_groupindex + 2 & 7;
 	float t3 = g0[t1].m0.x;
 	float2 t4 = float2(g0[t1].m4.x, g0[t1].m4.y);
-	o[sv_groupindex] = float4(g0[t1].m0.w, t4 * t3, g0[t1].m4.z);
+	o[sv_groupindex] = float4(g0[t1].m0.w, t3 * t4, g0[t1].m4.z);
 	o[sv_groupindex + 8] = float4(t3, float3(g0[t1].m4.y, g0[t1].m4.x, g0[t1].m0.w));
 	o[sv_groupindex + 16] = g0[t2].m0.w;
 }

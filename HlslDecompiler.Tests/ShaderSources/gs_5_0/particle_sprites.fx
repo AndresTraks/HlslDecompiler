@@ -27,10 +27,10 @@ void main(point GS_IN i[1], inout TriangleStream<GS_OUT> stream)
 	GS_OUT o;
 
 	if (i[0].texcoord <= 0) return;
-	float2 t0 = float2(saturate(i[0].texcoord) * spriteSize, saturate(i[0].texcoord / fadeDistance) * i[0].color.w);
+	float2 t0 = float2(saturate(i[0].texcoord) * spriteSize, i[0].color.w * saturate(i[0].texcoord / fadeDistance));
 	for (int t1 = 0; t1 < 4; t1 = t1 + 1) {
 		float2 t2 = 2 * float2((float)(t1 & 1), (float)(t1 >> 1)) - 1;
-		float3 t3 = (cameraRight * t2.x + t2.y * cameraUp) * t0.x + i[0].position;
+		float3 t3 = t0.x * (t2.x * cameraRight + t2.y * cameraUp) + i[0].position;
 		o.sv_position = mul(float4(t3, 1), viewProjection);
 		o.texcoord = 0.5 * t2 + 0.5;
 		o.color = float4(i[0].color.xyz, t0.y);

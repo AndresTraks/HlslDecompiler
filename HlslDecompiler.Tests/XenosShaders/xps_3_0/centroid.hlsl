@@ -6,5 +6,5 @@ struct PS_IN
 
 float4 main(PS_IN i) : COLOR
 {
-	return i.texcoord * i.color;
+	return i.color * i.texcoord;
 }

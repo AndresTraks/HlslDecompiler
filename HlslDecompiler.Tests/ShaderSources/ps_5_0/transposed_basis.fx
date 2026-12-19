@@ -25,7 +25,7 @@ float4 main(PS_IN i) : SV_Target
 	float3 t5 = normalMap.Sample(pointSampler, i.texcoord).xyz;
 	float3 t0 = 2 * t5 - 1;
 	float t4 = dot(t3, t0);
-	float3 t1 = normalize(-t0 * t4 + t3);
+	float3 t1 = normalize(t4 * -t0 + t3);
 	float3 t6 = cross(t0, t1);
 	float3 t7 = float3(2 * i.texcoord - 1, depthMap.Sample(pointSampler, i.texcoord).x);
 	float t8 = 0;

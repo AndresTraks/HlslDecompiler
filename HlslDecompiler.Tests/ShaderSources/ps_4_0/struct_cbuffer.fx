@@ -15,5 +15,5 @@ float4 main(float3 normal : NORMAL) : SV_Target
 {
 	float t0 = saturate(dot(normal, -lights[1].dir));
 	float t1 = saturate(dot(normal, -lights[0].dir));
-	return lights[0].colour * t1 + float4(ambient, 1) + lights[1].colour * t0;
+	return t1 * lights[0].colour + float4(ambient, 1) + t0 * lights[1].colour;
 }

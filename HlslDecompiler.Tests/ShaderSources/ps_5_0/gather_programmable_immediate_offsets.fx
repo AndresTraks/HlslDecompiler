@@ -10,5 +10,5 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 	float t3 = shadow.Gather(nearest, texcoord, int2(-9, -8)).z;
 	float4 t4 = shadow.Gather(nearest, texcoord, int2(9, 8));
 	float4 t5 = shadow.GatherCmp(compare, texcoord, 0.5, int2(0, 10));
-	return t4 + float4(t1, t2, t3, t0) + t5;
+	return float4(t1, t2, t3, t0) + t4 + t5;
 }

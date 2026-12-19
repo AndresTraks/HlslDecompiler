@@ -20,7 +20,7 @@ PS_OUT main(PS_IN i)
 	PS_OUT o;
 
 	o.color = tex2D(s0, i.texcoord1) * i.texcoord + i.texcoord3;
-	o.color1 = tint * i.texcoord2.w;
+	o.color1 = i.texcoord2.w * tint;
 
 	return o;
 }

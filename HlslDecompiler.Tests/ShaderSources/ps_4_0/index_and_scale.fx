@@ -5,7 +5,7 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
 	float4 t0 = 0;
 	for (uint t1 = 0; t1 < 4; t1 = t1 + 1) {
-		t0 = t0 + palette[t1 * stride & 3] * ((float)t1 + texcoord.x);
+		t0 = t0 + palette[t1 * stride & 3] * (texcoord.x + (float)t1);
 	}
 	return t0 + (float)(((uint4)asint(texcoord.y) >> 23) & 255);
 }

@@ -38,7 +38,7 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch, uint sv_primitiveid : SV_Primitiv
 	o.edges[0] = t4;
 	o.edges[1] = t4;
 	o.edges[2] = t4;
-	o.inside = (float)(sv_primitiveid & 1) + t4;
+	o.inside = t4 + (float)(sv_primitiveid & 1);
 
 	return o;
 }

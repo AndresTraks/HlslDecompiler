@@ -19,11 +19,11 @@ VS_OUT main(VS_IN i)
 {
 	VS_OUT o;
 
-	float t0 = sin(i.texcoord1.x + wind.w) * cos(0.5 * (i.texcoord1.x + wind.w)) * wind.z * i.texcoord.y;
-	float2 t1 = i.position.xz + i.texcoord1.yz + wind.xy * t0;
+	float t0 = cos(0.5 * (i.texcoord1.x + wind.w)) * sin(i.texcoord1.x + wind.w) * wind.z * i.texcoord.y;
+	float2 t1 = i.position.xz + i.texcoord1.yz + t0 * wind.xy;
 	o.position = mul(float4(t1.x, i.position.y, t1.y, i.position.w), worldViewProjection);
 	o.texcoord = i.texcoord.xy;
-	o.fog = saturate(length(float3(t1.x, i.position.y, t1.y)) * -i.texcoord1.w + 1);
+	o.fog = saturate(-i.texcoord1.w * length(float3(t1.x, i.position.y, t1.y)) + 1);
 
 	return o;
 }

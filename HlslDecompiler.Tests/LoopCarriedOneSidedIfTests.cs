@@ -59,14 +59,14 @@ public class LoopCarriedOneSidedIfTests
             	float4 t2 = texcoord;
             	float t3 = 0;
             	float t0 = step(0, texcoord.z);
-            	float t4 = step(0, texcoord.y) * t0;
+            	float t4 = t0 * step(0, texcoord.y);
             	if (t4 != 0) {
             		t1 = t1 + 1;
             	}
             	for (int i = 0; i < 255 && t4 != 0; i++) {
             		if (t4 != 0) {
             			t1 = t1 - 0.5;
-            			t3 = t3 + dot(float3(0.25, 0.5, 0.75), t2.xyw) * t2.z;
+            			t3 = t3 + t2.z * dot(float3(0.25, 0.5, 0.75), t2.xyw);
             			t2 = t2 + float4(0.25, 0.5, 1, 0.75);
             			t4 = -t1 >= 0 ? 0 : 1;
             		}

@@ -10,6 +10,6 @@ struct PS_IN
 float4 main(PS_IN i) : COLOR
 {
 	half t0 = dot((half3)light.xyz, i.texcoord1);
-	half3 t1 = i.texcoord2 * t0 + (half3)ambient.xyz;
+	half3 t1 = t0 * i.texcoord2 + (half3)ambient.xyz;
 	return float4(t1, 1);
 }

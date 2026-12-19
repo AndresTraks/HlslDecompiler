@@ -8,5 +8,5 @@ struct1 g_Blend;
 
 float4 main(float3 texcoord : TEXCOORD) : COLOR
 {
-	return float4((g_Blend.weights[0] * g_Blend.weights[2] + g_Blend.weights[1]) * texcoord, g_Blend.k);
+	return float4(texcoord * (g_Blend.weights[0] * g_Blend.weights[2] + g_Blend.weights[1]), g_Blend.k);
 }

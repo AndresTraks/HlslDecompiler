@@ -12,5 +12,5 @@ struct VS_IN
 float4 main(VS_IN i) : POSITION
 {
 	float3 t0 = i.normal + i.tangent + i.binormal + i.position.xyz + float3(i.texcoord, i.texcoord1.x);
-	return float4(t0, i.texcoord1.y + i.position.w) + i.color;
+	return float4(t0, i.position.w + i.texcoord1.y) + i.color;
 }

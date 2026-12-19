@@ -18,5 +18,5 @@ float4 main(PS_IN i) : COLOR
 	float t5 = dot(t0, t4);
 	float2 t6 = lit(t3, t5, shininess).yz;
 	float t7 = t6.y * t6.y;
-	return t7 * t2 + float4(1, dot(t1, t1) / length(t1) * t6.x, t6.y, 1);
+	return t2 * t7 + float4(1, t6.x * (dot(t1, t1) / length(t1)), t6.y, 1);
 }

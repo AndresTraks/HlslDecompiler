@@ -12,5 +12,5 @@ struct VS_IN
 
 float4 main(VS_IN i) : SV_Position
 {
-	return mul(mul(i.position, bones[0]) * i.blendweight.x + mul(i.position, bones[1]) * i.blendweight.y, viewProj);
+	return mul(i.blendweight.x * mul(i.position, bones[0]) + i.blendweight.y * mul(i.position, bones[1]), viewProj);
 }

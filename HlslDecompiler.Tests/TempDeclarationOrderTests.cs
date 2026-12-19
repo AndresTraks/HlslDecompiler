@@ -72,9 +72,9 @@ public class TempDeclarationOrderTests
                 {
                 	float t0 = frac(i.texcoord.z);
                 	float2 t1 = float2(cos(t0), sin(t0));
-                	float t2 = i.texcoord.x * t1.x - t1.y * i.texcoord.y;
+                	float t2 = t1.x * i.texcoord.x - t1.y * i.texcoord.y;
                 	float t3 = dot(t1, i.texcoord.yx);
-                	return float4(5 * t2 + i.texcoord1.x * t2, 6 * t3 + i.texcoord1.w * t3, 7, 8);
+                	return float4(5 * t2 + t2 * i.texcoord1.x, 6 * t3 + t3 * i.texcoord1.w, 7, 8);
                 }
 
                 """));
@@ -178,7 +178,7 @@ public class TempDeclarationOrderTests
 
                 	float t3 = i.normal.w == 1 ? 1.0 : 0.0;
                 	float2 t0 = float2(cos(i.normal.z), sin(i.normal.z));
-                	float t4 = i.normal.x * t0.x - t0.y * i.normal.y;
+                	float t4 = t0.x * i.normal.x - t0.y * i.normal.y;
                 	float3 t1 = lerp(i.position.xyz, float3(t4, dot(t0, i.normal.yx), 0), t3);
                 	float t2 = 0;
                 	o.position.xyz = float3(i.position.x + t3 * t4, i.position.y + t3 * dot(t0, i.normal.yx), 0);

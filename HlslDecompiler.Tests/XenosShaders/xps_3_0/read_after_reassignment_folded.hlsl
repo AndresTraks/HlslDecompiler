@@ -18,7 +18,7 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 	if ((t1 == 0 ? 0.0 : 1.0) != 0) {
 		if (t2 != 0) {
 			float3 t3 = t0.yxz + stepPerIteration.xyz;
-			t0.xyz = t3.yxz >= 0 ? t3.yxz : 1 + stepPerIteration.yxz + t0.xyz;
+			t0.xyz = t3.yxz >= 0 ? t3.yxz : stepPerIteration.yxz + 1 + t0.xyz;
 			float t4 = t0.x - wrapOriginOffset.y;
 			t0.w = t4 >= 0 ? t4 : t0.x + 1 - wrapOriginOffset.y;
 		}

@@ -15,7 +15,7 @@ class Shift : ISel
 
 	float4 F0(float4 color, int index)
 	{
-		return (float)max(index >> m0.x, m0.y) * color;
+		return color * (float)max(index >> m0.x, m0.y);
 	}
 };
 

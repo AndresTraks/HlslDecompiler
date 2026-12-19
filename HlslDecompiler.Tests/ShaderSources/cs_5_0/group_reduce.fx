@@ -17,7 +17,7 @@ void main(CS_IN i)
 	g0[i.sv_groupindex] = t0;
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupindex < 64) {
-		g0[i.sv_groupindex] = g0[i.sv_groupindex + 64] + t0;
+		g0[i.sv_groupindex] = t0 + g0[i.sv_groupindex + 64];
 	}
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupindex < 32) {
@@ -41,7 +41,7 @@ void main(CS_IN i)
 	}
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupindex < 1) {
-		g0[0] = g0[1] + g0[0];
+		g0[0] = g0[0] + g0[1];
 	}
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupindex == 0) {

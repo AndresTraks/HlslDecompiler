@@ -14,6 +14,6 @@ struct DS_CONST
 [domain("tri")]
 float4 main(DS_CONST constants, float3 sv_domainlocation : SV_DomainLocation, const OutputPatch<DS_IN, 3> patch) : SV_Position
 {
-	float3 t0 = patch[0].position * sv_domainlocation.x + sv_domainlocation.y * patch[1].position + patch[2].position * sv_domainlocation.z;
+	float3 t0 = patch[0].position * sv_domainlocation.x + patch[1].position * sv_domainlocation.y + patch[2].position * sv_domainlocation.z;
 	return mul(float4(t0, 1), viewProjection);
 }

@@ -15,7 +15,7 @@ VS_OUT main(float4 position : POSITION)
 {
 	VS_OUT o;
 
-	float2 t0 = morph.z * position.xy;
+	float2 t0 = position.xy * morph.z;
 	float t1 = tex2Dlod(heightMap, float4(t0, 0, 0)).x;
 	float t2 = t1 * morph.w;
 	float2 t3;

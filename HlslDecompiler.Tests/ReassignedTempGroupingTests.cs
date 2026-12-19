@@ -62,7 +62,7 @@ public class ReassignedTempGroupingTests
                 float4 main(float4 texcoord : TEXCOORD) : COLOR
                 {
                 	float t0 = dot(float3(0.25, 0.5, 0.75), float3(0.100000001, 0.200000003, 0.300000012) * texcoord.xyz - texcoord.z);
-                	float3 t1 = texcoord.xyz * t0;
+                	float3 t1 = t0 * texcoord.xyz;
                 	float t2 = 2 * t0;
                 	return float4(t1 * t2 * (t1 + t2) + float3(0.100000001, 0.200000003, 0.300000012), 0.5);
                 }

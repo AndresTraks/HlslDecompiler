@@ -38,7 +38,7 @@ float4 main(PS_IN i) : SV_Target
 		float t8 = exp((float)(t3 * -t3) / t2);
 		float t9 = t7 * t8;
 		float4 t10 = source.Sample(linearSampler, t5);
-		t1 = t1 + t10 * t9;
+		t1 = t1 + t9 * t10;
 		t4 = t4 + t7 * t8;
 		t3 = t3 + 1;
 	}

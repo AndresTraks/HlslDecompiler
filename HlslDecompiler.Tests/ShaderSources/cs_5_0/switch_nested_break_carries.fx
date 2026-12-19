@@ -14,7 +14,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 		float t2;
 		switch (mode) {
 			case 0:
-				t2 = (float)t1 + t0;
+				t2 = t0 + (float)t1;
 				break;
 			case 1:
 				t2 = t0 + 100;

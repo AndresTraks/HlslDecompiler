@@ -19,7 +19,7 @@ VS_OUT main(VS_IN i)
 {
 	VS_OUT o;
 
-	o.position = mul(float4(i.position.x, -2 * flipped * i.position.y + i.position.y, i.position.zw), wvp);
+	o.position = mul(float4(i.position.x, -2 * i.position.y * flipped + i.position.y, i.position.zw), wvp);
 	if (doubled) {
 		float4 t0 = i.color;
 		for (int i_ = 0; i_ < repeats; i_++) {

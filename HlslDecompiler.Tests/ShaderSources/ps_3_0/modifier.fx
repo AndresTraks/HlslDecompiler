@@ -6,5 +6,5 @@ struct PS_IN
 
 half4 main(PS_IN i) : COLOR
 {
-	return saturate(i.texcoord) + i.texcoord2;
+	return i.texcoord2 + saturate(i.texcoord);
 }

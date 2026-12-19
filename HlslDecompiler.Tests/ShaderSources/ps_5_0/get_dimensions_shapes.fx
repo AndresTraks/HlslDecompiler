@@ -9,5 +9,5 @@ float4 main(float4 texcoord : TEXCOORD) : SV_Target
 	volume.GetDimensions(mip, t0.x, t0.y, t0.z, t0.w);
 	uint3 t1;
 	layers.GetDimensions(t1.x, t1.y, t1.z);
-	return float4((float3)t1 + (float3)t0.xyz, (float)t0.w);
+	return float4((float3)t0.xyz + (float3)t1, (float)t0.w);
 }

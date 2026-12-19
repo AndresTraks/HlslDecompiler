@@ -9,5 +9,5 @@ struct VS_IN
 
 float4 main(VS_IN i) : POSITION
 {
-	return mul(i.position, bones[2 + i.blendindices.x]) + col[2 * i.blendindices.y + 1];
+	return mul(i.position, bones[i.blendindices.x + 2]) + col[2 * i.blendindices.y + 1];
 }

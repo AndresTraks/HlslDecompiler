@@ -2,5 +2,5 @@ int n;
 
 float4 main(float4 texcoord : TEXCOORD) : SV_Target
 {
-	return (float)(3 * n - 7) * texcoord;
+	return texcoord * (float)(3 * n - 7);
 }

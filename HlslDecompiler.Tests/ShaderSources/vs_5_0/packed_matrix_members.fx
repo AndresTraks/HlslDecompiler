@@ -34,7 +34,7 @@ VS_OUT main(VS_IN i)
 	float4 t1 = nodes[i.sv_instanceid].world[1].xzyw;
 	float4 t2 = nodes[i.sv_instanceid].world[2].xywz;
 	float4 t3 = nodes[i.sv_instanceid].world[3];
-	o.sv_position = mul(i.position.x * t0 + i.position.y * t1.xzyw + i.position.z * t2.xywz + t3, viewProjection);
+	o.sv_position = mul(t0 * i.position.x + t1.xzyw * i.position.y + t2.xywz * i.position.z + t3, viewProjection);
 	o.normal = mul(i.normal, nodes[i.sv_instanceid].rotation);
 	o.color = nodes[i.sv_instanceid].tint;
 

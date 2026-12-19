@@ -25,5 +25,5 @@ void main(CS_IN i)
 	float4 t4 = g0[i.sv_groupthreadid.x + 6];
 	float4 t5 = g0[i.sv_groupthreadid.x + 7];
 	float4 t6 = g0[i.sv_groupthreadid.x + 8];
-	dst[i.sv_dispatchthreadid.xy] = 0.226999998 * g0[t0.x] + 0.194000006 * (g0[t0.y] + g0[t0.z]) + 0.120999999 * (g0[t0.w] + t4) + 0.0540000014 * (t3 + t5) + 0.0160000008 * (g0[i.sv_groupthreadid.x] + t6);
+	dst[i.sv_dispatchthreadid.xy] = 0.226999998 * g0[t0.x] + 0.194000006 * (g0[t0.y] + g0[t0.z]) + 0.120999999 * (t4 + g0[t0.w]) + 0.0540000014 * (t3 + t5) + 0.0160000008 * (t6 + g0[i.sv_groupthreadid.x]);
 }

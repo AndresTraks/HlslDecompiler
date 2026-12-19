@@ -9,5 +9,5 @@ struct PS_IN
 
 float4 main(PS_IN i) : COLOR
 {
-	return i.vface >= 0 ? a * i.vpos.xxxx : b * i.vpos.yyyy;
+	return i.vface >= 0 ? i.vpos.xxxx * a : i.vpos.yyyy * b;
 }

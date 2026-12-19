@@ -64,9 +64,9 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch)
 	o.position6 = 0.333333343 * (2 * patch[t11].position + patch[3 < 2 ? -2 : 1].position - t12 * patch[t11].normal);
 	o.position7 = 0.333333343 * (2 * patch[2].position + patch[0 < 1 ? 0 : 2].position - t0 * patch[2].normal);
 	o.position8 = 0.333333343 * (2 * patch[0].position + patch[1 < 1 ? 0 : 2].position - t1 * patch[0].normal);
-	o.normal3 = normalize(-t14 * t2 + t13);
-	o.normal4 = normalize(-t16 * t3 + t15);
-	o.normal5 = normalize(-t18 * t4 + t17);
+	o.normal3 = normalize(t2 * -t14 + t13);
+	o.normal4 = normalize(t3 * -t16 + t15);
+	o.normal5 = normalize(t4 * -t18 + t17);
 
 	return o;
 }

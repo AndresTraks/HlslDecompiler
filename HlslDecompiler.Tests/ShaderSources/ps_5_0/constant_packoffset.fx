@@ -6,5 +6,5 @@ cbuffer B : register(b0)
 
 float4 main() : SV_Target
 {
-	return float4(b1 + b0.xy, b0.zw);
+	return float4(b0.xy + b1, b0.zw);
 }

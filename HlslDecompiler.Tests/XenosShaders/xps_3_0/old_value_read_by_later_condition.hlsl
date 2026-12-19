@@ -17,7 +17,7 @@ float4 main(PS_IN i) : COLOR
 	for (int i_ = 0; i_ < 2; i_++) {
 		float3 t2;
 		if (t0.y != 0) {
-			t2 = step(1, t0.y) * -second.xyz;
+			t2 = -second.xyz * step(1, t0.y);
 		} else {
 			t2 = -first.xyz;
 		}

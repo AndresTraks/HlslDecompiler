@@ -23,12 +23,12 @@ float4 main(PS_IN i) : COLOR
 	float t1 = dot(i.texcoord2, t0);
 	float3 t2 = t0 * -t1 + i.texcoord2;
 	float3 t3 = normalize(t2);
-	float4 t4 = tex2D(diffuseMap, uvScale * i.texcoord3);
-	float3 t5 = tex2D(normalMap, uvScale * i.texcoord3).xyz;
+	float4 t4 = tex2D(diffuseMap, i.texcoord3 * uvScale);
+	float3 t5 = tex2D(normalMap, i.texcoord3 * uvScale).xyz;
 	float3 t6 = 2 * t5 - 1;
 	float4 t7 = float4(0.100000001, 0.100000001, 0.100000001, 0);
 	float4 t8 = t4 * i.color;
-	float3 t9 = normalize(t6.x * t3 + cross(t0, t3) * t6.y + t6.z * t0);
+	float3 t9 = normalize(t3 * t6.x + t6.y * cross(t0, t3) + t0 * t6.z);
 	float3 t10 = normalize(cameraPosition - i.texcoord);
 	for (int i_ = 0; i_ < lightCount; i_++) {
 		float3 t11 = lightPositions[t7.w] - i.texcoord;
@@ -42,5 +42,5 @@ float4 main(PS_IN i) : COLOR
 	float t16 = t15 * t15;
 	float t17 = t16 * t16;
 	float3 t18 = texCUBE(envMap, reflect(-t10, t9)).xyz;
-	return float4(t8.xyz * t7.xyz + t17 * t18, t8.w);
+	return float4(t7.xyz * t8.xyz + t17 * t18, t8.w);
 }

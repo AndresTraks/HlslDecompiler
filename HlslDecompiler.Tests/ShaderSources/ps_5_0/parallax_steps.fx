@@ -26,7 +26,7 @@ float4 main(PS_IN i) : SV_Target
 			t1.xywz = float4(t1.xyz, t4);
 			break;
 		}
-		t1.xywz = float4(-t0.yz * t0.x + t1.xy, t1.z, t4);
+		t1.xywz = float4(t0.x * -t0.yz + t1.xy, t1.z, t4);
 		t2 = t2 - t0.x;
 	}
 	float t5 = (t1.z - t2) / max(t1.z - t2 - (t1.w - (t0.x + t2)), 0.00000999999975);

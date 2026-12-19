@@ -18,5 +18,5 @@ cbuffer CB : register(b0)
 
 float4 main() : SV_Target
 {
-	return float4(o.i.a + o.c.xy + o.d, o.i.b + o.c.z, o.c.w);
+	return float4(o.c.xy + o.i.a + o.d, o.c.z + o.i.b, o.c.w);
 }

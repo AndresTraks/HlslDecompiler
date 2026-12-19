@@ -1934,14 +1934,14 @@ public sealed class NodeCompiler
     private string SignedOffsets(List<HlslTreeNode> bases, List<HlslTreeNode> offsets, List<int> signs)
     {
         List<string> baseParts = [.. bases.Select(b => Compile([b]))];
-        if (SwizzleOfOneName(baseParts) is not (string baseName, string baseSwizzle))
+        if (SwizzleOfOneName(baseParts, allowMembers: true) is not (string baseName, string baseSwizzle))
         {
             return null;
         }
         // A lane alone was multiplied by zero.
         List<string> offsetParts = [.. offsets.Select(o => o == null ? null : Compile([o]))];
         string offsetName = offsetParts.Select(part => part == null ? null
-            : System.Text.RegularExpressions.Regex.Match(part, @"^([A-Za-z_]\w*)\.[xyzw]$") is { Success: true } m
+            : System.Text.RegularExpressions.Regex.Match(part, @"^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\.[xyzw]$") is { Success: true } m
                 ? m.Groups[1].Value : "").FirstOrDefault(name => name != null);
         if (string.IsNullOrEmpty(offsetName))
         {
@@ -1958,7 +1958,7 @@ public sealed class NodeCompiler
             }
             offsetParts[k] = inPlace;
         }
-        if (SwizzleOfOneName(offsetParts) is not (string offsetVector, string offsetSwizzle)
+        if (SwizzleOfOneName(offsetParts, allowMembers: true) is not (string offsetVector, string offsetSwizzle)
             || offsetVector != offsetName || offsetName == baseName)
         {
             return null;
@@ -1996,13 +1996,16 @@ public sealed class NodeCompiler
     }
 
     // Parts each a swizzle of the same plain name: the name and their lanes joined.
-    private static (string Name, string Swizzle)? SwizzleOfOneName(List<string> parts)
+    // With members, `i.texcoord.x` is a lane of `i.texcoord`.
+    private static (string Name, string Swizzle)? SwizzleOfOneName(List<string> parts, bool allowMembers = false)
     {
         string name = null;
         var swizzle = new System.Text.StringBuilder();
         foreach (string part in parts)
         {
-            var match = System.Text.RegularExpressions.Regex.Match(part, @"^([A-Za-z_]\w*)\.([xyzw]{1,4})$");
+            var match = System.Text.RegularExpressions.Regex.Match(part, allowMembers
+                ? @"^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\.([xyzw]{1,4})$"
+                : @"^([A-Za-z_]\w*)\.([xyzw]{1,4})$");
             if (!match.Success || (name != null && match.Groups[1].Value != name))
             {
                 return null;

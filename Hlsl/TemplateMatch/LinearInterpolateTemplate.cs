@@ -44,9 +44,45 @@ public class LinearInterpolateTemplate : NodeTemplate<AddOperation>
         {
             return (multiply.Factor1, difference2.Minuend, from);
         }
-        return multiply.Factor1 is SubtractOperation difference1
-            && ReferenceEquals(difference1.Subtrahend, from)
-            ? (multiply.Factor2, difference1.Minuend, from)
+        if (multiply.Factor1 is SubtractOperation difference1
+            && ReferenceEquals(difference1.Subtrahend, from))
+        {
+            return (multiply.Factor2, difference1.Minuend, from);
+        }
+        // A `from` that is a product, taken away by a mad of one factor negated:
+        // `mad r2, r0, -r1, c9` beside `mul r0, r0, r1`.
+        return ToBesideNegatedProduct(multiply.Factor2, from) is HlslTreeNode to2
+            ? (multiply.Factor1, to2, from)
+            : ToBesideNegatedProduct(multiply.Factor1, from) is HlslTreeNode to1
+            ? (multiply.Factor2, to1, from)
             : null;
+    }
+
+    // `x * -y + to` where from is `x * y`: the `to`.
+    private static HlslTreeNode ToBesideNegatedProduct(HlslTreeNode difference, HlslTreeNode from)
+    {
+        if (difference is not AddOperation sum || from is not MultiplyOperation product)
+        {
+            return null;
+        }
+        if (IsNegatedProduct(sum.Addend1, product))
+        {
+            return sum.Addend2;
+        }
+        return IsNegatedProduct(sum.Addend2, product) ? sum.Addend1 : null;
+    }
+
+    private static bool IsNegatedProduct(HlslTreeNode node, MultiplyOperation product)
+    {
+        if (node is not MultiplyOperation negatedProduct)
+        {
+            return false;
+        }
+        HlslTreeNode a = negatedProduct.Factor1, b = negatedProduct.Factor2;
+        HlslTreeNode x = product.Factor1, y = product.Factor2;
+        return a is NegateOperation na && (ReferenceEquals(na.Value, x) && ReferenceEquals(b, y)
+                || ReferenceEquals(na.Value, y) && ReferenceEquals(b, x))
+            || b is NegateOperation nb && (ReferenceEquals(nb.Value, y) && ReferenceEquals(a, x)
+                || ReferenceEquals(nb.Value, x) && ReferenceEquals(a, y));
     }
 }

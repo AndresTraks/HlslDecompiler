@@ -30,6 +30,5 @@ float4 main(PS_IN i) : SV_Target
 	float3 t4 = layer0.Sample(samp, i.texcoord * scale.xx).xyz;
 	float3 t5 = layer1.Sample(samp, i.texcoord * scale.yy).xyz;
 	float3 t6 = layer2.Sample(samp, i.texcoord * scale.zz).xyz;
-	float3 t7 = t3.x * t4 + t3.y * t5 + t3.z * t6;
-	return float4(saturate((i.texcoord1 - fogStart) / (fogEnd - fogStart)) * (t0 * -t7 + fogColour) + t0 * t7, 1);
+	return float4(lerp(t0 * (t3.x * t4 + t3.y * t5 + t3.z * t6), fogColour, saturate((i.texcoord1 - fogStart) / (fogEnd - fogStart))), 1);
 }

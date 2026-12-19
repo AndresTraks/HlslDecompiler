@@ -262,6 +262,8 @@ public abstract class HlslWriter
         _phaseShader = _shader;
         _ast = InstructionParser.Parse(_shader, WritesFlowAttributes);
         _registers = _ast.RegisterState;
+        // The instruction writer reads the rows as the bytecode does.
+        _registers.DeclaresImmediateConstantBufferStruct = !WritesInstructions;
         NameLocals();
 
         RecordResourceTypeNames();
@@ -621,6 +623,7 @@ public abstract class HlslWriter
         _phaseShader = phase.Shader;
         _ast = phase.Ast;
         _registers = phase.Ast.RegisterState;
+        _registers.DeclaresImmediateConstantBufferStruct = !WritesInstructions;
         NameLocals();
     }
 
@@ -835,6 +838,38 @@ public abstract class HlslWriter
         if (_registers.ImmediateConstantBuffer.Count != 0
             && (WritesInstructions || _registers.IsImmediateConstantBufferRead))
         {
+            // Laid out as an array of structs, it is declared as one: each element's
+            // members in its rows, as fxc packs them.
+            if (_registers.GetImmediateConstantBufferStruct() is ImmediateConstantBufferStruct table)
+            {
+                WriteLine($"struct {ImmediateConstantBufferStruct.TypeName}");
+                WriteLine("{");
+                for (int member = 0; member < table.Members; member++)
+                {
+                    WriteLine($"\t{table.MemberType(member)} {ImmediateConstantBufferStruct.MemberName(member)};");
+                }
+                WriteLine("};");
+                WriteLine();
+                WriteLine("static const {0} {1}[{2}] =", ImmediateConstantBufferStruct.TypeName,
+                    _registers.ImmediateConstantBufferName(0), table.Elements);
+                WriteLine("{");
+                for (int element = 0; element < table.Elements; element++)
+                {
+                    var values = new List<string>();
+                    for (int member = 0; member < table.Members; member++)
+                    {
+                        float[] row = _registers.ImmediateConstantBuffer[element * table.Members + member].Value;
+                        string[] lanes = [.. row.Take(table.Widths[member]).Select(v => table.IsInteger[member]
+                            ? BitConverter.SingleToInt32Bits(v).ToString(CultureInfo.InvariantCulture)
+                            : v.ToString(CultureInfo.InvariantCulture))];
+                        values.Add(lanes.Length == 1 ? lanes[0] : $"{table.MemberType(member)}({string.Join(", ", lanes)})");
+                    }
+                    WriteLine($"\t{{ {string.Join(", ", values)} }},");
+                }
+                WriteLine("};");
+                WriteLine();
+                return;
+            }
             // One declaration per array, so reads need no row offset (`icb[i + 3]`),
             // which would cost fxc an instruction.
             foreach ((string name, int start, int length) in

@@ -41,6 +41,70 @@ public sealed class RegisterState
 
     public bool IsImmediateConstantBufferRead => _immediateConstantBufferBases.Count != 0;
 
+    /// <summary>Whether a struct table is declared as one; off, its rows are read.</summary>
+    public bool DeclaresImmediateConstantBufferStruct { get; set; } = true;
+
+    // What each relative read's index scales by; null for an unscaled one.
+    private readonly List<int?> _immediateConstantBufferStrides = [];
+
+    public void RecordImmediateConstantBufferStride(int? stride)
+    {
+        _immediateConstantBufferStrides.Add(stride);
+    }
+
+    /// <summary>
+    /// The immediate constant buffer as an array of structs, where fxc laid one out:
+    /// a member per row from .x, an element every Members rows, and every read
+    /// `icb[i * Members + k]`, member k of element i. A member is as wide as the
+    /// widest of its rows or reads, and an integer where any of its values would be
+    /// a denormal or no finite float. Null where the buffer is no such table.
+    /// </summary>
+    public ImmediateConstantBufferStruct GetImmediateConstantBufferStruct()
+    {
+        if (!DeclaresImmediateConstantBufferStruct
+            || _immediateConstantBufferStrides.Count == 0
+            || _immediateConstantBufferStrides.Any(stride => stride == null)
+            || _immediateConstantBufferStrides.Distinct().Count() != 1)
+        {
+            return null;
+        }
+        int members = _immediateConstantBufferStrides[0].Value;
+        int rows = ImmediateConstantBuffer.Count;
+        if (members < 2 || rows % members != 0 || rows == members
+            || _immediateConstantBufferBases.Keys.Any(row => row < 0 || row >= members))
+        {
+            return null;
+        }
+        int[] widths = new int[members];
+        bool[] integers = new bool[members];
+        for (int member = 0; member < members; member++)
+        {
+            int width = _immediateConstantBufferColumns
+                .Where(read => read.Base == member)
+                .Select(read => read.Column + 1)
+                .DefaultIfEmpty(1)
+                .Max();
+            for (int row = member; row < rows; row += members)
+            {
+                float[] value = ImmediateConstantBuffer[row].Value;
+                for (int lane = 0; lane < 4; lane++)
+                {
+                    if (value[lane] != 0 || float.IsNegative(value[lane]))
+                    {
+                        width = Math.Max(width, lane + 1);
+                    }
+                }
+            }
+            widths[member] = width;
+            for (int row = member; row < rows; row += members)
+            {
+                integers[member] |= ImmediateConstantBuffer[row].Value.Take(width)
+                    .Any(value => float.IsSubnormal(value) || !float.IsFinite(value));
+            }
+        }
+        return new ImmediateConstantBufferStruct(members, rows / members, widths, integers);
+    }
+
     /// <summary>
     /// A hull shader's phases share one immediate constant buffer, declared once
     /// from one phase: each takes the other's reads, so both split it into the same
@@ -57,6 +121,7 @@ public sealed class RegisterState
             }
             to._immediateConstantBufferColumns.UnionWith(from._immediateConstantBufferColumns);
             to._isImmediateConstantBufferStrided |= from._isImmediateConstantBufferStrided;
+            to._immediateConstantBufferStrides.AddRange(from._immediateConstantBufferStrides);
         }
     }
 
@@ -2319,6 +2384,11 @@ public sealed class RegisterState
             && D3D10Instruction.IsThreadRegister(d3D10Key.OperandType))
         {
             return DeclaredType.Uint;
+        }
+        if (registerComponent.RegisterKey is D3D10RegisterKey { OperandType: OperandType.ImmediateConstantBuffer }
+            && GetImmediateConstantBufferStruct() is ImmediateConstantBufferStruct table)
+        {
+            return table.IsInteger[registerComponent.RegisterKey.Number] ? DeclaredType.Int : DeclaredType.Float;
         }
         if (registerComponent.RegisterKey is D3D10RegisterKey { OperandType: OperandType.ImmediateConstantBuffer })
         {

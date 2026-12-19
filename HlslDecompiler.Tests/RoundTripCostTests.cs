@@ -26,12 +26,6 @@ public class RoundTripCostTests
     internal static readonly Dictionary<string, (int Cost, string Reason)> KnownRegressions = new()
     {
         // The decompiler's doing.
-        ["ps_5_0/icb_struct_rows"] = (9,
-            "One instruction, and it is the field offsets. The original reads a "
-            + "static array of structs, whose fields fxc folds into the operand "
-            + "(icb[r0.x + 1]); written back as one int4 array indexed `t0 + 1` "
-            + "it computes the three field indices with an imad. Splitting the "
-            + "rows into one array per field, as before, read the wrong rows."),
         ["ps_5_0/unset_local_written_in_loop_branches"] = (20,
             "One mov, and it is fxc's register choice. The original keeps the "
             + "flag beside the value and sets both in one `mov r1.xy, l(30, NaN)`; "

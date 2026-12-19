@@ -1,17 +1,16 @@
-static const int4 icb[12] =
+struct IcbRow
 {
-	int4(1056964608, 0, 0, 0),
-	int4(3, 0, 0, 0),
-	int4(-1, 0, 0, 0),
-	int4(1073741824, 0, 0, 0),
-	int4(1048576000, 0, 0, 0),
-	int4(12, 0, 0, 0),
-	int4(1, 0, 0, 0),
-	int4(1082130432, 0, 0, 0),
-	int4(1040187392, 0, 0, 0),
-	int4(48, 0, 0, 0),
-	int4(-2, 0, 0, 0),
-	int4(1090519040, 0, 0, 0),
+	float m0;
+	int m1;
+	int m2;
+	float m3;
+};
+
+static const IcbRow icb[3] =
+{
+	{ 0.5, 3, -1, 2 },
+	{ 0.25, 12, 1, 4 },
+	{ 0.125, 48, -2, 8 },
 };
 
 struct PS_IN
@@ -22,6 +21,6 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
-	int t0 = i.idx % 3 * 4;
-	return float4(i.texcoord.x * asfloat(icb[t0].x), (float)(i.idx & icb[t0 + 1].x), (float)(icb[t0 + 2].x), i.texcoord.y + asfloat(icb[t0 + 3].x));
+	uint t0 = i.idx % 3;
+	return float4(i.texcoord.x * icb[t0].m0, (float)(i.idx & icb[t0].m1), (float)(icb[t0].m2), i.texcoord.y + icb[t0].m3);
 }

@@ -4254,6 +4254,18 @@ public sealed class NodeCompiler
             if (arrayKey.RegisterKey is D3D10RegisterKey immediateKey
                 && immediateKey.OperandType == OperandType.ImmediateConstantBuffer)
             {
+                // A member of an array of structs: `icb[i].m1`, the index unscaled.
+                if (_registers.GetImmediateConstantBufferStruct() is ImmediateConstantBufferStruct table
+                    && InstructionParser.UnscaledIndex(relativeAddress.Index) is (HlslTreeNode element, int scale)
+                    && scale == table.Members)
+                {
+                    int member = immediateKey.Number;
+                    string memberSwizzle = table.Widths[member] == 1
+                        ? ""
+                        : GetAstSourceSwizzleName(componentsWithIndices, table.Widths[member], promoteToVectorSize);
+                    return $"{_registers.ImmediateConstantBufferName(0)}[{CompileAsInteger([element])}]"
+                        + $".{ImmediateConstantBufferStruct.MemberName(member)}{memberSwizzle}";
+                }
                 // A constant index (an unrolled fork instance's) names its row, which
                 // may lie in a later array than the base's: fxc reads one table
                 // through windows `icb[r0.x + 1]` .. `icb[r0.x + 8]`.

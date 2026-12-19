@@ -4746,6 +4746,7 @@ public class InstructionParser
             OperandType.ImmediateConstantBuffer, (int)operandIndices[0].Immediate);
         byte[] swizzle = instruction.GetSourceSwizzleComponents(operandIndex);
         _registerState.DeclareImmediateConstantBufferRead(registerKey.Number, swizzle[componentIndex]);
+        _registerState.RecordImmediateConstantBufferStride(IndexScale(index));
         if (IsScaledIndex(index))
         {
             _registerState.MarkImmediateConstantBufferStrided();
@@ -4772,6 +4773,38 @@ public class InstructionParser
     }
 
     // An index times a constant above one (a shift counts): a struct's stride.
+    /// <summary>What a scaled index multiplies by (`x << 2` by 4), or null.</summary>
+    public static int? IndexScale(HlslTreeNode index)
+    {
+        return UnscaledIndex(index) is (_, int scale) ? scale : null;
+    }
+
+    /// <summary>The index a scaled one scales, and by what: `x` and 4 of `x << 2`.</summary>
+    public static (HlslTreeNode Index, int Scale)? UnscaledIndex(HlslTreeNode index)
+    {
+        while (index is MoveOperation move)
+        {
+            index = move.Inputs[0];
+        }
+        switch (index)
+        {
+            case ShiftLeftOperation { Inputs: [var value, ConstantNode { IntegerValue: int amount and > 0 and < 31 }] }:
+                return (value, 1 << amount);
+            case MultiplyOperation multiply:
+                for (int side = 0; side < 2; side++)
+                {
+                    if (multiply.Inputs[side] is ConstantNode constant
+                        && (constant.IntegerValue ?? (int)constant.Value) is int factor and > 1)
+                    {
+                        return (multiply.Inputs[1 - side], factor);
+                    }
+                }
+                return null;
+            default:
+                return null;
+        }
+    }
+
     private static bool IsScaledIndex(HlslTreeNode index)
     {
         while (index is MoveOperation move)

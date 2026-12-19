@@ -23,5 +23,5 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	InterlockedMax(columns[sv_dispatchthreadid.x]._m01, sv_dispatchthreadid.x);
 	InterlockedMax(rows[sv_dispatchthreadid.x]._m01, sv_dispatchthreadid.x);
 	GroupMemoryBarrierWithGroupSync();
-	counts[sv_dispatchthreadid.x] = int4(g0.x, g0.y, g0.z, g0.w);
+	counts[sv_dispatchthreadid.x] = g0;
 }

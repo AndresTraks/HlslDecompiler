@@ -1858,6 +1858,24 @@ public sealed class NodeCompiler
         return SortsAfter(a, aText, b, bText) ? $"max({bText}, {aText})" : $"max({aText}, {bText})";
     }
 
+    // Parts each a swizzle of the same plain name: the name and their lanes joined.
+    private static (string Name, string Swizzle)? SwizzleOfOneName(List<string> parts)
+    {
+        string name = null;
+        var swizzle = new System.Text.StringBuilder();
+        foreach (string part in parts)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(part, @"^([A-Za-z_]\w*)\.([xyzw]{1,4})$");
+            if (!match.Success || (name != null && match.Groups[1].Value != name))
+            {
+                return null;
+            }
+            name = match.Groups[1].Value;
+            swizzle.Append(match.Groups[2].Value);
+        }
+        return swizzle.Length <= 4 ? (name, swizzle.ToString()) : null;
+    }
+
     private static bool IsOneCall(string text)
     {
         int open = text.IndexOf('(');
@@ -2427,6 +2445,14 @@ public sealed class NodeCompiler
             // a constructor does not pad scalars.
             int copies = group.Count > 1 && BroadcastsScalar(group) ? group.Count : 1;
             parts.AddRange(Enumerable.Repeat(compiled, copies));
+        }
+        // Lanes of one name in a type they already have are a swizzle of it, and
+        // all of it in order the name: `g0`, not `int4(g0.x, g0.y, g0.z, g0.w)`.
+        if (parts.Count > 1 && SwizzleOfOneName(parts) is (string name, string swizzle)
+            && (type == "float" ? components.All(IsFloatValued)
+                : type is "int" or "uint" && !components.Any(IsFloatValued) && !components.Any(IsDoubleValued)))
+        {
+            return swizzle == "xyzw" ? name : $"{name}.{swizzle}";
         }
         // Each part is one argument among commas: the brackets a nested sum gets
         // are not needed there.

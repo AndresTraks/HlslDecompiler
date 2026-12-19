@@ -96,13 +96,13 @@ public class RoundTripCostTests
             + "comparisons read only by `||` go into the if itself, and the atlas "
             + "cell is one float2 add."),
         ["ps_5_0/local_array_offset_index"] = (27,
-            "One instruction, and it is fog_volume's: the original doubles the "
-            + "four texcoord lanes in one add, whose x goes straight into a store "
-            + "of the array and whose yzw are read later. The x lane is written "
-            + "inline into its store and the yzw become `t0`, so fxc doubles them "
-            + "in two instructions. What the fixture is for costs nothing: "
-            + "relative reads `x0[t1.y + 1]` and the signed `% 3` whose sign test "
-            + "shares an and with another lane."),
+            "One instruction, an iadd: the original is a two-dimensional local "
+            + "array, float x0[4][3], and fxc folds the row offset of "
+            + "x0[1][i.k.w % 3] into the operand, x0[r0.y + 3]. Read back as one "
+            + "array of twelve, x0[t1.x + 3], fxc adds the 3 first. Written as the "
+            + "two-dimensional array it recompiles to 26. What the fixture is for "
+            + "costs nothing: relative reads `x0[t1.y + 1]` and the signed `% 3` "
+            + "whose sign test shares an and with another lane."),
 
         // fxc's doing.
         ["ps_4_0/loop_reused_register"] = (46,

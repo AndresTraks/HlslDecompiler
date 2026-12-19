@@ -595,7 +595,8 @@ public class StatementFinalizer
                     if ((holders.Length == 0 && !sharedRegisters.Contains(assignmentOutput.Key))
                         || (holders.Length == 1 && i < statements.Count - 1
                             && ReferenceEquals(holders[0], statements[i + 1])
-                            && statements[i + 1] is IndexableTempStoreStatement))
+                            && statements[i + 1] is IndexableTempStoreStatement
+                            && !IsSiblingHeldLater(assignmentNode, assignmentOutputs.Values, statements[i + 1])))
                     {
                         if (valuesAtStart.Contains(assignmentNode) && i < statements.Count - 1
                             && IsReachedOnce(statements[i + 1].HeldNodes.Where(n => n != null), assignmentNode))
@@ -2376,6 +2377,16 @@ public class StatementFinalizer
         {
             new StatementVisitor(_statements).Visit(visit);
         }
+    }
+
+    // Another lane of the same instruction that a statement after the next one
+    // holds, and so keeps a variable: fxc would compute this lane apart from it
+    // (`add r0, v0, v0` with x stored next and yzw later is two adds).
+    private bool IsSiblingHeldLater(HlslTreeNode lane, IEnumerable<HlslTreeNode> written, IStatement next)
+    {
+        return lane.SourceInstruction != 0 && written.Any(sibling => !ReferenceEquals(sibling, lane)
+            && sibling.SourceInstruction == lane.SourceInstruction
+            && FindHoldingStatements(sibling).Any(holder => !ReferenceEquals(holder, next)));
     }
 
     private IStatement[] FindHoldingStatements(HlslTreeNode node)

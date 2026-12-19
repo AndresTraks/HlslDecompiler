@@ -5247,7 +5247,7 @@ public sealed class NodeCompiler
     private bool TryCompileAnyAll(Operation root, out string compiled)
     {
         compiled = null;
-        var leaves = new List<ComparisonNode>();
+        var leaves = new List<HlslTreeNode>();
         var pending = new Stack<HlslTreeNode>();
         pending.Push(root);
         while (pending.Count != 0)
@@ -5258,9 +5258,11 @@ public sealed class NodeCompiler
                 pending.Push(node.Inputs[0]);
                 pending.Push(node.Inputs[1]);
             }
-            else if (node is ComparisonNode comparison)
+            // A ge is a comparison too: the second round of `any(a >= b)` reads
+            // the lanes of a `ge` (any_not_all).
+            else if (node is ComparisonNode or GreaterEqualOperation)
             {
-                leaves.Add(comparison);
+                leaves.Add(node);
             }
             else
             {
@@ -5272,7 +5274,7 @@ public sealed class NodeCompiler
             return false;
         }
         // Lane order doesn't matter; component order lets the swizzle drop.
-        leaves.Sort((a, b) => LaneOf(a).CompareTo(LaneOf(b)));
+        leaves.Sort((a, b) => ComparedLaneOf(a).CompareTo(ComparedLaneOf(b)));
         for (int i = 1; i < leaves.Count; i++)
         {
             if (!_nodeGrouper.CanGroupComponents(leaves[0], leaves[i]))
@@ -5281,7 +5283,7 @@ public sealed class NodeCompiler
             }
         }
         string intrinsic = root is LogicalAndOperation ? "all" : "any";
-        compiled = $"{intrinsic}({Compile(leaves.Cast<HlslTreeNode>().ToList())})";
+        compiled = $"{intrinsic}({Compile(leaves)})";
         return true;
     }
 
@@ -5452,10 +5454,11 @@ public sealed class NodeCompiler
         return a != null && NodeGrouper.AreNodesEquivalent(a, b) ? a : null;
     }
 
-    private static int LaneOf(ComparisonNode comparison)
+    // The lane of a comparison: of its first operand reading one, else its second.
+    private static int ComparedLaneOf(HlslTreeNode comparison)
     {
-        return comparison.Left is IHasComponentIndex left ? left.ComponentIndex
-            : comparison.Right is IHasComponentIndex right ? right.ComponentIndex
+        return comparison.Inputs[0] is IHasComponentIndex left ? left.ComponentIndex
+            : comparison.Inputs[1] is IHasComponentIndex right ? right.ComponentIndex
             : 0;
     }
 

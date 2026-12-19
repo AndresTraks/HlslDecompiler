@@ -43,7 +43,6 @@ reworded ps_4_0/index_and_scale
 reworded ps_4_0/loop_reused_register
 reworded ps_4_0/shadow_pcf
 reworded ps_4_1/cascade_shadow
-reworded ps_5_0/any_not_all
 reworded ps_5_0/depth_aware_blur
 reworded ps_5_0/gather_uint_texture
 reworded ps_5_0/icb_struct_rows

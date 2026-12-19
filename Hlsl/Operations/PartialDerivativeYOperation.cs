@@ -13,7 +13,7 @@ public class PartialDerivativeYOperation : ConsumerOperation
 
     public override string Mnemonic => Precision switch
     {
-        DerivativePrecision.Coarse => "ddy_coarse",
+        DerivativePrecision.Coarse => "ddy",
         DerivativePrecision.Fine => "ddy_fine",
         _ => "ddy",
     };

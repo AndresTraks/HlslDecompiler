@@ -13,8 +13,8 @@ float4 main(PS_IN i) : SV_Target
 
 	float4 r0;
 	float3 r1;
-	r0.xyz = ddx_coarse(float3(i.texcoord, i.texcoord1));
-	r1 = ddy_coarse(float3(i.texcoord, i.texcoord1));
+	r0.xyz = ddx(float3(i.texcoord, i.texcoord1));
+	r1 = ddy(float3(i.texcoord, i.texcoord1));
 	r0.xyz = abs(r0.xyz) + abs(r1.xyz);
 	r0.w = r0.z + r0.z;
 	r0.w = 1 / r0.w;

@@ -3242,9 +3242,9 @@ public class HlslSimpleWriter : HlslWriter
             case D3D10Opcode.Rcp:
                 WriteResult(instruction, "{0} = " + instruction.Opcode switch
                 {
-                    D3D10Opcode.DerivRtxCoarse => "ddx_coarse",
+                    D3D10Opcode.DerivRtxCoarse => "ddx",
                     D3D10Opcode.DerivRtxFine => "ddx_fine",
-                    D3D10Opcode.DerivRtyCoarse => "ddy_coarse",
+                    D3D10Opcode.DerivRtyCoarse => "ddy",
                     D3D10Opcode.DerivRtyFine => "ddy_fine",
                     _ => "rcp",
                 } + "({1});", GetOperandName(instruction, 0), GetOperandName(instruction, 1));

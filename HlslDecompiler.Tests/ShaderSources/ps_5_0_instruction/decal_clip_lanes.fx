@@ -44,8 +44,8 @@ float4 main(PS_IN i) : SV_Target
 	r0.w = r2.y | r2.x;
 	r0.w = r2.z | r0.w;
 	if (r0.w != 0) discard;
-	r2 = asint(ddy_coarse(asfloat(r0.zxy)));
-	r0.xyz = asint(ddx_coarse(asfloat(r0.yzx)));
+	r2 = asint(ddy(asfloat(r0.zxy)));
+	r0.xyz = asint(ddx(asfloat(r0.yzx)));
 	r3 = asint(asfloat(r0.xyz) * asfloat(r2.xyz));
 	r0.xyz = asint(asfloat(r2.zxy) * asfloat(r0.yzx) + -(asfloat(r3.xyz)));
 	r0.w = asint(dot(asfloat(r0.xyz), asfloat(r0.xyz)));

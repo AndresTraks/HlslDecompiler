@@ -28,6 +28,6 @@ float4 main(PS_IN i) : SV_Target
 		discard;
 	}
 	float2 t4 = (t3 + float2((float)(tile % tilesPerRow), (float)(tile / tilesPerRow)) + 0.5) / (float)tilesPerRow;
-	float3 t5 = normalize(cross(ddy_coarse(t0), ddx_coarse(t0)));
+	float3 t5 = normalize(cross(ddy(t0), ddx(t0)));
 	return float4(atlas.Sample(s, t4).xyz, saturate((dot(t5, i.normal) - fadeAngle) / (1 - fadeAngle)) * atlas.Sample(s, t4).w);
 }

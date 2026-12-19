@@ -9,5 +9,5 @@ float4 main(float4 texcoord : TEXCOORD) : SV_Target
 	float4 t0 = texcoord / d;
 	bool4 t1 = isinf(t0) || isnan(t0);
 	float4 t2 = t1 ? v : t0;
-	return float4(t1.w || t1.y || t1.x || t1.z, 1, t2.x + t2.y, max(t2.w, t2.z));
+	return float4(t1.x || t1.z || t1.y || t1.w, 1, t2.x + t2.y, max(t2.z, t2.w));
 }

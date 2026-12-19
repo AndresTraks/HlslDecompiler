@@ -9,7 +9,7 @@ VS_OUT main(float4 position : POSITION)
 
 	o.weight[0] = position.x;
 	o.weight[1] = 2 * position.y;
-	o.weight[2] = position.w + position.z;
+	o.weight[2] = position.z + position.w;
 
 	return o;
 }

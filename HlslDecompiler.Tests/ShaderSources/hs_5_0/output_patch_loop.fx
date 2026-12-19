@@ -30,7 +30,7 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch, OutputPatch<HS_OUT, 3> opatch)
 	o.edges[0] = t2;
 	o.inside = t2;
 	o.edges[1] = max(opatch[1].position.x * lod, 1);
-	o.edges[2] = max(1, opatch[2].weight);
+	o.edges[2] = max(opatch[2].weight, 1);
 
 	return o;
 }

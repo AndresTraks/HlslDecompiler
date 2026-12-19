@@ -1673,12 +1673,36 @@ public sealed class NodeCompiler
                 if (byDigits != 0) return byDigits;
                 continue;
             }
-            int byChar = a[i].CompareTo(b[j]);
+            // Swizzle letters in lane order, `.x` before `.w`.
+            int byChar = InSwizzle(a, i) && InSwizzle(b, j)
+                ? "xyzw".IndexOf(a[i]).CompareTo("xyzw".IndexOf(b[j]))
+                : a[i].CompareTo(b[j]);
             if (byChar != 0) return byChar;
             i++;
             j++;
         }
         return (a.Length - i).CompareTo(b.Length - j);
+    }
+
+    // Whether the character at index is a lane of a swizzle: `.xzw`, and not `.width`.
+    private static bool InSwizzle(string text, int index)
+    {
+        if ("xyzw".IndexOf(text[index]) < 0)
+        {
+            return false;
+        }
+        int start = index;
+        while (start > 0 && "xyzw".IndexOf(text[start - 1]) >= 0)
+        {
+            start--;
+        }
+        int end = index;
+        while (end < text.Length && "xyzw".IndexOf(text[end]) >= 0)
+        {
+            end++;
+        }
+        return start > 0 && text[start - 1] == '.' && end - start <= 4
+            && (end == text.Length || !(char.IsLetterOrDigit(text[end]) || text[end] == '_'));
     }
 
     private static bool IsConstantText(string text)
@@ -3059,6 +3083,14 @@ public sealed class NodeCompiler
                     }
 
                     var name = operation.HlslFunction;
+                    // min and max take their operands in an order of their own, as
+                    // fxc's schedule picks either.
+                    if (operation is MinimumOperation or MaximumOperation
+                        && CanReorder(components.Select(g => g.Inputs[0]), components.Select(g => g.Inputs[1]), products: true)
+                        && SortsAfter(operation.Inputs[0], value1, operation.Inputs[1], value2))
+                    {
+                        (value1, value2) = (value2, value1);
+                    }
 
                     return $"{name}({value1}, {value2})";
                 }

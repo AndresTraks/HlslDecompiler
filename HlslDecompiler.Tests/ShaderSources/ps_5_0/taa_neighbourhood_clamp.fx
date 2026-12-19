@@ -31,6 +31,6 @@ float4 main(PS_IN i) : SV_Target
 	int3 t11 = int3(t0.xy - 1, 0);
 	float3 t12 = float3(dot(cur.Load(t11).xzy, float3(0.25, 0.25, 0.5)), dot(cur.Load(t11).xz, float2(0.5, -0.5)), dot(cur.Load(t11).xzy, float3(-0.25, -0.25, 0.5)));
 	float3 t13 = hist.SampleLevel(lin, t9, 0).xyz;
-	float3 t14 = lerp(clamp(min(min(min(min(min(min(min(min(min(t12, 1000000000), t5), t6), t7), t8), t4), t3), t2), t1), float3(dot(t13.xzy, float3(0.25, 0.25, 0.5)), dot(t13.xz, float2(0.5, -0.5)), dot(t13.xzy, float3(-0.25, -0.25, 0.5))), max(t1, max(t2, max(t3, max(t4, max(max(max(max(max(t12, -1000000000), t5), t6), t7), t8)))))), t8, t10);
+	float3 t14 = lerp(clamp(min(t1, min(t2, min(t3, min(t4, min(t8, min(t7, min(t6, min(t5, min(t12, 1000000000))))))))), float3(dot(t13.xzy, float3(0.25, 0.25, 0.5)), dot(t13.xz, float2(0.5, -0.5)), dot(t13.xzy, float3(-0.25, -0.25, 0.5))), max(t1, max(t2, max(t3, max(t4, max(t8, max(t7, max(t6, max(t5, max(t12, -1000000000)))))))))), t8, t10);
 	return float4(t14.x + t14.y - t14.z, t14.x + t14.z, t14.x - t14.y - t14.z, 1);
 }

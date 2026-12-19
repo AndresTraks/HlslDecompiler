@@ -9,7 +9,7 @@ PS_OUT main(float4 texcoord : TEXCOORD)
 	PS_OUT o;
 
 	o.sv_target = float4(texcoord.x > 0.5, texcoord.w, texcoord.z >= texcoord.y, 1);
-	o.sv_target1 = float2(texcoord.z == 0, texcoord.w != texcoord.x);
+	o.sv_target1 = float2(texcoord.z == 0, texcoord.x != texcoord.w);
 
 	return o;
 }

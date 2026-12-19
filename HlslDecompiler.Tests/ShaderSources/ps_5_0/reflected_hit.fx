@@ -38,5 +38,5 @@ float4 main(PS_IN i) : SV_Target
 		}
 		t2 = 0;
 	}
-	return float4(t2.w * t2.xyz, t2.w);
+	return float4(t2.xyz * t2.w, t2.w);
 }

@@ -22,9 +22,9 @@ float4 main(PS_IN i) : SV_Target
 	float3 t0 = src.SampleLevel(lin, i.texcoord, 0).xyz;
 	float t5 = dot(t0, float3(0.298999995, 0.587000012, 0.114000000));
 	float4 t6 = mul(float4x3(t2, t3, t4, t1), float3(0.298999995, 0.587000012, 0.114000000));
-	float t7 = max(t5, max(max(t6.z, t6.w), max(t6.x, t6.y)));
-	if (t7 - min(t5, min(min(t6.z, t6.w), min(t6.x, t6.y))) < t7 * threshold) return float4(t0, 1);
-	bool t8 = abs(t6.x + t6.y - 2 * t5) >= abs(t6.w + t6.z - 2 * t5);
+	float t7 = max(t5, max(max(t6.x, t6.y), max(t6.z, t6.w)));
+	if (t7 - min(t5, min(min(t6.x, t6.y), min(t6.z, t6.w))) < t7 * threshold) return float4(t0, 1);
+	bool t8 = abs(t6.x + t6.y - 2 * t5) >= abs(t6.z + t6.w - 2 * t5);
 	float t9 = (t8 ? abs(t6.x - t5) : abs(t6.w - t5)) >= (t8 ? abs(t6.y - t5) : abs(t6.z - t5)) ? -0.5 : 0.5;
 	float3 t10 = src.SampleLevel(lin, t9 * float2(t8 ? 0 : texel.x, t8 ? texel.y : 0) + i.texcoord, 0).xyz;
 	return float4(lerp(t0, t10, 0.5), 1);

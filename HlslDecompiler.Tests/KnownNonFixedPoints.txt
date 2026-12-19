@@ -22,9 +22,6 @@ reworded cs_5_0/structured_float3x4
 reworded cs_5_0/tile_luminance
 reworded cs_5_0/double_negated_move
 reworded cs_5_0/integer_store_bits
-reworded cs_5_0/signed_min_uint_operands
-reworded cs_5_0/unsigned_min_int_operands
-reworded cs_5_0/firstbithigh_uint_operand
 reworded cs_5_0/bitonic_swap_masks
 reworded cs_5_0/switch_sample_into_selector
 reworded cs_5_0/double_vector_buffer
@@ -59,7 +56,6 @@ reworded ps_4_1/cascade_shadow
 reworded ps_5_0/antialiased_lines
 reworded ps_5_0/any_not_all
 reworded ps_5_0/bit_scans
-reworded ps_5_0/bool_lane_output
 reworded ps_5_0/bool_mask_bits_vector
 reworded ps_5_0/depth_aware_blur
 reworded ps_5_0/gather_uint_texture

@@ -44,7 +44,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 		t7 = t15 ? float2(icb[t9].x, asfloat(t4 == (float)sign(t14) ? -1 : 0)) : t7;
 		t8 = t12 ? float2(icb[t9].x, asfloat(t4 == (float)sign(t11) ? -1 : 0)) : t8;
 	}
-	float t16 = max(asfloat(asint(0.5 - min(t7.x, t8.x) / (t7.x + t8.x)) & asint(t7.x < t8.x ? t7.y : t8.y)), t5.y);
+	float t16 = max(t5.y, asfloat(asint(0.5 - min(t7.x, t8.x) / (t7.x + t8.x)) & asint(t7.x < t8.x ? t7.y : t8.y)));
 	if (t16 > 0.00999999978) {
 		Out[t0] = lerp(Src.Load(int3(t0, 0)).xyz, Queue.Load(sv_dispatchthreadid.x).xyz, t16);
 	}

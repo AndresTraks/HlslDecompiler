@@ -1858,6 +1858,88 @@ public sealed class NodeCompiler
         return SortsAfter(a, aText, b, bText) ? $"max({bText}, {aText})" : $"max({aText}, {bText})";
     }
 
+    /// <summary>
+    /// Lanes that each add or subtract a lane of one vector to a lane of another,
+    /// or are the other's lane alone, as one multiply-add by the signs:
+    /// `uv.xy + float2(0, -1) * texel`, not `float2(uv.x, uv.y - texel.y)`. fxc's
+    /// mad by l(0, -1, 1, -1) was folded lane by lane, and recompiled lane by lane
+    /// each lane took a mov (a 3x3 PCF kernel, 42 instructions to 46).
+    /// </summary>
+    private string TrySignedOffsets(List<HlslTreeNode> components)
+    {
+        if (components.Count < 2 || !components.All(IsFloatValued))
+        {
+            return null;
+        }
+        var bases = new List<HlslTreeNode>();
+        var offsets = new List<HlslTreeNode>();
+        var signs = new List<int>();
+        foreach (HlslTreeNode component in components)
+        {
+            switch (component)
+            {
+                case AddOperation add:
+                    bases.Add(add.Inputs[0]);
+                    offsets.Add(add.Inputs[1]);
+                    signs.Add(1);
+                    break;
+                case SubtractOperation subtract:
+                    bases.Add(subtract.Inputs[0]);
+                    offsets.Add(subtract.Inputs[1]);
+                    signs.Add(-1);
+                    break;
+                default:
+                    bases.Add(component);
+                    offsets.Add(null);
+                    signs.Add(0);
+                    break;
+            }
+        }
+        // Signs of one kind are a plain vector sum already. The signed lanes are
+        // one instruction's, the mad the signs were folded out of.
+        List<HlslTreeNode> signed = [.. components.Where((_, k) => signs[k] != 0)];
+        if (signs.Distinct().Count() < 2 || signed.Count * 2 < components.Count
+            || signed[0].SourceInstruction == 0
+            || signed.Any(c => c.SourceInstruction != signed[0].SourceInstruction))
+        {
+            return null;
+        }
+        // Lanes of names alone: their text is the name and lane, compiled freely.
+        if (!bases.Concat(offsets).All(n => n is null or RegisterInputNode or TempVariableNode))
+        {
+            return null;
+        }
+        return SignedOffsets(bases, offsets, signs);
+    }
+
+    private string SignedOffsets(List<HlslTreeNode> bases, List<HlslTreeNode> offsets, List<int> signs)
+    {
+        List<string> baseParts = [.. bases.Select(b => Compile([b]))];
+        if (SwizzleOfOneName(baseParts) is not (string baseName, string baseSwizzle))
+        {
+            return null;
+        }
+        // A lane alone was multiplied by zero: by the offset's lane in the base's place.
+        List<string> offsetParts = [.. offsets.Select(o => o == null ? null : Compile([o]))];
+        string offsetName = offsetParts.Select(part => part == null ? null
+            : System.Text.RegularExpressions.Regex.Match(part, @"^([A-Za-z_]\w*)\.[xyzw]$") is { Success: true } m
+                ? m.Groups[1].Value : "").FirstOrDefault(name => name != null);
+        if (string.IsNullOrEmpty(offsetName))
+        {
+            return null;
+        }
+        for (int k = 0; k < offsetParts.Count; k++)
+        {
+            offsetParts[k] ??= $"{offsetName}.{baseSwizzle[k]}";
+        }
+        if (SwizzleOfOneName(offsetParts) is not (string offsetVector, string offsetSwizzle)
+            || offsetVector != offsetName || offsetName == baseName)
+        {
+            return null;
+        }
+        return $"{baseName}.{baseSwizzle} + float{signs.Count}({string.Join(", ", signs.Select(sign => sign.ToString(System.Globalization.CultureInfo.InvariantCulture)))}) * {offsetName}.{offsetSwizzle}";
+    }
+
     // Parts each a swizzle of the same plain name: the name and their lanes joined.
     private static (string Name, string Swizzle)? SwizzleOfOneName(List<string> parts)
     {
@@ -2385,6 +2467,10 @@ public sealed class NodeCompiler
                 && components.All(c => IsHalfValued(c))
                 ? "half"
                 : "float";
+        if (type == "float" && !reinterpretFloats && TrySignedOffsets(components) is string offsets)
+        {
+            return offsets;
+        }
         var parts = new List<string>();
         for (int g = 0; g < componentGroups.Count; g++)
         {

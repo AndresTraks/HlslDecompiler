@@ -9,6 +9,5 @@ struct PS_IN
 
 float4 main(PS_IN i) : COLOR
 {
-	float t0 = tex2D(s0, i.texcoord).x;
-	return t0 * float4(i.texcoord1, k.w);
+	return tex2D(s0, i.texcoord).x * float4(i.texcoord1, k.w);
 }

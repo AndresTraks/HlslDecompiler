@@ -12,6 +12,5 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	int t0 = ((sv_dispatchthreadid.y << 3) & 24);
 	float2 t1 = a[sv_dispatchthreadid.x].p[t0 / 8];
-	float t2 = a[sv_dispatchthreadid.x].s;
-	o[sv_dispatchthreadid.x].p[t0 / 8] = t1.yx * t2;
+	o[sv_dispatchthreadid.x].p[t0 / 8] = a[sv_dispatchthreadid.x].s * t1.yx;
 }

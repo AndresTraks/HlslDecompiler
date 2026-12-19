@@ -39,10 +39,9 @@ void main(CS_IN i)
 		GroupMemoryBarrierWithGroupSync();
 	}
 	if (i.sv_groupindex == 0) {
-		float t7 = g1[0];
-		luminance[i.sv_groupid.xy] = 0.015625 * t7;
-		uint t8 = g0[0];
-		InterlockedAdd(histogram[min(t8, 63)], 1);
+		luminance[i.sv_groupid.xy] = 0.015625 * g1[0];
+		uint t7 = g0[0];
+		InterlockedAdd(histogram[min(t7, 63)], 1);
 	}
 	if (all(t0 < size) && step == 0) {
 		luminance[t0] = t2;

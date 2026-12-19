@@ -18,9 +18,9 @@ struct PS_IN
 float4 main(PS_IN i) : COLOR
 {
 	float2 t0 = i.texcoord * layerScale;
-	float3 t1 = tex2D(splatMap, i.texcoord).xyz;
-	float3 t2 = normalize(i.texcoord1);
-	float t3 = saturate(dot(t2, -lightDirection));
-	float t4 = pow(1 - saturate(dot(t2, normalize(i.texcoord2))), rimPower);
-	return float4(lerp(fogColour.xyz, (tex2D(layer0, t0).xyz * t1.x + tex2D(layer1, t0).xyz * t1.y + tex2D(layer2, t0).xyz * t1.z) * t3 + t4, i.texcoord3), 1);
+	float3 t1 = normalize(i.texcoord1);
+	float t2 = saturate(dot(t1, -lightDirection));
+	float t3 = pow(1 - saturate(dot(t1, normalize(i.texcoord2))), rimPower);
+	float3 t4 = tex2D(splatMap, i.texcoord).xyz;
+	return float4(lerp(fogColour.xyz, (tex2D(layer0, t0).xyz * t4.x + tex2D(layer1, t0).xyz * t4.y + tex2D(layer2, t0).xyz * t4.z) * t2 + t3, i.texcoord3), 1);
 }

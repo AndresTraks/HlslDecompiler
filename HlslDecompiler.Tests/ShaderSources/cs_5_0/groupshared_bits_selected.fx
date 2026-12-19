@@ -19,13 +19,11 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	uint2 t0 = i[sv_groupindex + 64].yx;
 	int2 t3 = t0.yx - t1.xy;
 	int2 t4 = dot(int4(t3.yx, t2), int4(t3.yx, t2)) > 7 ? t1.xy : t0.yx;
-	uint t5 = i[sv_groupindex + 128].x;
-	uint2 t6 = i[sv_groupindex + 64].zw;
-	g0[sv_groupindex].m4.yzw = t5 > 5 ? dot(int4(t3.yx, t2), int4(t3.yx, t2)) > 7 ? int3(t0.yx, t6.x) : t1.xyz : t1.xyz;
-	g0[sv_groupindex].m8 = t5 > 5 ? dot(int4(t3.yx, t2), int4(t3.yx, t2)) > 7 ? t6.y : t1.w : t1.w;
-	g0[sv_groupindex].m0 = t5 > 5 ? int4(t4, dot(int4(t3.yx, t2), int4(t3.yx, t2)) > 7 ? t1.zw : t6) : int4(t0.yx, t6);
+	uint2 t5 = i[sv_groupindex + 64].zw;
+	g0[sv_groupindex].m4.yzw = i[sv_groupindex + 128].x > 5 ? dot(int4(t3.yx, t2), int4(t3.yx, t2)) > 7 ? int3(t0.yx, t5.x) : t1.xyz : t1.xyz;
+	g0[sv_groupindex].m8 = i[sv_groupindex + 128].x > 5 ? dot(int4(t3.yx, t2), int4(t3.yx, t2)) > 7 ? t5.y : t1.w : t1.w;
+	g0[sv_groupindex].m0 = i[sv_groupindex + 128].x > 5 ? int4(t4, dot(int4(t3.yx, t2), int4(t3.yx, t2)) > 7 ? t1.zw : t5) : int4(t0.yx, t5);
 	GroupMemoryBarrierWithGroupSync();
-	float t7 = f[sv_groupindex];
-	int4 t8 = int4(g0[sv_groupindex ^ 1].m4.y, g0[sv_groupindex ^ 1].m4.z, g0[sv_groupindex ^ 1].m4.w, g0[sv_groupindex ^ 1].m8);
-	o[sv_groupindex] = (t8 ^ 3 * g0[sv_groupindex ^ 2].m0) ^ asint(3 * t7 + 1);
+	int4 t6 = int4(g0[sv_groupindex ^ 1].m4.y, g0[sv_groupindex ^ 1].m4.z, g0[sv_groupindex ^ 1].m4.w, g0[sv_groupindex ^ 1].m8);
+	o[sv_groupindex] = (t6 ^ 3 * g0[sv_groupindex ^ 2].m0) ^ asint(3 * f[sv_groupindex] + 1);
 }

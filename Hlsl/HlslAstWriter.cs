@@ -4383,8 +4383,17 @@ public class HlslAstWriter : HlslWriter
         HashSet<HlslTreeNode> roots,
         CompileMeasurement measurement)
     {
-        // Writes, not readers: `sample.y + sample.x` writes the sample twice.
-        Dictionary<HlslTreeNode, int> writes = measurement.WrittenCounts();
+        // Writes, not readers: `sample.y + sample.x` writes the sample twice. Once
+        // per text: a broadcast (`v / g0[i].m4`) lists its one lane for every
+        // component it fills, but writes it once.
+        var writes = new Dictionary<HlslTreeNode, int>(ReferenceEqualityComparer.Instance);
+        foreach ((HlslTreeNode[] nodes, _) in measurement.Recording)
+        {
+            foreach (HlslTreeNode node in nodes.Distinct(ReferenceEqualityComparer.Instance))
+            {
+                writes[node] = writes.GetValueOrDefault(node) + 1;
+            }
+        }
 
         var text = new Dictionary<HlslTreeNode, int>(ReferenceEqualityComparer.Instance);
         foreach ((HlslTreeNode[] nodes, string written) in measurement.Recording)

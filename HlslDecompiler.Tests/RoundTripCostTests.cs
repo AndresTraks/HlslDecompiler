@@ -74,11 +74,6 @@ public class RoundTripCostTests
             + "fxc picks three movc more where the original moved whole pairs. "
             + "What the fixture is for costs nothing: the value written on one "
             + "side only, and read in the other if's else, survives the join."),
-        ["cs_5_0/groupshared_wide"] = (14,
-            "One instruction, a mov. The original loads the float4 member m0 and "
-            + "the float m4 after it in two loads; read back, m4 is "
-            + "named and the float4 read inline in the division, so fxc loads "
-            + "m0.xyz alone and m0.w with m4, and moves the w lane back."),
         ["cs_5_0/row_blur_clamp"] = (38,
             "One instruction, a mov: the two apron columns `id.x - 4` and "
             + "`id.x + 64` are named in the other order, so fxc pairs them the "

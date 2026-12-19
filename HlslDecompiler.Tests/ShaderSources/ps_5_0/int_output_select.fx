@@ -6,11 +6,5 @@ struct PS_IN
 
 uint4 main(PS_IN i) : SV_Target
 {
-	int t0;
-	if (i.idx == 2) {
-		t0 = 1075838976;
-	} else {
-		t0 = asint(i.texcoord.x);
-	}
-	return uint4(t0, i.idx > 4 ? 1065353216 : asint(i.texcoord.z), asuint(i.texcoord.z), asuint(i.texcoord.w));
+	return uint4(i.idx == 2 ? 1075838976 : asint(i.texcoord.x), i.idx > 4 ? 1065353216 : asint(i.texcoord.z), asuint(i.texcoord.z), asuint(i.texcoord.w));
 }

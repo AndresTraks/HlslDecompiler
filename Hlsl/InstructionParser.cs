@@ -83,9 +83,11 @@ public class InstructionParser
         }
     }
 
-    public static HlslAst Parse(ShaderModel shader)
+    /// <param name="keepBranches">Every bytecode if stays an if, as written with
+    /// [branch]; otherwise one that only moves values is read as selects.</param>
+    public static HlslAst Parse(ShaderModel shader, bool keepBranches = false)
     {
-        var parser = new InstructionParser();
+        var parser = new InstructionParser { _keepBranches = keepBranches };
         return parser.ParseToAst(SubroutineInlining.Inline(PixelShader1Lowering.Lower(shader)));
     }
 
@@ -94,12 +96,12 @@ public class InstructionParser
     /// the shared declarations and its own register state (both write o0 with
     /// different meanings).
     /// </summary>
-    public static HullShaderAst ParseHullShader(ShaderModel shader)
+    public static HullShaderAst ParseHullShader(ShaderModel shader, bool keepBranches = false)
     {
         (ShaderModel controlPoint, ShaderModel patchConstant) = HullShaderPhases.Split(shader);
         return new HullShaderAst(
-            controlPoint == null ? null : new HullPhase(controlPoint, Parse(controlPoint)),
-            patchConstant == null ? null : new HullPhase(patchConstant, Parse(patchConstant)));
+            controlPoint == null ? null : new HullPhase(controlPoint, Parse(controlPoint, keepBranches)),
+            patchConstant == null ? null : new HullPhase(patchConstant, Parse(patchConstant, keepBranches)));
     }
 
     private HlslAst ParseToAst(ShaderModel shader)
@@ -435,7 +437,14 @@ public class InstructionParser
                     EndSwitch();
                     break;
                 case D3D10Opcode.If:
-                    if (!_pairedIfs.Contains(_instructionPointer))
+                    if (_pairedIfs.Contains(_instructionPointer))
+                    {
+                    }
+                    else if (TryParseIfAsSelect(instruction) is int endIf)
+                    {
+                        _instructionPointer = endIf;
+                    }
+                    else
                     {
                         InsertIfStatement(instruction);
                     }
@@ -2058,6 +2067,84 @@ public class InstructionParser
         }
         InsertStatement(ifStatement);
     }
+
+    /// <summary>
+    /// An if/else whose branches only move literals or uniform and input reads
+    /// into the same lanes is a select per lane: `t = c ? 7 : i.texcoord.y`. fxc
+    /// flattens the if written out to that movc, so the branch says nothing the
+    /// select does not. Returns the endif's index, or null where it is no such if.
+    /// </summary>
+    private int? TryParseIfAsSelect(D3D10Instruction instruction)
+    {
+        if (_keepBranches)
+        {
+            return null;
+        }
+        var (elseIndex, end) = BlockEnd(_instructionPointer);
+        if (elseIndex < 0 || end >= _shaderModel.Instructions.Count
+            || _endIfsAsElse.Contains(end)
+            || GetRelativeInput(instruction, 0, 0) != null)
+        {
+            return null;
+        }
+        // Each lane's select is stamped as the true branch's mov writing it: lanes
+        // of different registers are no one instruction's.
+        var movedAt = new Dictionary<RegisterComponentKey, int>();
+        Dictionary<RegisterComponentKey, HlslTreeNode> BranchMoves(int first, int last)
+        {
+            var moves = new Dictionary<RegisterComponentKey, HlslTreeNode>();
+            for (int i = first; i < last; i++)
+            {
+                if (D3D10At(i) is not { Opcode: D3D10Opcode.Mov, Saturate: false } move
+                    || move.GetOperandType(0) is not (OperandType.Temp or OperandType.Output)
+                    || move.GetOperandType(1) is not (OperandType.Immediate32 or OperandType.Input or OperandType.ConstantBuffer)
+                    || Enumerable.Range(0, 2).Any(operand => Enumerable
+                        .Range(0, move.OperandTokens.GetOperandIndices(operand).Length)
+                        .Any(index => move.IsRelativelyAddressed(operand, index))))
+                {
+                    return null;
+                }
+                foreach (RegisterComponentKey key in GetDestinationKeys(move))
+                {
+                    if (!moves.TryAdd(key, CreateInstructionTree(move, key)))
+                    {
+                        return null;
+                    }
+                    movedAt.TryAdd(key, i);
+                }
+            }
+            return moves.Count == 0 ? null : moves;
+        }
+        if (BranchMoves(_instructionPointer + 1, elseIndex) is not { } whenTrue
+            || BranchMoves(elseIndex + 1, end) is not { } whenFalse
+            || whenTrue.Count != whenFalse.Count
+            || whenTrue.Keys.Any(key => !whenFalse.ContainsKey(key)))
+        {
+            return null;
+        }
+        byte tested = instruction.GetSourceSwizzleComponents(0)[0];
+        HlslTreeNode condition = GetActiveOutput(new RegisterComponentKey(instruction.GetParamRegisterKey(0), tested));
+        for (int i = _instructionPointer + 1; i < end; i++)
+        {
+            if (D3D10At(i) is { Opcode: D3D10Opcode.Mov } move)
+            {
+                _registerState.DeclareDestinationRegister(move);
+            }
+        }
+        foreach (var (key, trueValue) in whenTrue)
+        {
+            HlslTreeNode falseValue = whenFalse[key];
+            var select = instruction.TestNonZero
+                ? new MoveConditionalOperation(condition, trueValue, falseValue)
+                : new MoveConditionalOperation(condition, falseValue, trueValue);
+            select.SourceInstruction = movedAt[key] + 1;
+            select.SourceComponent = key.ComponentIndex;
+            SetActiveOutput(key, select);
+        }
+        return end;
+    }
+
+    private bool _keepBranches;
 
     // The value an `if_nz` tests: where its body is skipped, the register holds 0.
     private readonly Dictionary<IfStatement, (RegisterComponentKey Key, HlslTreeNode Value)> _zeroWhenSkipped = [];

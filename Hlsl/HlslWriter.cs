@@ -260,7 +260,7 @@ public abstract class HlslWriter
         }
 
         _phaseShader = _shader;
-        _ast = InstructionParser.Parse(_shader);
+        _ast = InstructionParser.Parse(_shader, WritesFlowAttributes);
         _registers = _ast.RegisterState;
         NameLocals();
 
@@ -473,7 +473,7 @@ public abstract class HlslWriter
     /// </summary>
     private void WriteHullShader()
     {
-        HullShaderAst hull = InstructionParser.ParseHullShader(_shader);
+        HullShaderAst hull = InstructionParser.ParseHullShader(_shader, WritesFlowAttributes);
         if (hull.ControlPoint != null && hull.PatchConstant != null)
         {
             RegisterState.ShareImmediateConstantBufferReads(

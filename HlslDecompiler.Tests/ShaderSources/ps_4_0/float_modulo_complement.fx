@@ -6,8 +6,8 @@ cbuffer Overlay : register(b0)
 
 float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
-	float t0 = fmod(abs(texcoord.y), cellSize.y);
-	float t1 = fmod(abs(texcoord.x), cellSize.x);
-	float t2 = saturate(min(min(t0, cellSize.y - t0), min(t1, cellSize.x - t1)) / lineWidth);
+	float t0 = fmod(abs(texcoord.x), cellSize.x);
+	float t1 = fmod(abs(texcoord.y), cellSize.y);
+	float t2 = saturate(min(min(t0, cellSize.x - t0), min(t1, cellSize.y - t1)) / lineWidth);
 	return 1 - t2;
 }

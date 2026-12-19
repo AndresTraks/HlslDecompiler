@@ -41,7 +41,6 @@ reworded ps_4_0/ambient_occlusion
 reworded ps_4_0/bool_lanes_to_float
 reworded ps_4_0/branch_flag
 reworded ps_4_0/dxbc_continue
-reworded ps_4_0/float_modulo_complement
 reworded ps_4_0/half_packing
 reworded ps_4_0/index_and_scale
 reworded ps_4_0/loop_reused_register

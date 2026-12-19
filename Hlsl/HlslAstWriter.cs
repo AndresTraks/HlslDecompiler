@@ -4959,7 +4959,7 @@ public class HlslAstWriter : HlslWriter
             .Where(g => (g.Count() - 1) * g.Key.Length >= RepeatedTextBudget)
             .Select(g => (Occurrences: g.Select(r => new NodeList(Broadcast(r.Nodes)))
                     .Distinct().Select(n => n.Nodes).ToList(),
-                Repeated: (g.Count() - 1) * g.Key.Length))
+                Repeated: (g.Count() - 1) * g.Key.Length, Text: g.Key))
             .Where(r => r.Occurrences.Count > 1)
             // All one width: Broadcast can shrink one occurrence to a single node.
             .Where(r => r.Occurrences.All(nodes => nodes.Length == r.Occurrences[0].Length))
@@ -4969,6 +4969,9 @@ public class HlslAstWriter : HlslWriter
             .Where(r => r.Occurrences.All(nodes =>
                 nodes.Distinct(ReferenceEqualityComparer.Instance).Count() == nodes.Length))
             .OrderByDescending(r => r.Repeated)
+            // Equal repeats by their text, not the order compiling met them: an
+            // operand compiled before min's operands are put in order.
+            .ThenBy(r => r.Text, StringComparer.Ordinal)
             .Select(r => r.Occurrences)
             .FirstOrDefault();
     }

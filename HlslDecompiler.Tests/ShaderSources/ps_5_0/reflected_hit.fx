@@ -27,7 +27,7 @@ float4 main(PS_IN i) : SV_Target
 		float3 t4 = t1.xyz * ((float)t3 * maxDistance / t1.w) + i.texcoord1;
 		float t5 = dot(float4(t4, 1), transpose(viewProjection)[3]);
 		float2 t6 = float2(0.5, -0.5) * (mul(float4(t4, 1), (float4x2)viewProjection) / t5) + 0.5;
-		if (any(t6 > 1) || any(t6 < 0)) {
+		if (any(t6 < 0) || any(t6 > 1)) {
 			break;
 		}
 		float t7 = dot(float4(t4, 1), transpose(viewProjection)[2]) / t5;

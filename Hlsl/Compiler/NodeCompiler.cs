@@ -3359,7 +3359,21 @@ public sealed class NodeCompiler
                             ? $"({text})"
                             : text;
                     }
-                    return $"{Operand(0)} {op} {Operand(1)}";
+                    string first = Operand(0);
+                    string second = Operand(1);
+                    // In an order of their own, as fxc's schedule picks either; a chain
+                    // of the same operator stays on the left, `a && b && c`.
+                    var operand1 = components.Select(g => g.Inputs[0]);
+                    var operand2 = components.Select(g => g.Inputs[1]);
+                    bool chain1 = operand1.First().GetType() == operation.GetType();
+                    bool chain2 = operand2.First().GetType() == operation.GetType();
+                    if (CanReorder(operand1, operand2, products: true)
+                        && (chain2 && !chain1
+                            || chain1 == chain2 && SortsAfter(operand1.First(), first, operand2.First(), second)))
+                    {
+                        (first, second) = (second, first);
+                    }
+                    return $"{first} {op} {second}";
                 }
 
             case ClampOperation clamp:

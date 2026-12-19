@@ -8,7 +8,6 @@
 reordered hs_5_0/output_patch_loop
 reordered ps_4_0/switch_mixed_join
 reordered ps_5_0/light_list
-reordered ps_5_0/reflected_hit
 reordered ps_5_0/parallax_while_and
 reordered ps_5_0/decal_clip_lanes
 reworded cs_4_0/particle_update
@@ -23,7 +22,6 @@ reworded cs_5_0/structured_float3x4
 reworded cs_5_0/tile_luminance
 reworded cs_5_0/double_negated_move
 reworded cs_5_0/integer_store_bits
-reworded cs_5_0/while_and_condition
 reworded cs_5_0/signed_min_uint_operands
 reworded cs_5_0/unsigned_min_int_operands
 reworded cs_5_0/firstbithigh_uint_operand
@@ -55,7 +53,6 @@ reworded ps_4_0/float_modulo_complement
 reworded ps_4_0/gbuffer_decode
 reworded ps_4_0/half_packing
 reworded ps_4_0/index_and_scale
-reworded ps_4_0/logical_and
 reworded ps_4_0/loop_reused_register
 reworded ps_4_0/shadow_pcf
 reworded ps_4_1/cascade_shadow
@@ -84,7 +81,6 @@ reworded ps_5_0/tangent_lighting
 reworded ps_5_0/typed_view_load
 reworded ps_5_0/uint_texel_signed_max
 reworded ps_5_0/taa_neighbourhood_clamp
-reworded ps_5_0/cascade_select_blend
 reworded ps_5_0/edge_select_compare
 reworded vs_2_0/distance_falloff
 reworded vs_3_0/loop_repeat_count
@@ -100,7 +96,6 @@ reworded cs_5_0/groupshared_bits_difference
 reworded cs_5_0/groupshared_bits_selected
 reworded cs_5_0/swap_on_computed_condition
 reworded cs_5_0/groupshared_float_beside_integers
-reordered cs_5_0/select_on_old_value_reading_its_own_statement
 reworded cs_5_0/new_value_read_beside_old_in_one_statement
 reworded cs_5_0/loop_carried_float_and_flag_in_one_register
 reordered hs_5_0/constant_register_beside_an_equal_float

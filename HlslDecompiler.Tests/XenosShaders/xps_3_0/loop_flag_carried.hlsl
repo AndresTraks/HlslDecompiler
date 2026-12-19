@@ -11,12 +11,12 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 		float t6 = -t2.x >= 0 ? 0 : 1;
 		if (t3.x != 0) {
 			if (t6 != 0) {
-				t1 = t1 + 0.25;
 				t0 = t0 + 0.5;
+				t1 = t1 + 0.25;
 				t2 = t2 + float2(-1, -0.75);
 			}
-			t5.x = -t2.y >= 0 ? 0 : 1;
 			t3.y = -t2.y >= 0 ? 0 : 1;
+			t5.x = -t2.y >= 0 ? 0 : 1;
 		}
 		if (t3.x != 0) {
 			t3.x = t3.y;
@@ -29,8 +29,8 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 			float t8 = (2 < t1) ? 1 : 0;
 			float t9 = t8 == 0 ? 0.0 : 1.0;
 			if (t9 != 0) {
-				t1 = t1 - 0.5;
 				t0 = t0 - 0.25;
+				t1 = t1 - 0.5;
 				t2 = t2 - float2(0.75, 1);
 				t5.x = -t0 >= 0 ? 0 : 1;
 			}

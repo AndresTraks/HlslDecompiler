@@ -22,8 +22,8 @@ float4 main(PS_IN i) : SV_Target
 			}
 			break;
 		default:
-			t2 = 1 - i.color;
 			t1 = 0;
+			t2 = 1 - i.color;
 			break;
 	}
 	if (t1 != 0) return asfloat(t0);

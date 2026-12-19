@@ -119,6 +119,9 @@ public class HlslAstWriter : HlslWriter
     {
         _doubleValues = _ast.DoubleValues;
         _functionStatements = statements;
+        _statementOrder = null;
+        _statementReads.Clear();
+        _shapes.Clear();
         _memoryWrittenAnywhere = null;
         _liveness = null;
         _declaredVariables.Clear();
@@ -402,6 +405,263 @@ public class HlslAstWriter : HlslWriter
         {
             assignment.TempVariable.DeclaredMinPrecision = precisions[0];
         }
+    }
+
+    // The function's statements in written order, and the variables each reads.
+    private List<IStatement> _statementOrder;
+    private readonly Dictionary<IStatement, HashSet<HlslTreeNode>> _statementReads = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HlslTreeNode, ulong> _shapes = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// The values a loop is entered with, in the order its body first reads them. fxc
+    /// gives the one declared first the lower register, and register order is what
+    /// these were written in, so each round trip swapped them (`int t3 = -radius;
+    /// float t4 = 0;`, then `float t3 = 0; int t4 = -radius;`). Only these groups
+    /// move, among their own places, and only their variables are renumbered.
+    /// </summary>
+    private void OrderLoopEntryValues(List<HlslTreeNode[]> groups, int firstFresh)
+    {
+        if (_currentStatement == null)
+        {
+            return;
+        }
+        List<int> places = [.. Enumerable.Range(0, groups.Count)
+            .Where(i => groups[i].Length != 0 && groups[i].All(node => node is TempAssignmentNode assignment
+                && assignment.TempVariable.DeclarationIndex >= firstFresh && IsPhiRead(assignment)))];
+        if (places.Count < 2)
+        {
+            return;
+        }
+        var entries = places.Select(i => groups[i]).ToList();
+        var variables = entries.Select(GroupVariables).ToList();
+        var keys = new Dictionary<HlslTreeNode[], (int, ulong)>(ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < entries.Count; i++)
+        {
+            keys[entries[i]] = (FirstReadAfterCurrent(variables[i]), entries[i].Cast<TempAssignmentNode>()
+                .Aggregate(0UL, (shape, assignment) => shape * 1099511628211UL + Shape(assignment.Value)));
+        }
+        List<HlslTreeNode[]> sorted = [.. entries.OrderBy(group => keys[group])];
+        if (sorted.SequenceEqual(entries))
+        {
+            return;
+        }
+        if (!CanPlace(groups, places, sorted))
+        {
+            return;
+        }
+        List<int> indices = [.. entries
+            .Select(group => ((TempAssignmentNode)group[0]).TempVariable.DeclarationIndex.Value)
+            .Distinct().OrderBy(index => index)];
+        var renumbered = new Dictionary<int, int>();
+        foreach (HlslTreeNode[] group in sorted)
+        {
+            int index = ((TempAssignmentNode)group[0]).TempVariable.DeclarationIndex.Value;
+            if (!renumbered.ContainsKey(index))
+            {
+                renumbered[index] = indices[renumbered.Count];
+            }
+        }
+        foreach (TempVariableNode variable in entries.SelectMany(group => group)
+            .Cast<TempAssignmentNode>().Select(assignment => assignment.TempVariable)
+            .Distinct(ReferenceEqualityComparer.Instance).Cast<TempVariableNode>())
+        {
+            variable.DeclarationIndex = renumbered[variable.DeclarationIndex.Value];
+        }
+        for (int i = 0; i < places.Count; i++)
+        {
+            groups[places[i]] = sorted[i];
+        }
+    }
+
+    /// <summary>
+    /// Variables a statement assigns again, in the order they were declared. As
+    /// written, register order put them, and fxc numbers registers in declaration
+    /// order, so a loop's updates (`t2 = t2 + texcoord.z; t1 = t3 + 1;`) came back
+    /// the other way round once its entry values were declared in their own order.
+    /// </summary>
+    private static void OrderReassignments(List<HlslTreeNode[]> groups, int firstFresh)
+    {
+        List<int> places = [.. Enumerable.Range(0, groups.Count)
+            .Where(i => groups[i].Length != 0 && groups[i].All(node => node is TempAssignmentNode assignment
+                && assignment.TempVariable.DeclarationIndex < firstFresh))];
+        if (places.Count < 2)
+        {
+            return;
+        }
+        List<HlslTreeNode[]> entries = [.. places.Select(i => groups[i])];
+        List<HlslTreeNode[]> sorted = [.. entries.OrderBy(group =>
+            group.Cast<TempAssignmentNode>().Min(assignment => assignment.TempVariable.DeclarationIndex.Value))];
+        if (sorted.SequenceEqual(entries) || !CanPlace(groups, places, sorted))
+        {
+            return;
+        }
+        for (int i = 0; i < places.Count; i++)
+        {
+            groups[places[i]] = sorted[i];
+        }
+    }
+
+    // Whether the groups can take those places: no two that change order read each
+    // other, as either could be reading the old value or the new.
+    private static bool CanPlace(List<HlslTreeNode[]> groups, List<int> places, List<HlslTreeNode[]> sorted)
+    {
+        List<HlslTreeNode[]> moved = [.. groups];
+        for (int i = 0; i < places.Count; i++)
+        {
+            moved[places[i]] = sorted[i];
+        }
+        var before = new Dictionary<HlslTreeNode[], int>(ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < groups.Count; i++)
+        {
+            before.TryAdd(groups[i], i);
+        }
+        var reads = moved.Select(GroupReads).ToList();
+        var variables = moved.Select(GroupVariables).ToList();
+        for (int i = 0; i < moved.Count; i++)
+        {
+            for (int j = i + 1; j < moved.Count; j++)
+            {
+                if (before[moved[i]] > before[moved[j]]
+                    && (reads[i].Overlaps(variables[j]) || reads[j].Overlaps(variables[i])
+                        || variables[i].Overlaps(variables[j])))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static HashSet<HlslTreeNode> GroupVariables(HlslTreeNode[] group)
+    {
+        HashSet<HlslTreeNode> variables = HlslTreeNode.NewNodeSet();
+        foreach (TempAssignmentNode assignment in group.OfType<TempAssignmentNode>())
+        {
+            variables.Add(assignment);
+            variables.Add(assignment.TempVariable);
+        }
+        return variables;
+    }
+
+    private static HashSet<HlslTreeNode> GroupReads(HlslTreeNode[] group)
+    {
+        return ReadsOf(group.Select(node => node is TempAssignmentNode own ? own.Value : node));
+    }
+
+    private int FirstReadAfterCurrent(HashSet<HlslTreeNode> variables)
+    {
+        if (_statementOrder == null)
+        {
+            _statementOrder = [];
+            new StatementVisitor(_functionStatements).Visit(_statementOrder.Add);
+        }
+        int position = _statementOrder.FindIndex(s => ReferenceEquals(s, _currentStatement));
+        if (position < 0)
+        {
+            return int.MaxValue;
+        }
+        for (int k = position + 1; k < _statementOrder.Count; k++)
+        {
+            if (!_statementReads.TryGetValue(_statementOrder[k], out HashSet<HlslTreeNode> reads))
+            {
+                _statementReads[_statementOrder[k]] = reads = StatementReads(_statementOrder[k]);
+            }
+            // A loop header reads every value it is entered with; its body tells them apart.
+            if (_statementOrder[k] is not LoopStatement && reads.Overlaps(variables))
+            {
+                return k;
+            }
+        }
+        return int.MaxValue;
+    }
+
+    // The variables and assignments a statement reads; its own assignments' values
+    // are walked into.
+    private static HashSet<HlslTreeNode> StatementReads(IStatement statement)
+    {
+        IEnumerable<HlslTreeNode> written = statement.Outputs
+            .Where(o => !(statement.Inputs.TryGetValue(o.Key, out HlslTreeNode input) && ReferenceEquals(input, o.Value)))
+            .Select(o => o.Value);
+        return ReadsOf(statement.HeldNodes.Concat(written)
+            .Select(root => root is TempAssignmentNode own ? own.Value : root));
+    }
+
+    // The variables and assignments the roots read, not walking into them.
+    private static HashSet<HlslTreeNode> ReadsOf(IEnumerable<HlslTreeNode> roots)
+    {
+        HashSet<HlslTreeNode> reads = HlslTreeNode.NewNodeSet();
+        HashSet<HlslTreeNode> seen = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>();
+        foreach (HlslTreeNode root in roots.Where(root => root != null))
+        {
+            pending.Push(root);
+        }
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (!seen.Add(node))
+            {
+                continue;
+            }
+            if (node is TempVariableNode or TempAssignmentNode)
+            {
+                reads.Add(node);
+                if (node is TempAssignmentNode assignment)
+                {
+                    reads.Add(assignment.TempVariable);
+                }
+                continue;
+            }
+            foreach (HlslTreeNode input in HlslTreeNode.TraversableInputs(node))
+            {
+                pending.Push(input);
+            }
+        }
+        return reads;
+    }
+
+    // A value's shape, the same whichever way round fxc put its operands and
+    // however its variables are numbered.
+    private ulong Shape(HlslTreeNode node)
+    {
+        if (_shapes.TryGetValue(node, out ulong known))
+        {
+            return known;
+        }
+        _shapes[node] = 0;
+        ulong shape = Fnv(node.GetType().Name);
+        switch (node)
+        {
+            case ConstantNode constant:
+                shape = (shape ^ Fnv(constant.ToString())) * 1099511628211UL;
+                break;
+            case RegisterInputNode register:
+                shape = (shape ^ Fnv(register.RegisterComponentKey.ToString())) * 1099511628211UL;
+                break;
+            case TempVariableNode or TempAssignmentNode:
+                break;
+            default:
+                // Added, so the operands' order does not matter.
+                ulong inputs = 0;
+                foreach (HlslTreeNode input in HlslTreeNode.TraversableInputs(node))
+                {
+                    inputs += Shape(input);
+                }
+                shape = (shape ^ inputs) * 1099511628211UL;
+                break;
+        }
+        _shapes[node] = shape;
+        return shape;
+    }
+
+    private static ulong Fnv(string text)
+    {
+        ulong hash = 14695981039346656037UL;
+        foreach (char c in text)
+        {
+            hash = (hash ^ c) * 1099511628211UL;
+        }
+        return hash;
     }
 
     // Compiles an assignment group, declaring the variable where nothing else does.
@@ -2448,6 +2708,7 @@ public class HlslAstWriter : HlslWriter
 
     private List<HlslTreeNode[]> GroupAssignments(IDictionary<RegisterComponentKey, HlslTreeNode> outputs)
     {
+        int firstFresh = _compiler.NextTempVariableIndex;
         var nodeGrouper = new NodeGrouper(_registers);
 
         var groups = new List<HlslTreeNode[]>();
@@ -2488,6 +2749,8 @@ public class HlslAstWriter : HlslWriter
             groups.AddRange(componentGroups);
         }
         List<HlslTreeNode[]> ordered = TempAssignmentOrder.Sort(groups);
+        OrderLoopEntryValues(ordered, firstFresh);
+        OrderReassignments(ordered, firstFresh);
         List<HlslTreeNode[]> cyclic = HoistCyclicReads(ordered);
         return cyclic.Count == 0 ? ordered : [.. cyclic, .. ordered];
     }

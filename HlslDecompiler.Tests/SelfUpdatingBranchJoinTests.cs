@@ -166,14 +166,14 @@ public class SelfUpdatingBranchJoinTests
 
             float4 main(PS_IN i) : COLOR
             {
-            	float4 t0 = float4(4, 5, 6, 7) * i.texcoord;
-            	float4 t1 = 0;
+            	float4 t0 = 0;
+            	float4 t1 = float4(4, 5, 6, 7) * i.texcoord;
             	for (int i_ = 0; i_ < 3; i_++) {
-            		t1 = t1 + t0;
+            		t0 = t0 + t1;
             		if (i.texcoord1.x > 0) {
-            			t0 = float4(0, 1, 2, 3);
+            			t1 = float4(0, 1, 2, 3);
             		} else {
-            			t0 = -t0.x >= 0 ? float4(0, 1, 2, 3) : float4(4, 5, 6, 7);
+            			t1 = -t1.x >= 0 ? float4(0, 1, 2, 3) : float4(4, 5, 6, 7);
             		}
             	}
             	return t0 + t1;

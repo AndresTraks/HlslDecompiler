@@ -157,18 +157,18 @@ public class LoopCarriedOneSidedIfTests
         SelfUpdatingBranchJoinTests.AssertDecompiles(shader, """
             float4 main(float4 texcoord : TEXCOORD) : COLOR
             {
-            	float t0 = texcoord.x;
-            	float t1 = step(0, texcoord.y) * step(0, texcoord.z);
-            	if (t1 != 0) {
-            		t0 = t0 + 1;
+            	float t0 = step(0, texcoord.y) * step(0, texcoord.z);
+            	float t1 = texcoord.x;
+            	if (t0 != 0) {
+            		t1 = t1 + 1;
             	}
-            	for (int i = 0; i < 255 && t1 != 0; i++) {
-            		if (t1 != 0) {
-            			t0 = t0 - 0.5;
-            			t1 = -t0 >= 0 ? 0 : 1;
+            	for (int i = 0; i < 255 && t0 != 0; i++) {
+            		if (t0 != 0) {
+            			t1 = t1 - 0.5;
+            			t0 = -t1 >= 0 ? 0 : 1;
             		}
             	}
-            	return t0;
+            	return t1;
             }
 
             """);

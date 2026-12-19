@@ -15,8 +15,8 @@ float main() : SV_Target
 	if (selected != 0) {
 		if (selected == 1) {
 			second.Append(1);
-			t1.x = -1;
 			t0 = 1092616192;
+			t1.x = -1;
 			t1.y = -1;
 		} else {
 			t1 = 0;

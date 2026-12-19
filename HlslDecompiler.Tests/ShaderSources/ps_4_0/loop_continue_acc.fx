@@ -5,18 +5,18 @@ Texture2D source;
 
 float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
-	float4 t0 = 0;
-	int t1 = 0;
-	while (t1 < 8) {
-		float3 t2 = source.SampleLevel(samp, (float)t1 * weights.zw + texcoord, 0).xyz;
-		float3 t3 = t2 * weights.x + t0.xyz;
+	int t0 = 0;
+	float4 t1 = 0;
+	while (t0 < 8) {
+		float3 t2 = source.SampleLevel(samp, (float)t0 * weights.zw + texcoord, 0).xyz;
+		float3 t3 = t2 * weights.x + t1.xyz;
 		if (t2.x < weights.y) {
-			t0.xyz = t3;
-			t1 = t1 + 1;
+			t0 = t0 + 1;
+			t1.xyz = t3;
 			continue;
 		}
-		t0 = float4(t3, t0.w + 1);
-		t1 = t1 + 1;
+		t0 = t0 + 1;
+		t1 = float4(t3, t1.w + 1);
 	}
-	return float4(t0.xyz / max(t0.w, 1), t0.w);
+	return float4(t1.xyz / max(t1.w, 1), t1.w);
 }

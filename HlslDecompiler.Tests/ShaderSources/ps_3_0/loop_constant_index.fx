@@ -4,15 +4,15 @@ sampler2D s0;
 
 float4 main(float2 texcoord : TEXCOORD) : COLOR
 {
-	float4 t0 = 0;
-	float t1 = 0;
+	float t0 = 0;
+	float4 t1 = 0;
 	for (int i = 0; i < 16; i++) {
-		float4 t2 = tex2Dlod(s0, float4(steps[t1].xy + texcoord, 0, 0));
+		float4 t2 = tex2Dlod(s0, float4(steps[t0].xy + texcoord, 0, 0));
 		if (threshold < t2.w) {
 			break;
 		}
-		t0 = t0 + t2;
-		t1 = t1 + 1;
+		t0 = t0 + 1;
+		t1 = t1 + t2;
 	}
-	return t0;
+	return t1;
 }

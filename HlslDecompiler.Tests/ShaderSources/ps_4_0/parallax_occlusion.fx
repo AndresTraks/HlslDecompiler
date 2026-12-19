@@ -18,15 +18,15 @@ float4 main(PS_IN i) : SV_Target
 	float2 t1 = ddy(i.texcoord);
 	float t3 = 1 / parallax.y;
 	float t4 = heightMap.SampleGrad(samp, i.texcoord, t0, t1).x;
-	float2 t5 = i.texcoord;
-	float t6 = 1;
+	float t5 = 1;
+	float2 t6 = i.texcoord;
 	for (int t7 = 0; t7 < 16; t7 = t7 + 1) {
-		if (t4 >= t6) {
+		if (t4 >= t5) {
 			break;
 		}
-		t5 = t5 - t2;
-		t4 = heightMap.SampleGrad(samp, t5, t0, t1).x;
-		t6 = t6 - t3;
+		t6 = t6 - t2;
+		t4 = heightMap.SampleGrad(samp, t6, t0, t1).x;
+		t5 = t5 - t3;
 	}
-	return albedoMap.Sample(samp, t5) * saturate(t6);
+	return albedoMap.Sample(samp, t6) * saturate(t5);
 }

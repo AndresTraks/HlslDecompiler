@@ -1,14 +1,14 @@
 float4 main(float4 texcoord : TEXCOORD) : SV_Target
 {
-	float4 t0 = 0;
-	int t1 = 0;
-	while (t1 < 8) {
-		if (t1 == 3) {
-			t1 = 4;
+	int t0 = 0;
+	float4 t1 = 0;
+	while (t0 < 8) {
+		if (t0 == 3) {
+			t0 = 4;
 			continue;
 		}
-		t0 = t0 + texcoord;
-		t1 = t1 + 1;
+		t0 = t0 + 1;
+		t1 = t1 + texcoord;
 	}
-	return t0;
+	return t1;
 }

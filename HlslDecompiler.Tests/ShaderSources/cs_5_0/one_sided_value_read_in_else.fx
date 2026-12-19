@@ -26,7 +26,7 @@ void main(uint sv_groupindex : SV_GroupIndex)
 {
 	uint3 t0 = i[sv_groupindex].xzw;
 	uint t1 = i[sv_groupindex + 64].w;
-	int t2 = 0;
+	int t2;
 	uint3 t3 = i[sv_groupindex + 64].zyx;
 	if (i[sv_groupindex].y >= 4) {
 		t0.x = t0.x & 3;

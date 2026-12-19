@@ -11,6 +11,12 @@ public class ConstantNode : HlslTreeNode
     /// </summary>
     public int? IntegerValue { get; }
 
+    /// <summary>
+    /// Stands for a temp nothing wrote: the zero a cleared register reads, which
+    /// the shader's source most likely left unset.
+    /// </summary>
+    public bool IsUnwritten { get; init; }
+
     public ConstantNode(float value)
     {
         Value = value;

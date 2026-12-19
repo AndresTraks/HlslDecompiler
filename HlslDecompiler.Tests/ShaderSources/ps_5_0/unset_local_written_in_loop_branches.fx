@@ -7,7 +7,7 @@ float main() : SV_Target
 {
 	float t0 = 0;
 	for (uint t1 = 0; t1 < 4; t1 = t1 + 1) {
-		float t2 = 0;
+		float t2;
 		bool t3 = t1 == c;
 		if (t3) {
 			u[1] = 1;

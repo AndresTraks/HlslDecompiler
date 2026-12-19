@@ -454,6 +454,13 @@ public class HlslAstWriter : HlslWriter
         if (group[0] is TempAssignmentNode { IsReassignment: false, TempVariable.DeclarationIndex: int declared })
         {
             _declaredIndices.Add(declared);
+            // A register nothing wrote before an if writes it, as the source's
+            // unset local: declared alone, or fxc writes the zero on the other path.
+            if (group.All(node => node is TempAssignmentNode { Value: ConstantNode { IsUnwritten: true } })
+                && compiled.IndexOf(" = ", StringComparison.Ordinal) is int equals and > 0)
+            {
+                compiled = compiled[..equals] + ";";
+            }
         }
         return compiled;
     }

@@ -6,7 +6,7 @@ AppendStructuredBuffer<float4> third : register(u3);
 
 float main() : SV_Target
 {
-	int t0 = 0;
+	int t0;
 	if (selected == 0) {
 		first.Append(1);
 		t0 = 1092616192;

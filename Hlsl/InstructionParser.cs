@@ -2397,7 +2397,9 @@ public class InstructionParser
         {
             return null;
         }
-        return _shaderModel.MajorVersion >= 4 ? new ConstantNode(0) : new ConstantNode(0.0f);
+        return _shaderModel.MajorVersion >= 4
+            ? new ConstantNode(0) { IsUnwritten = true }
+            : new ConstantNode(0.0f) { IsUnwritten = true };
     }
 
     private void SetActiveOutput(RegisterComponentKey registerComponent, HlslTreeNode value)

@@ -32,20 +32,13 @@ public class RoundTripCostTests
             + "(icb[r0.x + 1]); written back as one int4 array indexed `t0 + 1` "
             + "it computes the three field indices with an imad. Splitting the "
             + "rows into one array per field, as before, read the wrong rows."),
-        ["ps_5_0/float_immediate_into_integer_variable"] = (36,
-            "One instruction, and it is the variable's initializer. The original "
-            + "leaves the returned value's register unset on the path that does not "
-            + "return; the decompilation declares it `int t0 = 0`, which fxc writes "
-            + "as an else that moves 0. The fixture is for the value itself: the "
-            + "10.0 moved into that int variable was written as 10, a denormal "
-            + "when read back with asfloat, rather than its bits."),
-        ["ps_5_0/unset_local_written_in_loop_branches"] = (22,
-            "Three instructions, the local's initializer. The original leaves the "
-            + "local unset in the loop until an if writes it, and reads it only where "
-            + "one did; the decompilation starts it at 0 each iteration, which fxc "
-            + "writes as a move and an else. The fixture is for the value: the two "
-            + "ifs' writes were separate variables, one declared in its branch and "
-            + "never read."),
+        ["ps_5_0/unset_local_written_in_loop_branches"] = (20,
+            "One mov, and it is fxc's register choice. The original keeps the "
+            + "flag beside the value and sets both in one `mov r1.xy, l(30, NaN)`; "
+            + "recompiled, fxc keeps the flag in the comparison's register and "
+            + "moves each alone. The local, left unset as in the original, costs "
+            + "nothing now. The fixture is for the value: the two ifs' writes were "
+            + "separate variables, one declared in its branch and never read."),
         ["cs_5_0/condition_register_reused_for_value"] = (13,
             "Two instructions, an else that moves 0. The original leaves the value "
             + "unset where the condition was false, so the register keeps the "
@@ -64,14 +57,13 @@ public class RoundTripCostTests
             + "probe that found it showed: `t1 | 1` came back as `t1 | 0.000000`, the "
             + "immediate read as a float, and the instruction writer loaded the float "
             + "members into an int register as numbers rather than bits."),
-        ["cs_5_0/one_sided_value_read_in_else"] = (55,
-            "Five instructions. One is the flow: the original's second if is "
-            + "`if_z c … else … endif` after `if_nz c … endif`, and with an else of "
-            + "its own it is no plain else of the first, so it comes back as "
-            + "`if (t0.y != 2)` and fxc computes the comparison again (two ine, "
-            + "one else fewer). Four are the rotation's channel selects, "
-            + "`f.ra = pixel.ar` and the like: written as one select per channel, "
-            + "fxc picks three movc more where the original moved whole pairs. "
+        ["cs_5_0/one_sided_value_read_in_else"] = (53,
+            "Three instructions, in the flow and the rotation's channel selects. "
+            + "The original's second if is `if_z c … else … endif` after "
+            + "`if_nz c … endif`, and with an else of its own it is no plain else "
+            + "of the first, so it comes back as `if (t0.y != 2)` and fxc computes "
+            + "the comparison again. The selects, `f.ra = pixel.ar` and the like, "
+            + "are written one per channel, where the original moved whole pairs. "
             + "What the fixture is for costs nothing: the value written on one "
             + "side only, and read in the other if's else, survives the join."),
         ["cs_5_0/row_blur_clamp"] = (38,

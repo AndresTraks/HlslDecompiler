@@ -3,12 +3,12 @@ sampler2D s0;
 
 float4 main(float4 texcoord : TEXCOORD) : POSITION
 {
-	float t0 = gParam.y == 0 ? 1.0 : 0.0;
+	float t0 = gParam.y == 0 ? 1.0 : 0;
 	float2 t1;
 	if (gParam.x == 0) {
 		t1 = tex2Dlod(s0, texcoord).xy;
 	} else {
 		t1 = texcoord.yx;
 	}
-	return float4(lerp(texcoord.w, texcoord.z, texcoord.x == 0 ? 1.0 : 0.0), t1, lerp(texcoord.x, texcoord.w, t0));
+	return float4(lerp(texcoord.w, texcoord.z, texcoord.x == 0 ? 1.0 : 0), t1, lerp(texcoord.x, texcoord.w, t0));
 }

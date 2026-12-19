@@ -25,19 +25,19 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 			t3 = t5;
 		}
 	}
-	float t10 = t4 == 0 ? 1.0 : 0.0;
+	float t10 = t4 == 0 ? 1.0 : 0;
 	[loop]
 	for (int j = 0; j < 255 && t10 != 0; j++) {
 		if (t10 != 0) {
 			float t11 = (2 < t1) ? 1 : 0;
-			float t12 = t11 == 0 ? 0.0 : 1.0;
+			float t12 = t11 == 0 ? 0 : 1.0;
 			if (t12 != 0) {
 				t0 = t0 - float2(0.75, 1);
 				t1 = t1 - 0.5;
 				t2 = t2 - 0.25;
 				t4 = -t2 >= 0 ? 0 : 1;
 			}
-			t6 = t4 == 0 ? 1.0 : 0.0;
+			t6 = t4 == 0 ? 1.0 : 0;
 		}
 		if (t10 != 0) {
 			t10 = t6;

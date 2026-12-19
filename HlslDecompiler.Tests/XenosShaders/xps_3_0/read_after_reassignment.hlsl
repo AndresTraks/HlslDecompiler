@@ -8,14 +8,14 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 {
 	float4 t0 = 0;
 	float t1 = step(texcoord.x, activeLimitsUV.z);
-	if (((t1 == 0 ? 1.0 : 0.0) == 0 ? 1.0 : 0.0) != 0) {
+	if (((t1 == 0 ? 1.0 : 0) == 0 ? 1.0 : 0) != 0) {
 		t0 = tex2D(first, texcoord).yxzw;
-		if ((step(texcoord.x, activeLimitsUV.w) == 0 ? 0.0 : 1.0) != 0) {
+		if ((step(texcoord.x, activeLimitsUV.w) == 0 ? 0 : 1.0) != 0) {
 			t0 = float4(tex2D(second, texcoord).xyz, 1);
 		}
 	}
 	float t2 = step(0, t0.w);
-	if ((t1 == 0 ? 0.0 : 1.0) != 0) {
+	if ((t1 == 0 ? 0 : 1.0) != 0) {
 		if (t2 != 0) {
 			float3 t3 = t0.yxz + stepPerIteration.xyz;
 			t0.xyz = t3.yxz >= 0 ? t3.yxz : stepPerIteration.yxz + 1 + t0.xyz;

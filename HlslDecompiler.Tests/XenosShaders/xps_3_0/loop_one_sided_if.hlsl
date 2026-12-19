@@ -10,14 +10,14 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 	float t3 = step(0, t1) * step(0, texcoord.z);
 	float2 t8 = float2(t2, 0);
 	float2 t9 = float2(t3 == 0 ? t0 : t4, 0);
-	float t10 = t3 == 0 ? 0.0 : 1.0;
+	float t10 = t3 == 0 ? 0 : 1.0;
 	if (t10 != 0) {
 		t2 = texcoord.z;
 		t5 = t2;
 	}
 	[loop]
 	for (int i = 0; i < 255 && t10 != 0; i++) {
-		float t11 = t3 == 0 ? 0.0 : 1.0;
+		float t11 = t3 == 0 ? 0 : 1.0;
 		if (t10 != 0) {
 			if (t11 != 0) {
 				t9 = float2(t9.x - 0.5, t5);
@@ -31,7 +31,7 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 				t1 = t1 + 0.5;
 				t6 = t8.y + 0.75;
 			}
-			t7 = t3 == 0 ? 0.0 : 1.0;
+			t7 = t3 == 0 ? 0 : 1.0;
 		}
 		if (t10 != 0) {
 			t10 = t7;

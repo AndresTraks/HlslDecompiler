@@ -14,7 +14,7 @@ float4 main(PS_IN i) : SV_Target
 	float4 t0 = albedo.Gather(linearSampler, i.texcoord, int2(0, 1));
 	uint t6;
 	float4 t1 = albedo.Sample(linearSampler, i.texcoord, int2(1, -2), 0.5, t6);
-	float t2 = CheckAccessFullyMapped(t6) ? 1.0 : 0.0;
+	float t2 = CheckAccessFullyMapped(t6) ? 1.0 : 0;
 	float4 t3 = albedo.SampleLevel(linearSampler, i.texcoord, 2, int2(0, 0));
 	float4 t4 = sky.Sample(linearSampler, i.direction, 1.5);
 	uint t7;

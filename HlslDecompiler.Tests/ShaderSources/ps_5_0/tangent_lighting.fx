@@ -36,7 +36,7 @@ float4 main(PS_IN i) : SV_Target
 	float3 t10 = t3 * t9.x + t9.y * cross(t0, t3) + t0 * t9.z;
 	float3 t11 = normalize(t10);
 	float t12 = saturate(dot(t11, -lightDirection)) * lightIntensity;
-	float t13 = (flags & 1 ? 1.0 : 0.0) * pow(saturate(dot(t11, normalize(t6))), 32);
+	float t13 = (flags & 1 ? 1.0 : 0) * pow(saturate(dot(t11, normalize(t6))), 32);
 	float3 t14 = t7 * t12 + t13;
 	return float4(flags & 2 ? lerp(t14, fogColor.xyz, t5) : t14, albedoMap.Sample(linearSampler, i.texcoord).w);
 }

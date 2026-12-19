@@ -12,7 +12,7 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 		if (k[i].w >= 0) {
 			t0 = t0 + texcoord * k[i];
 			float t4 = (10 < t0.x) ? 1 : 0;
-			float t5 = t4 == 0 ? 0.0 : 1.0;
+			float t5 = t4 == 0 ? 0 : 1.0;
 			if (t5 != 0) {
 				break;
 			}

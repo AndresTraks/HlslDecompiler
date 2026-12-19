@@ -3590,11 +3590,16 @@ public sealed class NodeCompiler
                     if (AreConstants(components, 1) && AreConstants(components, 2)
                         && (AreFloatConstants(components, 1) || AreFloatConstants(components, 2)))
                     {
-                        if (AreFloatConstants(components, 1) && !zeroBesideIntegers(1))
+                        // One decimal point types both: `c ? 1.0 : 0`, as a bool's
+                        // and with 1.0 is written.
+                        bool isZero(int branch) => components.All(c => c.Inputs[branch] is ConstantNode { Value: 0 });
+                        if (AreFloatConstants(components, 1) && !zeroBesideIntegers(1)
+                            && !(isZero(1) && AreFloatConstants(components, 2) && !isZero(2)))
                         {
                             value2 = WithDecimalPoint(value2);
                         }
-                        if (AreFloatConstants(components, 2) && !zeroBesideIntegers(2))
+                        if (AreFloatConstants(components, 2) && !zeroBesideIntegers(2)
+                            && !(isZero(2) && AreFloatConstants(components, 1) && !isZero(1)))
                         {
                             value3 = WithDecimalPoint(value3);
                         }

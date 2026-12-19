@@ -187,8 +187,9 @@ public class NodeGrouper
         if (node1 is RelativeAddressNode relative1 && node2 is RelativeAddressNode relative2)
         {
             // The same index node: c0[a0.x] and c0[a0.y] are two array elements.
-            return relative1.RegisterComponentKey.RegisterKey.Equals(
-                    relative2.RegisterComponentKey.RegisterKey)
+            return (relative1.RegisterComponentKey.RegisterKey.Equals(
+                        relative2.RegisterComponentKey.RegisterKey)
+                    || allowMatrixColumn && SharesIndexedMatrixRow(relative1, relative2))
                 && IsSameIndex(relative1.Index, relative2.Index)
                 && ReferenceEquals(relative1.FieldIndex, relative2.FieldIndex);
         }
@@ -551,6 +552,29 @@ public class NodeGrouper
             }
         }
         return false;
+    }
+
+    /// <summary>
+    /// One lane of two registers of one element of a column-major matrix array:
+    /// `cb0[r0.x + 0].x` and `cb0[r0.x + 1].x` are `dq[i][0][0]` and `dq[i][0][1]`,
+    /// two elements of a row a dot product may read whole.
+    /// </summary>
+    private bool SharesIndexedMatrixRow(RelativeAddressNode relative1, RelativeAddressNode relative2)
+    {
+        if (relative1.RegisterComponentKey.ComponentIndex != relative2.RegisterComponentKey.ComponentIndex
+            || relative1.RegisterComponentKey.RegisterKey is not D3D10RegisterKey key1
+            || relative2.RegisterComponentKey.RegisterKey is not D3D10RegisterKey key2
+            || !key1.TypeEquals(key2)
+            || _registers.FindConstant(key1) is not ConstantDeclaration constant
+            || !ReferenceEquals(constant, _registers.FindConstant(key2))
+            || constant.TypeInfo.Rows < 2 || constant.TypeInfo.MemberInfo != null
+            || constant.TypeInfo.ParameterClass == ParameterClass.MatrixRows)
+        {
+            return false;
+        }
+        int perElement = System.Math.Max(constant.RegistersPerElement, 1);
+        return _registers.GetConstantBufferElementOffset(key1, constant) / perElement
+            == _registers.GetConstantBufferElementOffset(key2, constant) / perElement;
     }
 
     public bool SharesMatrixColumnOrRow(RegisterInputNode input1, RegisterInputNode input2)

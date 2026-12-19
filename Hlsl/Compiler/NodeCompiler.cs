@@ -1966,6 +1966,35 @@ public sealed class NodeCompiler
         return $"{baseName}.{baseSwizzle} + float{signs.Count}({string.Join(", ", signs.Select(sign => sign.ToString(System.Globalization.CultureInfo.InvariantCulture)))}) * {offsetName}.{offsetSwizzle}";
     }
 
+    /// <summary>
+    /// A column-major matrix's row, element by element, is the row: `dq[i][0]`,
+    /// not `float4(dq[i][0][0], dq[i][0][1], dq[i][0][2], dq[i][0][3])`. Each
+    /// element is its own register there, so nothing grouped the lanes before.
+    /// </summary>
+    private string MatrixRowOfElements(List<string> parts)
+    {
+        string prefix = null;
+        for (int k = 0; k < parts.Count; k++)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(parts[k], @"^(.+\]|[A-Za-z_]\w*)\[(\d+)\]\[(\d+)\]$");
+            string rowText = match.Success ? $"{match.Groups[1].Value}[{match.Groups[2].Value}]" : null;
+            if (rowText == null || (prefix != null && rowText != prefix)
+                || match.Groups[3].Value != k.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            {
+                return null;
+            }
+            prefix = rowText;
+        }
+        string name = System.Text.RegularExpressions.Regex.Match(prefix, @"^[A-Za-z_]\w*").Value;
+        if (_registers.ConstantDeclarations.FirstOrDefault(c => c.Name == name) is not ConstantDeclaration matrix
+            || matrix.TypeInfo.Rows < 2 || matrix.TypeInfo.MemberInfo != null
+            || matrix.TypeInfo.Columns < parts.Count)
+        {
+            return null;
+        }
+        return matrix.TypeInfo.Columns == parts.Count ? prefix : $"{prefix}.{"xyzw"[..parts.Count]}";
+    }
+
     // Parts each a swizzle of the same plain name: the name and their lanes joined.
     private static (string Name, string Swizzle)? SwizzleOfOneName(List<string> parts)
     {
@@ -2567,6 +2596,10 @@ public sealed class NodeCompiler
         }
         // Lanes of one name in a type they already have are a swizzle of it, and
         // all of it in order the name: `g0`, not `int4(g0.x, g0.y, g0.z, g0.w)`.
+        if (type == "float" && parts.Count > 1 && MatrixRowOfElements(parts) is string row)
+        {
+            return row;
+        }
         if (parts.Count > 1 && SwizzleOfOneName(parts) is (string name, string swizzle)
             && (type == "float" ? components.All(IsFloatValued)
                 : type is "int" or "uint" && !components.Any(IsFloatValued) && !components.Any(IsDoubleValued)))

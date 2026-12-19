@@ -758,6 +758,7 @@ public class DecompileDxbcTests
     [TestCase("hs_5_0", "fork_instances_scale_their_own_factor")]
     [TestCase("ps_5_0", "view_vector_rsqrt_kept_for_a_loop")]
     [TestCase("ps_5_0", "pcf_offsets_by_signed_texel")]
+    [TestCase("vs_5_0", "dual_quaternion_rows")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

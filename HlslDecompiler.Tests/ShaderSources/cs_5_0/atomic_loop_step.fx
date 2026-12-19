@@ -8,7 +8,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	int t1 = 0;
 	while (t0 < 4) {
 		uint t2 = t0 + 1;
-		int t3;
+		uint t3;
 		InterlockedCompareExchange(lock[0], t0, t2, t3);
 		if (t0 == t3) {
 			t1 = t3;

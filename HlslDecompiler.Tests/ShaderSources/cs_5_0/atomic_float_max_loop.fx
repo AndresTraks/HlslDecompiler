@@ -10,7 +10,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 		if (asfloat(t1) >= t0) {
 			break;
 		}
-		int t3;
+		uint t3;
 		InterlockedCompareExchange(m[0], t1, asint(t0), t3);
 		if (t1 == t3) {
 			break;

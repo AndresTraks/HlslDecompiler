@@ -31,14 +31,12 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch, uint sv_primitiveid : SV_Primitiv
 	HS_CONST o;
 
 	float3 t0 = patch[0].position + patch[1].position + patch[2].position;
-	float t1 = max(distance(0.333333343 * t0, eye), 1);
-	float t2 = heightMap.SampleLevel(heightSampler, 0.00333333341 * t0.xz, 0).x;
-	float t3 = lerp(heightRange.x, heightRange.y, t2) * detail;
-	float t4 = t3 / t1;
-	o.edges[0] = t4;
-	o.edges[1] = t4;
-	o.edges[2] = t4;
-	o.inside = t4 + (float)(sv_primitiveid & 1);
+	float t1 = heightMap.SampleLevel(heightSampler, 0.00333333341 * t0.xz, 0).x;
+	float t2 = lerp(heightRange.x, heightRange.y, t1) * detail / max(distance(0.333333343 * t0, eye), 1);
+	o.edges[0] = t2;
+	o.edges[1] = t2;
+	o.edges[2] = t2;
+	o.inside = t2 + (float)(sv_primitiveid & 1);
 
 	return o;
 }

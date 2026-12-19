@@ -26,16 +26,13 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch)
 {
 	HS_CONST o;
 
-	float t0 = 16 * tessFactor / distance(0.5 * (patch[2].position + patch[1].position), cameraPos);
-	float t1 = 16 * tessFactor / distance(0.5 * (patch[0].position + patch[2].position), cameraPos);
-	float t2 = 16 * tessFactor / distance(0.5 * (patch[1].position + patch[0].position), cameraPos);
-	float t3 = clamp(t0, 1, 64);
-	float t4 = clamp(t1, 1, 64);
-	float t5 = clamp(t2, 1, 64);
-	o.edges[0] = t3;
-	o.edges[1] = t4;
-	o.edges[2] = t5;
-	o.inside = 0.333333343 * (t3 + t4 + t5);
+	float t0 = clamp(16 * tessFactor / distance(0.5 * (patch[2].position + patch[1].position), cameraPos), 1, 64);
+	float t1 = clamp(16 * tessFactor / distance(0.5 * (patch[0].position + patch[2].position), cameraPos), 1, 64);
+	float t2 = clamp(16 * tessFactor / distance(0.5 * (patch[1].position + patch[0].position), cameraPos), 1, 64);
+	o.edges[0] = t0;
+	o.edges[1] = t1;
+	o.edges[2] = t2;
+	o.inside = 0.333333343 * (t0 + t1 + t2);
 
 	return o;
 }

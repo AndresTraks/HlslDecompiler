@@ -26,12 +26,11 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch)
 {
 	HS_CONST o;
 
-	float t0 = tessScale / distance(0.333333343 * (patch[0].position + patch[1].position + patch[2].position), cameraPosition);
-	float t1 = clamp(t0, 1, 16);
-	o.edges[0] = t1;
-	o.edges[1] = t1;
-	o.edges[2] = t1;
-	o.inside = t1;
+	float t0 = clamp(tessScale / distance(0.333333343 * (patch[0].position + patch[1].position + patch[2].position), cameraPosition), 1, 16);
+	o.edges[0] = t0;
+	o.edges[1] = t0;
+	o.edges[2] = t0;
+	o.inside = t0;
 
 	return o;
 }

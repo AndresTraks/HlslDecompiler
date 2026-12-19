@@ -3765,7 +3765,9 @@ public class HlslAstWriter : HlslWriter
             // an inner node never preempts naming the nest around it.
             // A fetch losing its half cast is named whole before SplitRead names
             // the one lane read here.
-            List<HlslTreeNode[]> occurrences = candidate != null
+            List<HlslTreeNode[]> occurrences = RootWrittenAgain(registerGroups, recording) is HlslTreeNode[] root
+                ? [root]
+                : candidate != null
                 ? [candidate]
                 : TextRepeats(recording, grouped, roots)
                     ?? RootOfSeveralRegisters(registerGroups, recording)
@@ -4448,6 +4450,38 @@ public class HlslAstWriter : HlslWriter
     /// fxc recomputes it in each fork/join phase. Elsewhere fxc reuses it, so only
     /// a vector read a lane at a time is named.
     /// </summary>
+    /// <summary>
+    /// A root whose whole text is written again elsewhere in the statement, long
+    /// enough to name: a domain shader's interpolated uv, returned and sampled at.
+    /// Its own nodes are never a repeat candidate, being roots, so the repeat of
+    /// a part of it was named instead, and the uv read `t1 + t2` twice. Not a
+    /// product summed elsewhere: fxc fuses that into a mad, and named, the mad
+    /// split (particle_draw never settled).
+    /// </summary>
+    private static HlslTreeNode[] RootWrittenAgain(
+        IList<HlslTreeNode[]> registerGroups,
+        List<(HlslTreeNode[] Nodes, string Text)> recording)
+    {
+        foreach (HlslTreeNode[] group in registerGroups)
+        {
+            if (!group.All(node => node is Operation && IsNameable(node))
+                || group.Any(node => node is MultiplyOperation
+                    && node.Outputs.Any(reader => reader is AddOperation or SubtractOperation))
+                || group.Distinct(ReferenceEqualityComparer.Instance).Count() != group.Length
+                || group.Any(node => node.Outputs.Any(reader => reader is TempAssignmentNode)))
+            {
+                continue;
+            }
+            var written = recording.Where(r => r.Nodes.Length == group.Length
+                && r.Nodes.Zip(group).All(pair => ReferenceEquals(pair.First, pair.Second))).ToList();
+            if (written.Count > 1 && (written.Count - 1) * written[0].Text.Length >= RepeatedTextBudget)
+            {
+                return group;
+            }
+        }
+        return null;
+    }
+
     private List<HlslTreeNode[]> RootReadAgain(
         IList<HlslTreeNode[]> registerGroups,
         List<(HlslTreeNode[] Nodes, string Text)> recording,

@@ -24,12 +24,11 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch, OutputPatch<HS_OUT, 3> opatch)
 {
 	HS_CONST o;
 
-	float t0 = 0.333333343 * ((opatch[0].weight + opatch[1].weight + opatch[2].weight) * lod);
-	float t1 = max(t0, 1);
-	o.edges[0] = t1;
-	o.edges[1] = t1;
-	o.edges[2] = t1;
-	o.inside = t1;
+	float t0 = max(0.333333343 * ((opatch[0].weight + opatch[1].weight + opatch[2].weight) * lod), 1);
+	o.edges[0] = t0;
+	o.edges[1] = t0;
+	o.edges[2] = t0;
+	o.inside = t0;
 
 	return o;
 }

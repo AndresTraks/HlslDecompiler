@@ -3151,8 +3151,12 @@ public sealed class NodeCompiler
                         && divisor.First() is LengthOperation { IsReciprocalRoot: true } rootLength
                         && divisor.All(d => ReferenceEquals(d, rootLength)))
                     {
-                        string factor = Compile(dividend);
                         string vector = Compile([rootLength.Inputs[0]]);
+                        if (dividend.All(ConstantMatcher.IsOne))
+                        {
+                            return $"rsqrt(dot({vector}, {vector}))";
+                        }
+                        string factor = Compile(dividend);
                         return string.Format(
                             AssociativityTester.TestForMultiplication(dividend.First()) ? "{0} * rsqrt(dot({1}, {1}))" : "({0}) * rsqrt(dot({1}, {1}))",
                             factor, vector);

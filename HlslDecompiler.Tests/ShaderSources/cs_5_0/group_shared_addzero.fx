@@ -23,6 +23,6 @@ void main(CS_IN i)
 	}
 	GroupMemoryBarrierWithGroupSync();
 	int4 t0 = g0;
-	output[i.sv_dispatchthreadid.x] = float4(asfloat(t0.x) + asfloat(g1.x), asfloat(t0.y) + asfloat(g1.y), asfloat(t0.zw));
+	output[i.sv_dispatchthreadid.x] = float4(asfloat(t0.xy) + asfloat(g1.xy), asfloat(t0.zw));
 	output[i.sv_dispatchthreadid.x + 32] = asfloat(t0);
 }

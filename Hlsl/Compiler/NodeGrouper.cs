@@ -276,8 +276,13 @@ public class NodeGrouper
                 return false;
             }
             // One load's components share the address node, except a literal index:
-            // each component reads its own copy of `l(0)`.
-            if (!ReferenceEquals(load1.Address, load2.Address)
+            // each component reads its own copy of `l(0)`. Lanes of one raw
+            // groupshared read are dwords at literal addresses of their own.
+            bool sharedDwords = load1.IsGroupShared && load1.IsRaw && load2.IsGroupShared && load2.IsRaw
+                && HlslTreeNode.IsSameInstruction(load1, load2)
+                && load1.Address is ConstantNode { IntegerValue: not null }
+                && load2.Address is ConstantNode { IntegerValue: not null };
+            if (!sharedDwords && !ReferenceEquals(load1.Address, load2.Address)
                 && !(load1.Address is ConstantNode address1 && load2.Address is ConstantNode address2
                     && address1.Value.Equals(address2.Value)
                     && address1.IntegerValue == address2.IntegerValue))

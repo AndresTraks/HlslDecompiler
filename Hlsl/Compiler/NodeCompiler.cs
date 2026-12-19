@@ -3438,8 +3438,21 @@ public sealed class NodeCompiler
                     if (load.IsGroupShared)
                     {
                         // Raw groupshared memory is declared as an array (or a scalar).
-                        return _registers.GroupSharedElementReference(
-                            resourceKey, _registers.GetRegisterName(resourceKey), address);
+                        string sharedName = _registers.GetRegisterName(resourceKey);
+                        // Lanes of one read at literal dwords each name their own:
+                        // `g1.xy` of a vector, `uint2(g1[0], g1[1])` of an array.
+                        if (addressInputs.Count > 1 && addressInputs.Any(a => !SameValue(a, addressInputs[0])))
+                        {
+                            List<string> references = [.. addressInputs.Select(a =>
+                                _registers.GroupSharedElementReference(resourceKey, sharedName, CompileAsInteger([a])))];
+                            if (SwizzleOfOneName(references) is (string vectorName, string lanes))
+                            {
+                                return lanes == "xyzw" ? vectorName : $"{vectorName}.{lanes}";
+                            }
+                            string laneType = IsFloatValued(components[0]) ? "float" : _assigningToUnsigned ? "uint" : "int";
+                            return $"{laneType}{references.Count}({string.Join(", ", references)})";
+                        }
+                        return _registers.GroupSharedElementReference(resourceKey, sharedName, address);
                     }
                     if (load.IsRaw)
                     {

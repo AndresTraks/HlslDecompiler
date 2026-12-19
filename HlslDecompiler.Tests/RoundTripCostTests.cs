@@ -106,12 +106,6 @@ public class RoundTripCostTests
             + "uaddc's comes back as a comparison, sum < a ? 1 : 0, which fxc "
             + "compiles as an ult and an and beside the iadd, where the original "
             + "had the one uaddc. The sums and their values are the same."),
-        ["cs_5_0/group_shared_round2"] = (19,
-            "Two instructions in the arithmetic. The original computes all four "
-            + "lanes with one mad (2, 2, 2, 1) over a sum and a product it prepared; "
-            + "the decompilation writes the lanes as four sums, and fxc compiles "
-            + "them as three mads and two adds. The groupshared float4 is stored "
-            + "and loaded whole, raw, as the original did."),
         ["ps_3_0/loop_counter_reuse"] = (53,
             "A loop over smoothstep, sign, fmod and clamp, and fxc unrolls it three "
             + "times over: the decompiled source marks a loop [loop] only where fxc "

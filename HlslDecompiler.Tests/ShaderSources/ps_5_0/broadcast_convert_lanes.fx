@@ -24,5 +24,5 @@ float4 main(PS_IN i) : SV_Target
 		t1 = t1 + 1;
 		t2 = t3;
 	}
-	return float4(t2 * (1 - (float)t1 / (float)maxSteps), t2 * (1 - (float)t1 / (float)maxSteps), t2 * (1 - (float)t1 / (float)maxSteps), 1);
+	return float4((t2 * (1 - (float)t1 / (float)maxSteps)).xxx, 1);
 }

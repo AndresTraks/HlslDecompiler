@@ -2537,6 +2537,13 @@ public sealed class NodeCompiler
             // A broadcast whose text stays scalar is repeated once per component;
             // a constructor does not pad scalars.
             int copies = group.Count > 1 && BroadcastsScalar(group) ? group.Count : 1;
+            // An expression is swizzled rather than written out again for each lane:
+            // `float4((0.8 * t + 0.2).xxx, 1)`.
+            if (copies > 1 && !System.Text.RegularExpressions.Regex.IsMatch(compiled, @"^-?[\w.]+$"))
+            {
+                parts.Add((IsOneCall(compiled) ? compiled : $"({Unbracketed(compiled)})") + "." + new string('x', copies));
+                continue;
+            }
             parts.AddRange(Enumerable.Repeat(compiled, copies));
         }
         // Lanes of one name in a type they already have are a swizzle of it, and

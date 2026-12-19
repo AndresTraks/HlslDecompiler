@@ -23,27 +23,24 @@ struct CS_IN
 void main(CS_IN i)
 {
 	uint2 t0 = 8 * i.sv_groupid.xy + i.sv_groupthreadid.xy;
-	float2 t1 = source.Load(int3(t0, 0)).yz;
-	float t2 = dot(float3(source.Load(int3(t0, 0)).x, t1), float3(0.212599993, 0.715200007, 0.0722000003));
-	g1[i.sv_groupindex] = t2;
-	g0[i.sv_groupindex] = threshold < t2 ? 1 : 0;
+	float t1 = dot(source.Load(int3(t0, 0)).xyz, float3(0.212599993, 0.715200007, 0.0722000003));
+	g1[i.sv_groupindex] = t1;
+	g0[i.sv_groupindex] = threshold < t1 ? 1 : 0;
 	GroupMemoryBarrierWithGroupSync();
-	for (uint t3 = 32; t3 > 0; t3 = t3 >> 1) {
-		if (i.sv_groupindex < t3) {
-			uint t4 = t3 + i.sv_groupindex;
-			float t5 = g1[i.sv_groupindex];
-			g1[i.sv_groupindex] = t5 + g1[t4];
-			int t6 = g0[i.sv_groupindex];
-			g0[i.sv_groupindex] = t6 + g0[t4];
+	for (uint t2 = 32; t2 > 0; t2 = t2 >> 1) {
+		if (i.sv_groupindex < t2) {
+			uint t3 = t2 + i.sv_groupindex;
+			g1[i.sv_groupindex] = g1[i.sv_groupindex] + g1[t3];
+			g0[i.sv_groupindex] = g0[i.sv_groupindex] + g0[t3];
 		}
 		GroupMemoryBarrierWithGroupSync();
 	}
 	if (i.sv_groupindex == 0) {
 		luminance[i.sv_groupid.xy] = 0.015625 * g1[0];
-		uint t7 = g0[0];
-		InterlockedAdd(histogram[min(t7, 63)], 1);
+		uint t4 = g0[0];
+		InterlockedAdd(histogram[min(t4, 63)], 1);
 	}
 	if (all(t0 < size) && step == 0) {
-		luminance[t0] = t2;
+		luminance[t0] = t1;
 	}
 }

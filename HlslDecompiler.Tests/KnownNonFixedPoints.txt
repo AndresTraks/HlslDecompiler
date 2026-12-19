@@ -16,7 +16,6 @@ reworded cs_5_0/group_shared_addzero
 reworded cs_5_0/groupshared_neighbours
 reworded cs_5_0/local_array_select
 reworded cs_5_0/structured_float3x4
-reworded cs_5_0/tile_luminance
 reworded cs_5_0/double_negated_move
 reworded cs_5_0/integer_store_bits
 reworded cs_5_0/switch_sample_into_selector

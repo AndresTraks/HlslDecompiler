@@ -531,7 +531,39 @@ public class StatementFinalizer
     {
         return reader is PhiNode { Outputs.Count: 0 } phi
             && (!phi.IsLoopHeader || ReferenceEquals(phi.PreLoopValue, value))
-            && !IsRenderedByAnyStatement(phi);
+            && !IsRenderedByAnyStatement(phi)
+            || reader is PhiNode join && (!join.IsLoopHeader || ReferenceEquals(join.PreLoopValue, value))
+                && FeedsOnlyUnreadJoins(join);
+    }
+
+    // An if's join that only joins and loops on through joins nothing reads: a
+    // register a loop body leaves behind (tile_luminance's `ld r1.z` of g1[i],
+    // read by the add beside it and never again) carries no value out.
+    private bool FeedsOnlyUnreadJoins(PhiNode join)
+    {
+        var seen = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<PhiNode>([join]);
+        while (pending.Count != 0)
+        {
+            PhiNode phi = pending.Pop();
+            if (!seen.Add(phi))
+            {
+                continue;
+            }
+            if (IsRenderedByAnyStatement(phi))
+            {
+                return false;
+            }
+            foreach (HlslTreeNode output in phi.Outputs)
+            {
+                if (output is not PhiNode next)
+                {
+                    return false;
+                }
+                pending.Push(next);
+            }
+        }
+        return true;
     }
 
     private void RemoveUnusedAssignments(IList<IStatement> statements)

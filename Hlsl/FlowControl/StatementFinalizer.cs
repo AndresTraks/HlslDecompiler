@@ -168,13 +168,27 @@ public class StatementFinalizer
             bool SameFactors(HlslTreeNode a, HlslTreeNode b) =>
                 (Same(a, product.Inputs[0]) && Same(b, product.Inputs[1]))
                 || (Same(a, product.Inputs[1]) && Same(b, product.Inputs[0]));
+            // A factor negated, fxc's `mad r1.zw, -r0.xy, r0.w, r1.zw` beside `mul r1.xy,
+            // r0.w, r0.xy`: the product subtracted.
+            static HlslTreeNode Negated(HlslTreeNode factor) =>
+                factor is NegateOperation negate ? negate.Inputs[0] : null;
+            bool NegatedFactors(MultiplyAddOperation mad) =>
+                Negated(mad.Factor1) is HlslTreeNode first && SameFactors(first, mad.Factor2)
+                || Negated(mad.Factor2) is HlslTreeNode second && SameFactors(mad.Factor1, second);
             // fxc's mad: the product read again as one, `a * b + c` becomes `t + c`.
             List<MultiplyAddOperation> fused = [.. ReachableFrom(inScope).OfType<MultiplyAddOperation>()
                 .Where(mad => !outside.Contains(mad) && mad.Outputs.Count != 0
-                    && SameFactors(mad.Factor1, mad.Factor2))];
+                    && (SameFactors(mad.Factor1, mad.Factor2) || NegatedFactors(mad)))];
             foreach (MultiplyAddOperation mad in fused)
             {
-                var sum = new AddOperation(variable, mad.Addend)
+                HlslTreeNode sum = !SameFactors(mad.Factor1, mad.Factor2)
+                    ? new SubtractOperation(mad.Addend, variable)
+                    {
+                        SourceInstruction = mad.SourceInstruction,
+                        SourceComponent = mad.SourceComponent,
+                        MinPrecision = mad.MinPrecision,
+                    }
+                    : new AddOperation(variable, mad.Addend)
                 {
                     SourceInstruction = mad.SourceInstruction,
                     SourceComponent = mad.SourceComponent,

@@ -95,7 +95,7 @@ public class BranchNameScopeTests
                 	float3 t2 = t0 * i.color.xyz;
                 	if (-0.75 < 0) {
                 		float t3 = tex2D(s1, i.texcoord10.xy).x;
-                		return float4(-t3 >= 0 ? t2 : 0.75 * t3 * (t0 * -i.color.xyz + float3(0.800000012, 0.300000012, 0.100000001)) + t2, 0.5 * tex2D(s0, i.texcoord10.xy).w * i.texcoord10.w * i.color.w);
+                		return float4(-t3 >= 0 ? t2 : lerp(t2, float3(0.800000012, 0.300000012, 0.100000001), 0.75 * t3), 0.5 * tex2D(s0, i.texcoord10.xy).w * i.texcoord10.w * i.color.w);
                 	} else {
                 		float t4 = tex2D(s0, i.texcoord10.xy).w;
                 		return float4(t2, 0.5 * t4 * i.texcoord10.w * i.color.w);

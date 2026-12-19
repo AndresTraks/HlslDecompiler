@@ -1341,7 +1341,8 @@ public sealed class NodeCompiler
     private static bool IsPackedBits(HlslTreeNode shift)
     {
         return shift.Outputs.Count != 0
-            && shift.Outputs.All(reader => reader is BitwiseOrOperation or BitwiseAndOperation or BitwiseXorOperation);
+            && shift.Outputs.All(reader => reader is BitwiseOrOperation or BitwiseAndOperation or BitwiseXorOperation
+                or BitFieldInsertOperation);
     }
 
     // A comparison, or a constant all ones or all zeroes.

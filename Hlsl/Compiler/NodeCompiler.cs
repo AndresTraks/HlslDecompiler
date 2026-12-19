@@ -1837,6 +1837,12 @@ public sealed class NodeCompiler
         return false;
     }
 
+    // `max(a, b)` with its operands in their own order, as the max case writes it.
+    private static string CanonicalMax(HlslTreeNode a, string aText, HlslTreeNode b, string bText)
+    {
+        return SortsAfter(a, aText, b, bText) ? $"max({bText}, {aText})" : $"max({aText}, {bText})";
+    }
+
     private static bool IsOneCall(string text)
     {
         int open = text.IndexOf('(');
@@ -3529,6 +3535,28 @@ public sealed class NodeCompiler
                             {
                                 compiled[i] = SignedOperand(operands[i], compiled[i]);
                             }
+                        }
+                    }
+                    // min and max take either operand first, so which max is clamped
+                    // and which operand is the value is fxc's choice: the pair whose
+                    // max writes first is clamped, value and low in their own order.
+                    if (ValueTypes.ComputesInIntegers(clamp) != true)
+                    {
+                        if (components.Count == 1 && operands[2][0] is MaximumOperation high
+                            && CanReorder(operands[0], operands[1], products: true)
+                            && CanReorder(high.Inputs, [], products: true))
+                        {
+                            string clampedMax = CanonicalMax(operands[0][0], compiled[0], operands[1][0], compiled[1]);
+                            if (CompareNatural(compiled[2], clampedMax) < 0)
+                            {
+                                operands = [[high.Inputs[0]], [high.Inputs[1]], operands[2]];
+                                compiled = [Compile([high.Inputs[0]]), Compile([high.Inputs[1]]), clampedMax];
+                            }
+                        }
+                        if (CanReorder(operands[0], operands[1], products: true)
+                            && SortsAfter(operands[0][0], compiled[0], operands[1][0], compiled[1]))
+                        {
+                            (compiled[0], compiled[1]) = (compiled[1], compiled[0]);
                         }
                     }
                     return $"clamp({compiled[0]}, {compiled[1]}, {compiled[2]})";

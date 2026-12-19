@@ -20,7 +20,8 @@ VS_OUT main(VS_IN i)
 {
 	VS_OUT o;
 
-	float3 t0 = i.blendweight.x * mul(i.position, bones[D3DCOLORtoUBYTE4(i.blendindices).x]) + i.blendweight.y * mul(i.position, bones[D3DCOLORtoUBYTE4(i.blendindices).y]) + i.blendweight.z * mul(i.position, bones[D3DCOLORtoUBYTE4(i.blendindices).z]) + i.blendweight.w * mul(i.position, bones[D3DCOLORtoUBYTE4(i.blendindices).w]);
+	int4 blendindices = D3DCOLORtoUBYTE4(i.blendindices);
+	float3 t0 = i.blendweight.x * mul(i.position, bones[blendindices.x]) + i.blendweight.y * mul(i.position, bones[blendindices.y]) + i.blendweight.z * mul(i.position, bones[blendindices.z]) + i.blendweight.w * mul(i.position, bones[blendindices.w]);
 	o.color = palette[D3DCOLORtoUBYTE4(i.blendindices1).y];
 	o.position = mul(float4(t0, 1), viewProj);
 

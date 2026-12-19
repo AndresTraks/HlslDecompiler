@@ -19,7 +19,8 @@ VS_OUT main(VS_IN i)
 {
 	VS_OUT o;
 
-	float3x4 t0 = bones[D3DCOLORtoUBYTE4(i.blendindices).x] * i.blendweight.x + bones[D3DCOLORtoUBYTE4(i.blendindices).y] * i.blendweight.y;
+	int4 blendindices = D3DCOLORtoUBYTE4(i.blendindices);
+	float3x4 t0 = bones[blendindices.x] * i.blendweight.x + bones[blendindices.y] * i.blendweight.y;
 	float3 t1 = mul(t0, i.position);
 	o.position = mul(float4(t1, 1), viewProj);
 	o.texcoord = normalize(mul((float3x3)t0, i.normal.xyz));

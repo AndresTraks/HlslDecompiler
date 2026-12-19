@@ -95,6 +95,74 @@ public class HlslAstWriter : HlslWriter
         WriteAst(_ast);
     }
 
+    // Read only as an address: by subscripts, or the a0 move before they fold it.
+    private static bool IsAddressOnly(HlslTreeNode node)
+    {
+        return node.Outputs.Count != 0 && node.Outputs.All(reader => reader is RelativeAddressNode or MatrixBlendNode
+            || reader is MoveOperation && reader.Outputs.Count != 0
+                && reader.Outputs.All(next => next is RelativeAddressNode or MatrixBlendNode));
+    }
+
+    /// <summary>
+    /// `int4 blendindices = D3DCOLORtoUBYTE4(i.blendindices);` for an input whose
+    /// lanes index several arrays, as skinning reads its bone indices: otherwise
+    /// each subscript writes the intrinsic again. fxc scales the whole input in
+    /// one instruction either way.
+    /// </summary>
+    private void WriteColorIndexVariables(IList<IStatement> statements)
+    {
+        _compiler.ColorIndexVariables.Clear();
+        var seen = HlslTreeNode.NewNodeSet();
+        var lanes = new Dictionary<string, HashSet<char>>();
+        var pending = new Stack<HlslTreeNode>();
+        new StatementVisitor(statements).Visit(statement =>
+        {
+            foreach (HlslTreeNode node in statement.Outputs.Values.Concat(statement.Inputs.Values)
+                .Concat(statement.HeldNodes).Where(node => node != null))
+            {
+                pending.Push(node);
+            }
+        });
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (!seen.Add(node))
+            {
+                continue;
+            }
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                pending.Push(input);
+            }
+            if (IsAddressOnly(node) && _compiler.ColorIndexInput(node) is HlslTreeNode colorInput
+                && System.Text.RegularExpressions.Regex.Match(_compiler.Compile([colorInput]),
+                    @"^([A-Za-z_][\w.]*)\.([xyzw])$") is { Success: true } lane)
+            {
+                if (!lanes.TryGetValue(lane.Groups[1].Value, out HashSet<char> components))
+                {
+                    lanes[lane.Groups[1].Value] = components = [];
+                }
+                components.Add(lane.Groups[2].Value[0]);
+            }
+        }
+        foreach ((string input, HashSet<char> components) in lanes.OrderBy(l => l.Key, StringComparer.Ordinal))
+        {
+            if (components.Count < 2)
+            {
+                continue;
+            }
+            string name = input[(input.LastIndexOf('.') + 1)..];
+            // Not a global's name, which the local would shadow.
+            if (name.Length < 2 || _compiler.ColorIndexVariables.ContainsValue(name)
+                || _shader.ConstantDeclarations.Any(constant => constant.Name == name))
+            {
+                continue;
+            }
+            _compiler.ColorIndexVariables[input] = name;
+            WriteLine($"int4 {name} = D3DCOLORtoUBYTE4({input});");
+        }
+    }
+
     private IntegerOperandAnalysis CreateIntegerOperandAnalysis()
     {
         return _phaseShader.Instructions.Count != 0 && _phaseShader.Instructions[0] is D3D10Instruction
@@ -166,6 +234,7 @@ public class HlslAstWriter : HlslWriter
         ReduceAll(statements);
         resolver.RemoveUnreadAssignments(statements, _templateMatcher.Current);
 
+        WriteColorIndexVariables(statements);
         _linkageReturnRegister = returnRegister;
         WriteStatements(statements);
         _linkageReturnRegister = null;

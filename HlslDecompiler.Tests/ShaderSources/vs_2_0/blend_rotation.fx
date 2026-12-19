@@ -19,8 +19,9 @@ VS_OUT main(VS_IN i)
 {
 	VS_OUT o;
 
+	int4 blendindices = D3DCOLORtoUBYTE4(i.blendindices);
 	o.position = mul(i.position, viewProj);
-	o.texcoord = mul(rot[D3DCOLORtoUBYTE4(i.blendindices).x] * i.blendweight.x + rot[D3DCOLORtoUBYTE4(i.blendindices).y] * i.blendweight.y, i.normal.xyz);
+	o.texcoord = mul(rot[blendindices.x] * i.blendweight.x + rot[blendindices.y] * i.blendweight.y, i.normal.xyz);
 
 	return o;
 }

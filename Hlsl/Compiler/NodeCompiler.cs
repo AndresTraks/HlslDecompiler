@@ -4142,7 +4142,36 @@ public sealed class NodeCompiler
             {
                 // The intrinsic reads a D3DCOLOR's bgra: x and z trade places.
                 char component = lane.Groups[2].Value[0] switch { 'x' => 'z', 'z' => 'x', char c => c };
-                return $"D3DCOLORtoUBYTE4({lane.Groups[1].Value}).{component}";
+                return ColorIndexVariables.TryGetValue(lane.Groups[1].Value, out string variable)
+                    ? $"{variable}.{component}"
+                    : $"D3DCOLORtoUBYTE4({lane.Groups[1].Value}).{component}";
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Inputs the writer declared as `int4 v = D3DCOLORtoUBYTE4(input);`, by the
+    /// input's text: their color indices read lanes of the variable.
+    /// </summary>
+    public Dictionary<string, string> ColorIndexVariables { get; } = [];
+
+    /// <summary>
+    /// The input a color index scales, or null: `i.blendindices` of
+    /// `i.blendindices.z * 765.005859`.
+    /// </summary>
+    public HlslTreeNode ColorIndexInput(HlslTreeNode index)
+    {
+        if (index is not MultiplyOperation multiply)
+        {
+            return null;
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            if (multiply.Inputs[1 - i] is RegisterInputNode input
+                && Enumerable.Range(1, 4).Any(rows => IsColorScale(multiply.Inputs[i], rows)))
+            {
+                return input;
             }
         }
         return null;

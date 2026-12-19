@@ -4670,7 +4670,11 @@ public sealed class NodeCompiler
             {
                 reference = CompileAsInteger([msad.Reference]);
                 sourceLow = CompileAsInteger([msad.SourceLow]);
-                sourceHigh = CompileAsInteger([msad.SourceHigh]);
+                // Lane 0's window is the low word alone: a call of that lane only
+                // reads no high word, which fxc's next round reads back as 0.
+                sourceHigh = components.All(c => ((Msad4Node)c).ComponentIndex == 0)
+                    ? "0"
+                    : CompileAsInteger([msad.SourceHigh]);
                 accumulator = CompileMsadAccumulator(components.Cast<Msad4Node>().ToArray());
             }
             finally

@@ -1094,9 +1094,10 @@ public class HlslAstWriter : HlslWriter
             HlslTreeNode[] lanes = [.. load
                 .Where(node => !node.Outputs.Any(reader => reader is TempAssignmentNode))
                 .OrderBy(node => node.SourceComponent)];
+            // Read whole here as well as later, it is named here too: else the later
+            // statement names it and this one loads it again (integer_store_bits).
             if (lanes.Length < 2
-                || !lanes.Any(here.Contains)
-                || lanes.All(here.Contains))
+                || !lanes.Any(here.Contains))
             {
                 continue;
             }

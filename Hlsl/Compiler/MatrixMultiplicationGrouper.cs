@@ -737,7 +737,10 @@ public class MatrixMultiplicationGrouper
     private IList<HlslTreeNode> TryGetMatrixRow(DotProductOperation dot, DotProductOperation firstDot, int row)
     {
         foreach ((IList<HlslTreeNode> candidate, IList<HlslTreeNode> firstCandidate) in
-            new[] { (dot.X.Inputs, firstDot.X.Inputs), (dot.Y.Inputs, firstDot.Y.Inputs) })
+            // Crossed too: dot commutes, and fxc wrote `dp4 r0.x, cb0[3], v1` beside
+            // `dp4 r1.x, v1, cb0[0]` (loop_reused_register's w row).
+            new[] { (dot.X.Inputs, firstDot.X.Inputs), (dot.Y.Inputs, firstDot.Y.Inputs),
+                (dot.X.Inputs, firstDot.Y.Inputs), (dot.Y.Inputs, firstDot.X.Inputs) })
         {
             if (!IsRow(candidate[0]))
             {

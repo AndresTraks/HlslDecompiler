@@ -3682,10 +3682,49 @@ public class HlslAstWriter : HlslWriter
     private List<(HlslTreeNode[] Nodes, string Text)> _lastRecording;
 
     /// <summary>
-    /// Names expressions the statement's text repeats, one at a time, recompiling
-    /// after each. Measured on text because grouping changes what is written.
-    /// A measurement of these groups already made stands for the first compile.
+    /// The lanes of one instruction dividing the other rows of a mul by its w row,
+    /// fxc's `div r0.xyz, r0.xyz, r0.www`: named with the mul, the quotient is
+    /// `t0.xyz / t0.w` once, as written, not a divide per reader.
     /// </summary>
+    private static List<DivisionOperation> DividedByW(MatrixMultiplyOutputNode[] lanes)
+    {
+        if (lanes is not { Length: 4 })
+        {
+            return null;
+        }
+        HlslTreeNode w = lanes[3];
+        List<DivisionOperation> divides = [.. lanes.Take(3)
+            .SelectMany(row => row.Outputs.OfType<DivisionOperation>()
+                .Where(divide => ReferenceEquals(divide.Dividend, row) && ReferenceEquals(divide.Divisor, w)))
+            .Distinct()];
+        return divides.Count >= 2 && divides[0].SourceInstruction != 0
+            && divides.All(divide => divide.SourceInstruction == divides[0].SourceInstruction)
+            && divides.Select(divide => divide.Dividend).Distinct().Count() == divides.Count
+            ? [.. divides.OrderBy(divide => Array.IndexOf(lanes, divide.Dividend))]
+            : null;
+    }
+
+    /// <summary>
+    /// The lanes of the one instruction dividing a named projection by its w, fxc's
+    /// `div r0.xyz, r0.xyz, r0.www`, to name next: `t0.xyz / t0.w` once, as written,
+    /// not a divide per reader (one instruction more in cascaded_shadows).
+    /// </summary>
+    private static HlslTreeNode[] DivideToNameAfter(HlslTreeNode[] candidate, HashSet<HlslTreeNode> reachable,
+        HashSet<HlslTreeNode> roots, ISet<HlslTreeNode> named)
+    {
+        if (candidate.Length != 4 || candidate[3] is not MatrixMultiplyOutputNode w
+            || w.Lanes() is not MatrixMultiplyOutputNode[] lanes
+            || !candidate.SequenceEqual(lanes, ReferenceEqualityComparer.Instance)
+            || DividedByW(lanes) is not List<DivisionOperation> divides
+            || divides.Any(divide => !reachable.Contains(divide) || roots.Contains(divide)
+                || named.Contains(divide) || !IsNameable(divide)
+                || divide.Outputs.Any(reader => reader is TempAssignmentNode)))
+        {
+            return null;
+        }
+        return [.. divides];
+    }
+
     /// <summary>
     /// Whether the candidate reads the new value of a variable this statement
     /// reassigns: read by a group written after the reassignment. A name sorts
@@ -3693,58 +3732,6 @@ public class HlslAstWriter : HlslWriter
     /// `t3 = tex(a[t2.x]); t2.x = i;` - and a read of the new value cannot be told
     /// from a read of the old. Left in its group, it is read after the assignment.
     /// </summary>
-    /// <summary>
-    /// A perspective divide's w row, a shared subexpression for being read by
-    /// each lane, with the other three rows of the same mul read here: `float4 t0
-    /// = mul(v, M);` and `t0.xyz / t0.w`, not `float t0 = dot(v,
-    /// transpose(M)[3]);` and `mul(v, (float4x3)M) / t0`.
-    /// </summary>
-    private HlslTreeNode[] WithOtherMatrixRows(
-        HlslTreeNode[] candidate, HashSet<HlslTreeNode> readers, HashSet<HlslTreeNode> roots)
-    {
-        if (candidate.Length != 1 || candidate[0] is not DotProductOperation dot
-            || dot.X.Length != 4
-            || _grouper.MatrixMultiplicationGrouper.MatrixRowRegister(dot) is not int)
-        {
-            return candidate;
-        }
-        List<DotProductOperation> rows = [.. readers.OfType<DotProductOperation>()
-            .Where(other => ReferenceEquals(other, dot)
-                || !roots.Contains(other) && IsNameable(other)
-                    && !other.Outputs.Any(reader => reader is TempAssignmentNode)
-                    && _grouper.MatrixMultiplicationGrouper.AreRowsOfOneMatrix(dot, other))];
-        List<int?> registers = [.. rows.Select(_grouper.MatrixMultiplicationGrouper.MatrixRowRegister)];
-        if (rows.Count != 4 || registers.Any(r => r == null) || registers.Distinct().Count() != 4
-            || registers.Max() - registers.Min() != 3)
-        {
-            return candidate;
-        }
-        return [.. rows.OrderBy(row => _grouper.MatrixMultiplicationGrouper.MatrixRowRegister(row))];
-    }
-
-    /// <summary>
-    /// The lanes of one instruction dividing the other rows of a mul by its w row,
-    /// fxc's `div r0.xyz, r0.xyz, r0.www`: named with the mul, the quotient is
-    /// `t0.xyz / t0.w` once, as written, not a divide per reader.
-    /// </summary>
-    private static HlslTreeNode[] DividedByRow(HlslTreeNode[] rows, HlslTreeNode w,
-        HashSet<HlslTreeNode> reachable, HashSet<HlslTreeNode> roots, HashSet<HlslTreeNode> named)
-    {
-        List<DivisionOperation> divides = [.. rows.Where(row => !ReferenceEquals(row, w))
-            .SelectMany(row => row.Outputs.OfType<DivisionOperation>()
-                .Where(divide => ReferenceEquals(divide.Dividend, row) && ReferenceEquals(divide.Divisor, w)))
-            .Distinct()];
-        if (divides.Count < 2 || divides[0].SourceInstruction == 0
-            || divides.Any(divide => divide.SourceInstruction != divides[0].SourceInstruction
-                || !reachable.Contains(divide) || roots.Contains(divide) || named.Contains(divide)
-                || !IsNameable(divide) || divide.Outputs.Any(reader => reader is TempAssignmentNode))
-            || divides.Select(divide => divide.Dividend).Distinct().Count() != divides.Count)
-        {
-            return null;
-        }
-        return [.. divides.OrderBy(divide => Array.IndexOf(rows, divide.Dividend))];
-    }
-
     private static bool ReadsOwnAssignment(HlslTreeNode[] candidate, IList<HlslTreeNode[]> registerGroups)
     {
         HashSet<HlslTreeNode> read = HlslTreeNode.NewNodeSet();
@@ -3775,11 +3762,18 @@ public class HlslAstWriter : HlslWriter
         return false;
     }
 
+    /// <summary>
+    /// Names expressions the statement's text repeats, one at a time, recompiling
+    /// after each. Measured on text because grouping changes what is written.
+    /// A measurement of these groups already made stands for the first compile.
+    /// </summary>
     private List<HlslTreeNode[]> NameRepeatedText(
         IList<HlslTreeNode[]> registerGroups, List<HlslTreeNode[]> named, HashSet<HlslTreeNode> roots,
         CompileMeasurement measured)
     {
         var assignments = new List<HlslTreeNode[]>();
+        // A projection's divide by w, named right after the projection.
+        HlslTreeNode[] pendingDivide = null;
         while (true)
         {
             IEnumerable<HlslTreeNode[]> groups = registerGroups.Concat(named).Concat(assignments);
@@ -3817,7 +3811,9 @@ public class HlslAstWriter : HlslWriter
             // an inner node never preempts naming the nest around it.
             // A fetch losing its half cast is named whole before SplitRead names
             // the one lane read here.
-            List<HlslTreeNode[]> occurrences = RootWrittenAgain(registerGroups, recording) is HlslTreeNode[] root
+            List<HlslTreeNode[]> occurrences = pendingDivide != null
+                ? [pendingDivide]
+                : RootWrittenAgain(registerGroups, recording) is HlslTreeNode[] root
                 ? [root]
                 : candidate != null
                 ? [candidate]
@@ -3868,6 +3864,9 @@ public class HlslAstWriter : HlslWriter
             }
             occurrences = InWrittenOrder(occurrences);
             candidate = occurrences[0];
+            pendingDivide = occurrences.Count == 1 && pendingDivide == null
+                ? DivideToNameAfter(candidate, readers, roots, HlslTreeNode.NewNodeSet())
+                : null;
             // Rewiring a shared reader would leak the name into a later statement
             // outside its scope (e.g. the other branch of an if); stop instead.
             if (ReadersOutOfScope([.. occurrences, .. aliases.Select(alias => new[] { alias.Node })])
@@ -4262,7 +4261,7 @@ public class HlslAstWriter : HlslWriter
     {
         MatrixMultiplicationGrouper matrices = _grouper.MatrixMultiplicationGrouper;
         // Not a single row: widening a projection's w splits its divides apart
-        // (WithOtherMatrixRows takes a w with all four rows and its divide).
+        // (IdiomRecovery makes a divided projection one multiply instead).
         if (candidate.Length < 2
             || !candidate.All(node => node is DotProductOperation dot && matrices.MatrixRowRegister(dot) != null)
             || !candidate.Skip(1).All(node =>
@@ -5741,10 +5740,14 @@ public class HlslAstWriter : HlslWriter
             // The value's order, not discovery order (the walk runs backwards).
             group = [.. InWrittenOrder([[.. group]])[0]];
             HlslTreeNode[] divides = null;
-            if (group.Count == 1 && WithOtherMatrixRows([.. group], reachable, roots) is { Length: 4 } all
-                && all.All(row => !named.Contains(row) || group.Contains(row, ReferenceEqualityComparer.Instance)))
+            // A projection's w, shared by the divides of the other lanes, is named
+            // with them: `float4 t0 = mul(v, M);`, then `t0.xyz / t0.w` once.
+            if (group.Count == 1 && group[0] is MatrixMultiplyOutputNode { RowCount: 4, ComponentIndex: 3 } lane
+                && lane.Lanes() is MatrixMultiplyOutputNode[] all
+                && all.All(row => reachable.Contains(row) && !roots.Contains(row)
+                    && (!named.Contains(row) || ReferenceEquals(row, lane))))
             {
-                divides = DividedByRow(all, group[0], reachable, roots, named);
+                divides = DivideToNameAfter(all, reachable, roots, named);
                 group = [.. all];
                 foreach (HlslTreeNode row in all)
                 {

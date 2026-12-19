@@ -48,6 +48,20 @@ public class MatrixMultiplyOutputNode : HlslTreeNode, IHasComponentIndex
     public int RowCount => _matrix.MatrixRowCount;
 
     /// <summary>
+    /// The lanes of one multiply: built from one recovered context, each another row.
+    /// </summary>
+    public MatrixMultiplyOutputNode[] Lanes()
+    {
+        MatrixMultiplyOutputNode[] lanes = [.. Inputs[0].Outputs.OfType<MatrixMultiplyOutputNode>()
+            .Where(lane => ReferenceEquals(lane._matrix, _matrix))
+            .Distinct()
+            .OrderBy(lane => lane.ComponentIndex)];
+        return lanes.Select(lane => lane.ComponentIndex).SequenceEqual(Enumerable.Range(0, RowCount))
+            ? lanes
+            : null;
+    }
+
+    /// <summary>
     /// Rebuilt from the current inputs: the original context would still hold nodes
     /// that names have since replaced (cf. IStatement.HeldSlots).
     /// </summary>

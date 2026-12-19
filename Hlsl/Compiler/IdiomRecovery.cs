@@ -215,6 +215,26 @@ public static class IdiomRecovery
                     .All(same => same)));
     }
 
+    /// <summary>
+    /// A projection divided by its own w, fxc's `div r0.xyz, r0.xyz, r0.www` after
+    /// four dp4s: the multiply is read through the divides, never as a register of
+    /// its own. The writer names the divide of one instruction after it.
+    /// </summary>
+    private static bool IsDividedByItsW(HlslTreeNode[] components)
+    {
+        if (components.Length != 4)
+        {
+            return false;
+        }
+        HlslTreeNode w = components[3];
+        List<DivisionOperation> divides = [.. components.Take(3)
+            .SelectMany(row => row.Outputs.OfType<DivisionOperation>()
+                .Where(divide => ReferenceEquals(divide.Dividend, row) && ReferenceEquals(divide.Divisor, w)))
+            .Distinct(ReferenceEqualityComparer.Instance).Cast<DivisionOperation>()];
+        return divides.Count >= 2
+            && divides.Select(divide => divide.Dividend).Distinct(ReferenceEqualityComparer.Instance).Count() == divides.Count;
+    }
+
     private static bool TryRecover(
         HlslTreeNode[] components,
         IList<HlslTreeNode[]> groups,
@@ -224,7 +244,7 @@ public static class IdiomRecovery
     {
         if (components == null
             || components.Distinct(ReferenceEqualityComparer.Instance).Count() != components.Length
-            || !IsRunOfOneRegister(components, groups))
+            || !IsRunOfOneRegister(components, groups) && !IsDividedByItsW(components))
         {
             return false;
         }

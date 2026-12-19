@@ -20,9 +20,9 @@ void main(CS_IN i)
 	g1[i.sv_groupindex] = ~asint(min(t0, bias));
 	GroupMemoryBarrierWithGroupSync();
 	uint t1 = i.sv_groupindex ^ 1;
-	int t2 = g0[t1];
+	uint t2 = g0[t1];
 	GroupMemoryBarrierWithGroupSync();
-	InterlockedMax(g0[i.sv_groupindex], (uint)t2);
+	InterlockedMax(g0[i.sv_groupindex], t2);
 	GroupMemoryBarrierWithGroupSync();
 	int t3 = g0[i.sv_groupindex];
 	bounds[i.sv_dispatchthreadid.x] = 65536 * f32tof16(asfloat(t3)) + f32tof16(saturate(asfloat(~g1[t1]) - 0.00100000005));

@@ -24,7 +24,7 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	GroupMemoryBarrierWithGroupSync();
 	if (sv_groupindex < 32) {
 		bool t3 = asfloat(g0[sv_groupindex + 32].m4.x) < t2;
-		uint4 t4 = int4(g0[sv_groupindex + 32].m4.y, g0[sv_groupindex + 32].m4.z, g0[sv_groupindex + 32].m4.w, g0[sv_groupindex + 32].m8);
+		uint4 t4 = uint4(g0[sv_groupindex + 32].m4.y, g0[sv_groupindex + 32].m4.z, g0[sv_groupindex + 32].m4.w, g0[sv_groupindex + 32].m8);
 		uint4 t5 = g0[sv_groupindex + 32].m0;
 		g0[sv_groupindex].m0 = t3 ? max(t1, t4) : min(t0, t5);
 		g0[sv_groupindex].m4.yzw = t3 ? min(t0.xyz, t5.xyz) : max(t1.xyz, t4.xyz);
@@ -33,6 +33,6 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	GroupMemoryBarrierWithGroupSync();
 	int t6 = g0[sv_groupindex ^ 1].m4.x;
 	float t7 = 0.5 * asfloat(t6) + 1;
-	int4 t8 = int4(g0[sv_groupindex & 31].m4.y, g0[sv_groupindex & 31].m4.z, g0[sv_groupindex & 31].m4.w, g0[sv_groupindex & 31].m8);
+	uint4 t8 = uint4(g0[sv_groupindex & 31].m4.y, g0[sv_groupindex & 31].m4.z, g0[sv_groupindex & 31].m4.w, g0[sv_groupindex & 31].m8);
 	o[sv_groupindex] = asint(t7) ^ (3 * t8 ^ g0[sv_groupindex & 31].m0);
 }

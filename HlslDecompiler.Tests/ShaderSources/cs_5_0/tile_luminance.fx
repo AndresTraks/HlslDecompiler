@@ -9,7 +9,7 @@ Texture2D source;
 RWTexture2D<float> luminance : register(u0);
 RWStructuredBuffer<uint> histogram : register(u1);
 
-groupshared int g0[64];
+groupshared uint g0[64];
 groupshared float g1[64];
 
 struct CS_IN
@@ -37,8 +37,7 @@ void main(CS_IN i)
 	}
 	if (i.sv_groupindex == 0) {
 		luminance[i.sv_groupid.xy] = 0.015625 * g1[0];
-		uint t4 = g0[0];
-		InterlockedAdd(histogram[min(t4, 63)], 1);
+		InterlockedAdd(histogram[min(g0[0], 63)], 1);
 	}
 	if (all(t0 < size) && step == 0) {
 		luminance[t0] = t1;

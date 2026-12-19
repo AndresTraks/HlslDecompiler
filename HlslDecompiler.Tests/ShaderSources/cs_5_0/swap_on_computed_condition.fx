@@ -3,8 +3,8 @@ RWStructuredBuffer<uint4> o : register(u0);
 
 struct G0Element
 {
-	int4 m0;
-	int4 m4;
+	uint4 m0;
+	uint4 m4;
 };
 
 groupshared G0Element g0[64];

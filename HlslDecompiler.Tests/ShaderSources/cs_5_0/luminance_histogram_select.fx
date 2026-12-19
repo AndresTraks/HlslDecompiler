@@ -10,7 +10,7 @@ Texture2D hdr;
 RWStructuredBuffer<uint> hist : register(u0);
 RWStructuredBuffer<float> exposure : register(u1);
 
-groupshared int g0[256];
+groupshared uint g0[256];
 
 struct CS_IN
 {

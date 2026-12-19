@@ -3667,7 +3667,7 @@ public sealed class NodeCompiler
                                 ? $"{element}.{lane.Value.Name}"
                                 : $"{element}.{lane.Value.Name}.{"xyzw"[lane.Value.ComponentBase]}")];
                             return parts.Count == 1 ? parts[0]
-                                : $"{(IsFloatValued(components[0]) ? "float" : "int")}{parts.Count}({string.Join(", ", parts)})";
+                                : $"{(IsFloatValued(components[0]) ? "float" : load.IsUnsignedElement == true ? "uint" : "int")}{parts.Count}({string.Join(", ", parts)})";
                         }
                         return $"{element}.{memberName}" + GetAstSourceSwizzleName(
                             components.Select(g => (IHasComponentIndex)g.Inputs[2]),

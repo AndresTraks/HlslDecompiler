@@ -9,7 +9,7 @@ Texture2D source;
 RWTexture2D<float> luminance : register(u0);
 RWStructuredBuffer<uint> histogram : register(u1);
 
-groupshared int g0[64];
+groupshared uint g0[64];
 groupshared float g1[64];
 
 struct CS_IN

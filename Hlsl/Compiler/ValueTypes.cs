@@ -320,8 +320,21 @@ internal static class ValueTypes
             LoadStructuredNode load => load.IsUnsignedElement,
             Msad4Node => true,
             DoubleBitsNode => true,
+            MoveConditionalOperation select => SelectsUnsigned(select),
             _ => null,
         };
+    }
+
+    // A select of an unsigned value or a literal no sign distinguishes: `c ? t1 : 0`.
+    private static bool? SelectsUnsigned(MoveConditionalOperation select)
+    {
+        HlslTreeNode[] arms = [select.Source1, select.Source2];
+        HlslTreeNode[] values = [.. arms.Where(arm => arm is not ConstantNode)];
+        return values.Length != 0
+            && arms.OfType<ConstantNode>().All(constant => constant.Value >= 0)
+            && values.All(arm => MadeUnsigned(arm) == true)
+            ? true
+            : null;
     }
 
     /// <summary>

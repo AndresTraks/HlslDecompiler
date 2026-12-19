@@ -20,8 +20,8 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	g0[sv_groupindex].m8 = i[sv_groupindex + 64].w;
 	GroupMemoryBarrierWithGroupSync();
 	uint t1 = sv_groupindex & 48;
-	int t2 = g0[(sv_groupindex & ~15) | (1 & 15)].m0.y;
-	int4 t3 = int4(g0[t1].m4.y, g0[t1].m4.z, g0[t1].m4.w, g0[t1].m8);
+	uint t2 = g0[(sv_groupindex & ~15) | (1 & 15)].m0.y;
+	uint4 t3 = uint4(g0[t1].m4.y, g0[t1].m4.z, g0[t1].m4.w, g0[t1].m8);
 	int4 t4 = g0[t1].m0 - t3;
 	o[sv_groupindex] = uint4(t4.z * (t0.z - t3.z) + dot(t4.xy, t0.xy - t3.xy), t4.w * (t0.w - t3.w), asuint(asfloat(g0[t1].m4.x) + 1), t2 + 7);
 }

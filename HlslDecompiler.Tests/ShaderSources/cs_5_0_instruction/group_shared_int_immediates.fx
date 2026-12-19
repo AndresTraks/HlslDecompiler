@@ -1,6 +1,6 @@
 RWStructuredBuffer<uint3> output : register(u0);
 
-groupshared int g0[3];
+groupshared uint g0[3];
 
 struct CS_IN
 {

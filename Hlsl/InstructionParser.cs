@@ -4089,8 +4089,14 @@ public class InstructionParser
                                         ? _integerOperandAnalysis.GetStructuredElementKind(instruction) == ValueKind.Integer
                                         : _registerState.IsIntegerStructuredMember(
                                             instruction.GetParamRegisterKey(3), memberByteOffset),
-                                    IsUnsignedElement = _registerState.IsUnsignedStructuredMember(
-                                        instruction.GetParamRegisterKey(3), memberByteOffset),
+                                    // As the array is declared (HlslWriter asks the same).
+                                    IsUnsignedElement = instruction.GetOperandType(3) == OperandType.ThreadGroupSharedMemory
+                                        ? _integerOperandAnalysis.IsIntegerThreadGroupSharedMemory(instruction.GetParamRegisterNumber(3))
+                                            && _integerOperandAnalysis.IsUnsignedThreadGroupSharedMemory(instruction.GetParamRegisterNumber(3))
+                                            ? true
+                                            : null
+                                        : _registerState.IsUnsignedStructuredMember(
+                                            instruction.GetParamRegisterKey(3), memberByteOffset),
                                     IsDoubleElement = instruction.GetOperandType(3) != OperandType.ThreadGroupSharedMemory
                                         && _registerState.IsDoubleStructuredMember(
                                             instruction.GetParamRegisterKey(3), memberByteOffset),

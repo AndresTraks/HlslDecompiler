@@ -957,7 +957,153 @@ public sealed class IntegerOperandAnalysis
                 stored |= StoredSignedness(instructions, i, ValueIndex, depth: 0);
             }
         }
-        return stored == Signedness.Unsigned;
+        if (stored != Signedness.Unknown)
+        {
+            return stored == Signedness.Unsigned;
+        }
+        // Stores of literals and atomic adds say nothing: where the loaded values
+        // go does (a histogram's bins added into a RWStructuredBuffer<uint>).
+        const int LoadResourceIndex = 3;
+        Signedness used = Signedness.Unknown;
+        for (int i = 0; i < instructions.Count; i++)
+        {
+            D3D10Instruction load = instructions[i];
+            if (load.Opcode != D3D10Opcode.LdStructured
+                || load.GetOperandType(LoadResourceIndex) != OperandType.ThreadGroupSharedMemory
+                || load.GetParamRegisterNumber(LoadResourceIndex) != register
+                || load.GetOperandType(0) != OperandType.Temp)
+            {
+                continue;
+            }
+            int mask = load.GetWriteMask(0);
+            for (int component = 0; component < 4; component++)
+            {
+                if ((mask & (1 << component)) != 0)
+                {
+                    used |= UsedSignedness(instructions, i, load.GetParamRegisterKey(0), component, depth: 0);
+                }
+            }
+        }
+        return used == Signedness.Unsigned;
+    }
+
+    // A value's sign by where it goes: stored or added atomically into a resource
+    // of declared element type, or compared signed or unsigned. Sign-neutral
+    // instructions pass it on to their destination. Straight-line order, as
+    // StoredSignedness.
+    private Signedness UsedSignedness(List<D3D10Instruction> instructions, int index,
+        RegisterKey register, int component, int depth)
+    {
+        if (depth > SignednessDepth)
+        {
+            return Signedness.Unknown;
+        }
+        Signedness used = Signedness.Unknown;
+        for (int i = index + 1; i < instructions.Count; i++)
+        {
+            D3D10Instruction reader = instructions[i];
+            if (reader.Opcode.IsDeclaration() || reader.Opcode == D3D10Opcode.CustomData)
+            {
+                continue;
+            }
+            for (int operand = 0; operand < reader.OperandTokens.OperandCount; operand++)
+            {
+                if (reader.IsDestinationOperand(operand)
+                    || reader.GetOperandType(operand) != OperandType.Temp
+                    || !reader.GetParamRegisterKey(operand).Equals(register))
+                {
+                    continue;
+                }
+                byte[] swizzle = reader.GetSourceSwizzleComponents(operand);
+                used |= ReaderSignedness(instructions, i, operand, swizzle, component, depth);
+            }
+            int? destination = reader.HasDestination ? reader.GetDestinationParamIndex() : null;
+            if (destination is int d && reader.GetOperandType(d) == OperandType.Temp
+                && reader.GetParamRegisterKey(d).Equals(register)
+                && (reader.GetWriteMask(d) & (1 << component)) != 0)
+            {
+                break;
+            }
+        }
+        return used;
+    }
+
+    private Signedness ReaderSignedness(List<D3D10Instruction> instructions, int index, int operand,
+        byte[] swizzle, int component, int depth)
+    {
+        D3D10Instruction reader = instructions[index];
+        bool readsScalar = swizzle[0] == component;
+        switch (reader.Opcode)
+        {
+            case D3D10Opcode.ULT or D3D10Opcode.UGE or D3D10Opcode.UMin or D3D10Opcode.UMax
+                or D3D10Opcode.Udiv or D3D10Opcode.UTof:
+                return swizzle.Contains((byte)component) ? Signedness.Unsigned : Signedness.Unknown;
+            case D3D10Opcode.Ilt or D3D10Opcode.Ige or D3D10Opcode.IMin or D3D10Opcode.IMax
+                or D3D10Opcode.IToF:
+                return swizzle.Contains((byte)component) ? Signedness.Signed : Signedness.Unknown;
+            case D3D10Opcode.StoreStructured when operand == 3 && readsScalar:
+                return ResourceElementSignedness(reader, 0);
+            case D3D10Opcode.StoreRaw when operand == 2 && readsScalar:
+                return ResourceElementSignedness(reader, 0);
+            case D3D10Opcode.Mov or D3D10Opcode.MovC or D3D10Opcode.IAdd or D3D10Opcode.And
+                or D3D10Opcode.Or or D3D10Opcode.Xor or D3D10Opcode.Not or D3D10Opcode.IMul
+                or D3D10Opcode.IShl:
+                {
+                    // A select's condition and a shift's amount carry nothing.
+                    if (reader.Opcode == D3D10Opcode.MovC && operand == 1
+                        || reader.Opcode == D3D10Opcode.IShl && operand == 2
+                        || reader.Opcode == D3D10Opcode.IMul
+                        || reader.GetDestinationParamIndex() is not int destination
+                        || reader.GetOperandType(destination) != OperandType.Temp)
+                    {
+                        return Signedness.Unknown;
+                    }
+                    Signedness used = Signedness.Unknown;
+                    int mask = reader.GetWriteMask(destination);
+                    for (int lane = 0; lane < 4; lane++)
+                    {
+                        if ((mask & (1 << lane)) != 0 && swizzle[lane] == component)
+                        {
+                            used |= UsedSignedness(instructions, index,
+                                reader.GetParamRegisterKey(destination), lane, depth + 1);
+                        }
+                    }
+                    return used;
+                }
+        }
+        if ((reader.Opcode.IsAtomic() || reader.Opcode.IsImmediateAtomic()) && readsScalar)
+        {
+            int resource = reader.Opcode.IsAtomic() ? 0 : 1;
+            int value = resource + (reader.Opcode is D3D10Opcode.AtomicCmpStore or D3D10Opcode.ImmAtomicCmpExch ? 3 : 2);
+            return operand == value ? ResourceElementSignedness(reader, resource) : Signedness.Unknown;
+        }
+        return Signedness.Unknown;
+    }
+
+    // A UAV's element sign by reflection: a byte address buffer holds uint.
+    // Nothing for groupshared memory or typed views.
+    private Signedness ResourceElementSignedness(D3D10Instruction instruction, int resourceIndex)
+    {
+        if (instruction.GetOperandType(resourceIndex) != OperandType.UnorderedAccessView)
+        {
+            return Signedness.Unknown;
+        }
+        ResourceDefinition definition = _shader.ResourceDefinitions?
+            .FirstOrDefault(d => d.ShaderInputType is D3DShaderInputType.UavRWStructured
+                    or D3DShaderInputType.UavRWStucturedWithCounter
+                    or D3DShaderInputType.UavAppendStructured
+                    or D3DShaderInputType.UavRWByteAddress
+                && d.BindPoint == instruction.GetParamRegisterNumber(resourceIndex));
+        if (definition?.ShaderInputType == D3DShaderInputType.UavRWByteAddress)
+        {
+            return Signedness.Unsigned;
+        }
+        return definition?.ElementType?.ParameterType.FullPrecision() switch
+        {
+            ParameterType.Uint => Signedness.Unsigned,
+            ParameterType.Int => Signedness.Signed,
+            _ => Signedness.Unknown,
+        };
     }
 
     [System.Flags]

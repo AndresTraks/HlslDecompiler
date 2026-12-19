@@ -1602,7 +1602,10 @@ public sealed class NodeCompiler
                     return false;
                 // Indexed reads of registers, constants and local arrays bind nothing,
                 // unlike a resource, whose register fxc gives in the order of use.
-                case GroupNode or Operation or ComparisonNode or RelativeAddressNode or IndexableTempLoadNode:
+                // As are the templates' values over them: normalize, lit, reflect, mul.
+                case GroupNode or Operation or ComparisonNode or RelativeAddressNode or IndexableTempLoadNode
+                    or NormalizeOutputNode or LitOutputNode or ReflectOutputNode or MatrixMultiplyOutputNode
+                    or MatrixRowNode or MatrixBlendNode or Msad4Node:
                     foreach (HlslTreeNode input in node.Inputs)
                     {
                         pending.Push(input);

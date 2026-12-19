@@ -5314,6 +5314,12 @@ public sealed class NodeCompiler
             {
                 rightBool = $"({rightBool})";
             }
+            // In canonical order, as numbers compared for equality are.
+            if (CanReorder(components.Select(c => c.Inputs[0]), components.Select(c => c.Inputs[1]), products: true)
+                && SortsAfter(first.Left, leftBool, first.Right, rightBool))
+            {
+                (leftBool, rightBool) = (rightBool, leftBool);
+            }
             return $"{leftBool} {first.Comparison.ToHlslString()} {rightBool}";
         }
         // CompileOperand brackets bitwise operands: == binds tighter than &.

@@ -25,7 +25,7 @@ void main(CS_IN i)
 		int t4 = g0[i.sv_groupindex].y;
 		uint t2 = g0[t1 ^ i.sv_groupindex].x;
 		int t5 = g0[t1 ^ i.sv_groupindex].y;
-		bool t6 = ((i.sv_groupindex < (t1 ^ i.sv_groupindex)) == t0) == (t2 < t3);
+		bool t6 = (t0 == (i.sv_groupindex < (t1 ^ i.sv_groupindex))) == (t2 < t3);
 		GroupMemoryBarrierWithGroupSync();
 		g0[i.sv_groupindex] = t6 ? int2(t2, t5) : int2(t3, t4);
 		GroupMemoryBarrierWithGroupSync();

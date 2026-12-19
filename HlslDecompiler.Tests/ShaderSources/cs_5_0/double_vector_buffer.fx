@@ -5,6 +5,5 @@ RWStructuredBuffer<double2> output : register(u0);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	double2 t0 = input[sv_dispatchthreadid.x];
-	double t1 = t0.y;
-	output[sv_dispatchthreadid.x] = double2(t1 * t1, t0.x + t1);
+	output[sv_dispatchthreadid.x] = double2(t0.y * t0.y, t0.x + t0.y);
 }

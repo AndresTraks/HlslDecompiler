@@ -3783,6 +3783,26 @@ public class HlslAstWriter : HlslWriter
             }
             candidate = occurrences[0];
 
+            // A load fxc made twice, once as a lane of a wider read whose other lanes
+            // are read too, is named as that read, and the other loads read its lane:
+            // named alone first, the wider read took the lane and left `double t1 =
+            // t0.y;`.
+            List<(HlslTreeNode Node, HlslTreeNode Lane)> aliases = [];
+            if (occurrences.Count > 1 && occurrences.All(o => o.Length == 1 && o[0] is LoadStructuredNode))
+            {
+                foreach (HlslTreeNode[] occurrence in occurrences)
+                {
+                    HlslTreeNode[] widened = WithSiblingComponents(occurrence, readers, roots);
+                    if (widened.Length > 1)
+                    {
+                        aliases = [.. occurrences.Where(o => !ReferenceEquals(o, occurrence))
+                            .Select(o => (o[0], occurrence[0]))];
+                        occurrences = [widened];
+                        break;
+                    }
+                }
+            }
+
             // Widen to sibling components only for a single occurrence.
             if (occurrences.Count == 1)
             {
@@ -3793,7 +3813,8 @@ public class HlslAstWriter : HlslWriter
             candidate = occurrences[0];
             // Rewiring a shared reader would leak the name into a later statement
             // outside its scope (e.g. the other branch of an if); stop instead.
-            if (ReadersOutOfScope(occurrences) || ReadsOwnAssignment(candidate, registerGroups))
+            if (ReadersOutOfScope([.. occurrences, .. aliases.Select(alias => new[] { alias.Node })])
+                || ReadsOwnAssignment(candidate, registerGroups))
             {
                 _lastRecording = recording;
                 return assignments;
@@ -3807,6 +3828,15 @@ public class HlslAstWriter : HlslWriter
                     {
                         Rewire(occurrence[i], variables[i], readers);
                     }
+                }
+            }
+            foreach ((HlslTreeNode node, HlslTreeNode lane) in aliases)
+            {
+                TempVariableNode variable = variables[Array.IndexOf(candidate, lane)];
+                Rewire(node, variable, readers);
+                for (int g = 0; g < registerGroups.Count; g++)
+                {
+                    registerGroups[g] = [.. registerGroups[g].Select(root => ReferenceEquals(root, node) ? variable : root)];
                 }
             }
             // Equal constants read alongside the variable's other components are

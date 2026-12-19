@@ -13,12 +13,13 @@ Texture2D depthTex;
 
 float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
-	float4 t0 = float4(2 * texcoord - 1, depthTex.Sample(samp, texcoord).x, 1);
-	float t1 = dot(t0, transpose(invViewProj)[3]);
-	float3 t2 = lightPos - mul(t0, (float4x3)invViewProj) / t1;
-	float t3 = saturate(1 - length(t2) / lightRange);
-	float4 t4 = albedoTex.Sample(samp, texcoord);
-	float3 t5 = normalTex.Sample(samp, texcoord).xyz;
-	float t6 = saturate(dot(2 * t5 - 1, normalize(t2)));
-	return t4 * lightColour * t6 * t3;
+	float4 t0 = albedoTex.Sample(samp, texcoord);
+	float t1 = depthTex.Sample(samp, texcoord).x;
+	float4 t2 = mul(float4(2 * texcoord - 1, t1, 1), invViewProj);
+	float3 t3 = t2.xyz / t2.w;
+	float3 t4 = lightPos - t3;
+	float t5 = saturate(1 - length(t4) / lightRange);
+	float3 t6 = normalTex.Sample(samp, texcoord).xyz;
+	float t7 = saturate(dot(2 * t6 - 1, normalize(t4)));
+	return t0 * lightColour * t7 * t5;
 }

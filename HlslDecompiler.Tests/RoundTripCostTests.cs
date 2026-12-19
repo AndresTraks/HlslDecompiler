@@ -69,11 +69,6 @@ public class RoundTripCostTests
             + "(`min r2.xy, r1.ywyy, r1.xzxx`), the decompilation computes each "
             + "lane alone. What the fixture is for costs nothing: the selects "
             + "compared by `>=` are bracketed."),
-        ["ps_5_0/decal_clip_lanes"] = (41,
-            "One instruction, the lane-split class: the w lane of one div is its "
-            + "own `t3 / t3`. What the fixture is for costs nothing: the clip's "
-            + "comparisons read only by `||` go into the if itself, and the atlas "
-            + "cell is one float2 add."),
         ["ps_5_0/local_array_offset_index"] = (27,
             "One instruction, an iadd: the original is a two-dimensional local "
             + "array, float x0[4][3], and fxc folds the row offset of "

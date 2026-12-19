@@ -17,9 +17,9 @@ struct PS_IN
 
 float main(PS_IN i) : SV_Target
 {
-	float t0 = dot(float4(i.position, 1), transpose(lightViewProj)[3]);
-	float2 t1 = float2(0.5, -0.5) * (mul(float4(i.position, 1), (float4x2)lightViewProj) / t0) + 0.5;
-	float t2 = dot(float4(i.position, 1), transpose(lightViewProj)[2]) / t0;
+	float4 t0 = mul(float4(i.position, 1), lightViewProj);
+	float2 t1 = float2(0.5, -0.5) * (t0.xy / t0.w) + 0.5;
+	float t2 = t0.z / t0.w;
 	if (any(t1 < 0) || any(t1 > 1)) return 1;
 	float t3 = t2 - bias;
 	float t4 = shadowMap.SampleCmpLevelZero(cmp, t1 + shadowTexel, t3).x;

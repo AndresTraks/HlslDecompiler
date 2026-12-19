@@ -18,8 +18,8 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
-	float t1 = dot(transpose(lightViewProj)[3], i.texcoord);
-	float3 t2 = mul(i.texcoord, (float4x3)lightViewProj) / t1;
+	float4 t1 = float4(mul(i.texcoord, (float4x3)lightViewProj), dot(transpose(lightViewProj)[3], i.texcoord));
+	float3 t2 = t1.xyz / t1.w;
 	float t3 = t2.z - bias.x;
 	float t4 = 0.5 * t2.x + 0.5;
 	float t0 = -0.5 * t2.y + 0.5;

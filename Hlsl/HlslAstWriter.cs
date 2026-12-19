@@ -4695,34 +4695,65 @@ public class HlslAstWriter : HlslWriter
         HashSet<HlslTreeNode> roots)
     {
         foreach (IGrouping<int, HlslTreeNode> instruction in readers
-            .Where(node => node.SourceInstruction != 0 && node is Operation
-                && IsNameable(node) && !roots.Contains(node))
+            .Where(node => node.SourceInstruction != 0 && node is Operation && IsNameable(node))
             .GroupBy(node => node.SourceInstruction)
-            .Where(group => group.Count() > 1)
             .OrderByDescending(group => group.Count()))
         {
-            HlslTreeNode[] group = [.. instruction.OrderBy(node => node.SourceComponent)];
-            if (group.Any(node => node.Outputs.Any(reader => reader is TempAssignmentNode))
-                || group.Select(node => node.SourceComponent).Distinct().Count() != group.Length
-                || group.All(IsElementScaling))
+            HlslTreeNode[] lanes = [.. instruction.OrderBy(node => node.SourceComponent)];
+            HlslTreeNode[] inner = [.. lanes.Where(node => !roots.Contains(node))];
+            // The lanes read inside expressions; failing that, with a lane written
+            // straight out among them (`tex * color` whose alpha is returned).
+            foreach (HlslTreeNode[] group in inner.Length == lanes.Length ? [inner] : new[] { inner, lanes })
             {
-                continue;
+                if (group.Length > 1 && inner.Length > 1 && IsScatteredInstruction(group, recording, roots))
+                {
+                    return [group];
+                }
             }
-            List<(HlslTreeNode[] Nodes, string Text)> written = [.. recording
-                .Where(r => r.Nodes.Any(group.Contains))];
-            if (written.Count < group.Length || written.Any(r => r.Nodes.Length > 1))
-            {
-                continue;
-            }
-            string together = _compiler.Measure([group]).Recording[^1].Text;
-            if (System.Text.RegularExpressions.Regex.IsMatch(together, @"\b(float|int|uint|half|double|bool)[234]\(")
-                || !ReadsWholeVectors(together))
-            {
-                continue;
-            }
-            return [group];
         }
         return null;
+    }
+
+    private bool IsScatteredInstruction(
+        HlslTreeNode[] group,
+        List<(HlslTreeNode[] Nodes, string Text)> recording,
+        HashSet<HlslTreeNode> roots)
+    {
+        if (group.Any(node => node.Outputs.Any(reader => reader is TempAssignmentNode))
+            || group.Select(node => node.SourceComponent).Distinct().Count() != group.Length
+            || group.All(IsElementScaling))
+        {
+            return false;
+        }
+        bool withRoots = group.Any(roots.Contains);
+        if (withRoots && group.Any(node => node is NegateOperation || IsPrecise(node)))
+        {
+            return false;
+        }
+        // Not the roots' own write, which holds the returned lane among others.
+        List<(HlslTreeNode[] Nodes, string Text)> written = [.. recording
+            .Where(r => r.Nodes.Any(group.Contains)
+                && !(withRoots && r.Nodes.All(roots.Contains) && !r.Nodes.All(group.Contains)))];
+        // Written apart: one lane at a time, or in pieces that only ever hold
+        // this instruction's lanes (`.xyz` in one place, `.w` in another).
+        List<HlslTreeNode[]> pieces = [.. written.Select(r => Broadcast(r.Nodes))
+            .Select(nodes => new NodeList(nodes)).Distinct().Select(list => list.Nodes)];
+        if (written.Count < group.Length && !withRoots
+            || pieces.Any(piece => !piece.All(group.Contains))
+            || pieces.Count < 2
+            || pieces.SelectMany(piece => piece).Distinct(ReferenceEqualityComparer.Instance).Count() != group.Length
+            || pieces.Sum(piece => piece.Length) != group.Length)
+        {
+            return false;
+        }
+        if (!withRoots && pieces.Any(piece => piece.Length > 1))
+        {
+            return false;
+        }
+        string together = _compiler.Measure([group]).Recording[^1].Text;
+        return !System.Text.RegularExpressions.Regex.IsMatch(together, @"\b(float|int|uint|half|double|bool)[234]\(")
+            && !(withRoots && System.Text.RegularExpressions.Regex.IsMatch(together, @"^[A-Za-z_]\w*(\.[xyzw]+)?$"))
+            && ReadsWholeVectors(together);
     }
 
     /// <summary>

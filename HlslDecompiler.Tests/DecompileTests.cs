@@ -235,6 +235,7 @@ public class DecompileTests
     [TestCase("ps_2_0", "asin_acos")]
     [TestCase("ps_3_0", "sign_negated")]
     [TestCase("vs_3_0", "abs_equality_zero")]
+    [TestCase("ps_2_0", "modulated_colour_alpha_returned")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

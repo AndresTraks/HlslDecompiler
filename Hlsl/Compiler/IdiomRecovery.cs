@@ -6,6 +6,7 @@ namespace HlslDecompiler.Hlsl;
 /// <summary>
 /// Recovers reflect, matrix multiply, normalize and lit into the value graph as single
 /// nodes, so naming sees each idiom whole instead of naming half of one.
+/// Signed lanes of one instruction are made adds again first, so they group.
 /// Runs in GroupAssignments after the templates fold and before the hoist names
 /// anything; earlier the graph is still the raw shape the groupers match.
 /// </summary>
@@ -17,6 +18,8 @@ public static class IdiomRecovery
     public static void Recover(
         IList<HlslTreeNode[]> groups, MatrixMultiplicationGrouper matrices)
     {
+        // First: it patches the groups itself, before the components are indexed.
+        RejoinSignedLanes(groups);
         var replaced = new Dictionary<HlslTreeNode, HlslTreeNode>(
             ReferenceEqualityComparer.Instance);
         // Written component order, so `normalize(p.yxz)` does not come back as
@@ -129,6 +132,50 @@ public static class IdiomRecovery
                     lanes.Registers[j], lanes.Components[j]);
                 lane.Replace(row);
                 replaced[lane] = row;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Turns `x - c` lanes back into `x + -c` where another lane of the same
+    /// instruction is an add, so the lanes group into one vector expression.
+    /// </summary>
+    private static void RejoinSignedLanes(IList<HlslTreeNode[]> registerGroups)
+    {
+        List<HlslTreeNode> nodes = [.. Reachable(registerGroups.SelectMany(g => g))
+            .Where(n => n.SourceInstruction != 0 && n is AddOperation or SubtractOperation)];
+        foreach (IGrouping<int, HlslTreeNode> instruction in nodes.GroupBy(n => n.SourceInstruction))
+        {
+            if (!instruction.Any(n => n is AddOperation))
+            {
+                continue;
+            }
+            foreach (SubtractOperation subtract in instruction.OfType<SubtractOperation>().ToList())
+            {
+                if (subtract.Subtrahend is not ConstantNode constant)
+                {
+                    continue;
+                }
+                var add = new AddOperation(subtract.Minuend, constant.Negated())
+                {
+                    SourceInstruction = subtract.SourceInstruction,
+                    SourceComponent = subtract.SourceComponent,
+                    ConsumesInteger = subtract.ConsumesInteger,
+                };
+                // An integer lane stays one: without facts the add reads as float,
+                // and a uint variable in it becomes asfloat.
+                ValueTypes.Inherit(subtract, add);
+                subtract.Replace(add);
+                for (int g = 0; g < registerGroups.Count; g++)
+                {
+                    for (int i = 0; i < registerGroups[g].Length; i++)
+                    {
+                        if (ReferenceEquals(registerGroups[g][i], subtract))
+                        {
+                            registerGroups[g][i] = add;
+                        }
+                    }
+                }
             }
         }
     }

@@ -3157,50 +3157,6 @@ public class HlslAstWriter : HlslWriter
         return assignments;
     }
 
-    /// <summary>
-    /// Turns `x - c` lanes back into `x + -c` where another lane of the same
-    /// instruction is an add, so the lanes group into one vector expression.
-    /// </summary>
-    private static void RejoinSignedLanes(IList<HlslTreeNode[]> registerGroups)
-    {
-        List<HlslTreeNode> nodes = [.. Reachable(registerGroups.SelectMany(g => g))
-            .Where(n => n.SourceInstruction != 0 && n is AddOperation or SubtractOperation)];
-        foreach (IGrouping<int, HlslTreeNode> instruction in nodes.GroupBy(n => n.SourceInstruction))
-        {
-            if (!instruction.Any(n => n is AddOperation))
-            {
-                continue;
-            }
-            foreach (SubtractOperation subtract in instruction.OfType<SubtractOperation>().ToList())
-            {
-                if (subtract.Subtrahend is not ConstantNode constant)
-                {
-                    continue;
-                }
-                var add = new AddOperation(subtract.Minuend, constant.Negated())
-                {
-                    SourceInstruction = subtract.SourceInstruction,
-                    SourceComponent = subtract.SourceComponent,
-                    ConsumesInteger = subtract.ConsumesInteger,
-                };
-                // An integer lane stays one: without facts the add reads as float,
-                // and a uint variable in it becomes asfloat.
-                ValueTypes.Inherit(subtract, add);
-                subtract.Replace(add);
-                for (int g = 0; g < registerGroups.Count; g++)
-                {
-                    for (int i = 0; i < registerGroups[g].Length; i++)
-                    {
-                        if (ReferenceEquals(registerGroups[g][i], subtract))
-                        {
-                            registerGroups[g][i] = add;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private static IEnumerable<HlslTreeNode> Reachable(IEnumerable<HlslTreeNode> roots)
     {
         HashSet<HlslTreeNode> seen = HlslTreeNode.NewNodeSet();
@@ -3288,7 +3244,6 @@ public class HlslAstWriter : HlslWriter
         IList<HlslTreeNode[]> registerGroups)
     {
         // Roots are reduced and nothing is named yet: the point to recover idioms.
-        RejoinSignedLanes(registerGroups);
         IdiomRecovery.Recover(registerGroups, _grouper.MatrixMultiplicationGrouper);
         ReadEarlierNames(registerGroups);
 

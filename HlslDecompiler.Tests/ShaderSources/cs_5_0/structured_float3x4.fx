@@ -13,8 +13,8 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	uint t0 = sv_dispatchthreadid.x >> 2;
 	float4 t1 = pos[sv_dispatchthreadid.x];
-	float3 t2 = transpose(inst[t0].m)[0].yxz;
-	float3 t3 = transpose(inst[t0].m)[1].xzy;
+	float3 t2 = transpose(inst[t0].m)[0];
+	float3 t3 = transpose(inst[t0].m)[1];
 	float3 t4 = transpose(inst[t0].m)[2];
-	o[sv_dispatchthreadid.x] = float4(inst[t0].tint.x * (t1.w * transpose(inst[t0].m)[3].x + dot(float3(t2.y, t3.x, t4.x), t1.xyz)), inst[t0].tint.y * (t1.w * transpose(inst[t0].m)[3].y + dot(float3(t2.x, t3.z, t4.y), t1.xyz)), inst[t0].tint.z * (t1.w * transpose(inst[t0].m)[3].z + dot(float3(t2.z, t3.y, t4.z), t1.xyz)), inst[t0].tint.w);
+	o[sv_dispatchthreadid.x] = float4(inst[t0].tint.x * (t1.w * transpose(inst[t0].m)[3].x + dot(float3(t2.x, t3.x, t4.x), t1.xyz)), inst[t0].tint.y * (t1.w * transpose(inst[t0].m)[3].y + dot(float3(t2.y, t3.y, t4.y), t1.xyz)), inst[t0].tint.z * (t1.w * transpose(inst[t0].m)[3].z + dot(float3(t2.z, t3.z, t4.z), t1.xyz)), inst[t0].tint.w);
 }

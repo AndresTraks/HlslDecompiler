@@ -73,7 +73,6 @@ reworded vs_3_0/loop_repeat_count
 reworded vs_3_0/nested_select
 reworded vs_4_0/dual_quaternion_skin
 reworded vs_4_0/packed_colour
-reworded vs_5_0/packed_matrix_members
 reworded hs_5_0/fork_factor_select
 reworded ps_5_0/min16_sample_temp
 reworded cs_5_0/table_read_past_split

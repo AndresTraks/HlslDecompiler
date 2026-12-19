@@ -997,6 +997,7 @@ public class HlslAstWriter : HlslWriter
     // each statement's held nodes and registers read the variables instead.
     private void NameLanesAhead(HlslTreeNode[] lanes, List<HlslTreeNode> readers, IEnumerable<IStatement> statements)
     {
+        lanes = InLoadOrder(lanes);
         TempVariableNode[] variables = CreateTempVariables(lanes);
         HlslTreeNode[] group = [.. lanes.Select((node, i) => (HlslTreeNode)NameSubexpression(node, variables[i]))];
         // By the inputs walked, not the loads' reader lists, which the finalizer
@@ -3855,6 +3856,31 @@ public class HlslAstWriter : HlslWriter
     }
 
     /// <summary>
+    /// One structured read whose lanes fxc loaded swapped (`ld_structured r2, ...,
+    /// t0.xzyw`) is named in the element's order, so the variable is the member
+    /// itself and its reads lose the swizzle: `t1 = world[1]`, not `world[1].xzyw`
+    /// read as `t1.xzyw`.
+    /// </summary>
+    private static HlslTreeNode[] InLoadOrder(HlslTreeNode[] candidate)
+    {
+        if (candidate.Length < 2
+            || !candidate.All(node => node is LoadStructuredNode { IsRaw: false, Value: IHasComponentIndex }))
+        {
+            return candidate;
+        }
+        LoadStructuredNode[] loads = [.. candidate.Cast<LoadStructuredNode>()];
+        int[] lanes = [.. loads.Select(load => ((IHasComponentIndex)load.Value).ComponentIndex)];
+        if (lanes.Distinct().Count() != lanes.Length
+            || lanes.Zip(lanes.Skip(1)).All(pair => pair.First < pair.Second)
+            || loads.Any(load => !ReferenceEquals(load.Address, loads[0].Address)
+                || load.ElementByteOffset != loads[0].ElementByteOffset))
+        {
+            return candidate;
+        }
+        return [.. candidate.OrderBy(node => ((IHasComponentIndex)((LoadStructuredNode)node).Value).ComponentIndex)];
+    }
+
+    /// <summary>
     /// Whether a later-written statement outside the name's scope (e.g. a sibling
     /// branch) holds one of the nodes about to be named, or a reader of one.
     /// </summary>
@@ -4989,6 +5015,10 @@ public class HlslAstWriter : HlslWriter
         {
             order = [.. Enumerable.Range(0, first.Length)
                 .OrderBy(i => ((IHasComponentIndex)first[i]).ComponentIndex)];
+        }
+        else if (InLoadOrder(first) is HlslTreeNode[] loadOrder && !ReferenceEquals(loadOrder, first))
+        {
+            order = [.. loadOrder.Select(lane => Array.IndexOf(first, lane))];
         }
         else if (first[0].SourceInstruction != 0
             && first.All(n => HlslTreeNode.IsSameInstruction(n, first[0]))

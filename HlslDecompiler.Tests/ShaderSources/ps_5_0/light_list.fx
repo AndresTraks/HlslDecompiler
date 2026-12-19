@@ -23,10 +23,10 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 	float3 t4 = 0;
 	[loop]
 	for (uint t5 = 0; t5 < count; t5 = t5 + 1) {
-		float4 t6 = float4(lights[t5].pos, lights[t5].radius);
-		float t7 = length(t6.xyz - t3);
-		float t8 = saturate(dot(t2, (t6.xyz - t3) / t7));
-		float t9 = saturate(1 - t7 / t6.w);
+		float3 t6 = lights[t5].pos - t3;
+		float t7 = length(t6);
+		float t8 = saturate(dot(t2, t6 / t7));
+		float t9 = saturate(1 - t7 / lights[t5].radius);
 		t4 = t4 + t8 * lights[t5].colour * t9;
 	}
 	return float4(t1 * t4, 1);

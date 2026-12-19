@@ -20,11 +20,12 @@ float4 main(PS_IN i) : SV_Target
 	float3 t2 = t0 * t3;
 	float t5 = saturate(dot(t1, t2));
 	for (uint t6 = 0; t6 < count; t6 = t6 + 1) {
-		float t7 = length(lp[t6] - i.position);
-		float3 t8 = t2 + (lp[t6] - i.position) / t7;
-		float3 t9 = normalize(t8);
-		float t10 = saturate(dot(t1, t9)) * saturate(dot(t2, t9)) * t5;
-		t4 = t4 + t7 * t10;
+		float3 t7 = lp[t6] - i.position;
+		float t8 = length(t7);
+		float3 t9 = t2 + t7 / t8;
+		float3 t10 = normalize(t9);
+		float t11 = saturate(dot(t1, t10)) * saturate(dot(t2, t10)) * t5;
+		t4 = t4 + t8 * t11;
 	}
 	return float4(t4, 1);
 }

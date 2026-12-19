@@ -3687,6 +3687,39 @@ public class HlslAstWriter : HlslWriter
     /// `t3 = tex(a[t2.x]); t2.x = i;` - and a read of the new value cannot be told
     /// from a read of the old. Left in its group, it is read after the assignment.
     /// </summary>
+    /// <summary>
+    /// A vector whose length is taken and which is divided by that length, the
+    /// distance and direction to a light: named however short, as the source had
+    /// it, not `length(lightPos - p)` and then `(lightPos - p) / t0`.
+    /// </summary>
+    private static bool IsDividedByOwnLength(HlslTreeNode[] lanes)
+    {
+        if (lanes.Length < 2)
+        {
+            return false;
+        }
+        foreach (LengthOperation length in lanes[0].Outputs.OfType<GroupNode>()
+            .SelectMany(group => group.Outputs.OfType<LengthOperation>()))
+        {
+            if (!length.X.Inputs.SequenceEqual(lanes, ReferenceEqualityComparer.Instance))
+            {
+                continue;
+            }
+            HashSet<HlslTreeNode> divisors = HlslTreeNode.NewNodeSet();
+            divisors.Add(length);
+            foreach (TempAssignmentNode assignment in length.Outputs.OfType<TempAssignmentNode>())
+            {
+                divisors.Add(assignment.TempVariable);
+            }
+            if (lanes.All(lane => lane.Outputs.OfType<DivisionOperation>()
+                .Any(divide => ReferenceEquals(divide.Dividend, lane) && divisors.Contains(divide.Divisor))))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static bool ReadsOwnAssignment(HlslTreeNode[] candidate, IList<HlslTreeNode[]> registerGroups)
     {
         HashSet<HlslTreeNode> read = HlslTreeNode.NewNodeSet();
@@ -3748,7 +3781,7 @@ public class HlslAstWriter : HlslWriter
                     && recording.Any(r => r.Text == g.First().Text
                         && !new NodeList(Broadcast(r.Nodes)).Equals(g.Key))))
                 .Select(g => (g.Key.Nodes, Repeated: (g.Count() - 1) * g.First().Text.Length))
-                .Where(r => r.Repeated >= RepeatedTextBudget)
+                .Where(r => r.Repeated >= RepeatedTextBudget || r.Repeated > 0 && IsDividedByOwnLength(r.Nodes))
                 .Where(r => r.Nodes.All(n => IsNameable(n) && !roots.Contains(n) && !grouped.Contains(n)))
                 .Where(r => r.Nodes.Any(n => n is not ConstantNode))
                 .Where(r => r.Nodes.Distinct(ReferenceEqualityComparer.Instance).Count() == r.Nodes.Length)

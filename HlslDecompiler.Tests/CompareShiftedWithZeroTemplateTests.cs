@@ -2,6 +2,7 @@ using HlslDecompiler.DirectXShaderModel;
 using HlslDecompiler.Hlsl;
 using HlslDecompiler.Hlsl.TemplateMatch;
 using NUnit.Framework;
+using System;
 using static HlslDecompiler.Tests.ShaderAssembler;
 
 namespace HlslDecompiler.Tests;
@@ -199,20 +200,144 @@ public class CompareShiftedWithZeroTemplateTests
     }
 
     [Test]
-    public void PreservesABitsTest()
+    public void LeavesASignMaskPairReadThroughAMoveAlone()
     {
+        HlslTreeNode tested = new SubtractOperation(Value(), new ConstantNode(1f));
+        ComparisonNode negative = Compare(tested, IfComparison.LT);
+        ComparisonNode positive = Compare(tested, IfComparison.GT);
+        _ = new SubtractOperation(new MoveOperation(negative), positive);
+        var template = new CompareShiftedWithZeroTemplate();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(template.Match(negative), Is.False);
+            Assert.That(template.Match(positive), Is.False);
+        });
+    }
+
+    [Test]
+    public void LeavesASignMaskPairUnderADoubleNegationAlone()
+    {
+        HlslTreeNode tested = new SubtractOperation(Value(), new ConstantNode(1f));
+        ComparisonNode negative = Compare(tested, IfComparison.LT);
+        ComparisonNode positive = Compare(tested, IfComparison.GT);
+        _ = new AddOperation(
+            new NegateOperation(new NegateOperation(negative)), new NegateOperation(positive));
+        var template = new CompareShiftedWithZeroTemplate();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(template.Match(negative), Is.False);
+            Assert.That(template.Match(positive), Is.False);
+        });
+    }
+
+    [Test]
+    public void ReducesAMaskPairThatAddsTheMasks()
+    {
+        // `m1 + m2` is not a sign, so its comparisons are free to shift.
+        HlslTreeNode tested = new SubtractOperation(Value(), new ConstantNode(1f));
+        ComparisonNode negative = Compare(tested, IfComparison.LT);
+        ComparisonNode positive = Compare(tested, IfComparison.GT);
+        _ = new AddOperation(new MoveOperation(negative), positive);
+
+        Assert.That(new CompareShiftedWithZeroTemplate().Match(negative), Is.True);
+    }
+
+    [TestCase(IfComparison.EQ)]
+    [TestCase(IfComparison.GT)]
+    public void LeavesAnOffsetWhoseDifferenceCanBeSubnormalAlone(IfComparison comparison)
+    {
+        // x = c + 2^-149 makes x - c subnormal: flushed, `x - c == 0` holds and
+        // `x == c` does not.
+        var node = Compare(
+            new SubtractOperation(Value(), new ConstantNode(MathF.ScaleB(1f, -103))), comparison);
+
+        Assert.That(new CompareShiftedWithZeroTemplate().Match(node), Is.False);
+    }
+
+    [Test]
+    public void ReducesTheLeastOffsetWhoseDifferenceIsNeverSubnormal()
+    {
+        var node = Compare(
+            new SubtractOperation(Value(), new ConstantNode(-MathF.ScaleB(1f, -102))), IfComparison.EQ);
+
+        Assert.That(new CompareShiftedWithZeroTemplate().Match(node), Is.True);
+    }
+
+    [Test]
+    public void ReducesASmallIntegerOffset()
+    {
+        // Integer arithmetic does not flush.
+        var node = Compare(
+            new AddOperation(Value(), new ConstantNode(1)), IfComparison.EQ, isInteger: true);
+
+        Assert.That(new CompareShiftedWithZeroTemplate().Match(node), Is.True);
+    }
+
+    [Test]
+    public void LeavesAMinPrecisionSumAlone()
+    {
+        // A min16float difference is subnormal below 2^-14, which 2^-10 reaches.
+        var sum = new SubtractOperation(Value(), new ConstantNode(MathF.ScaleB(1f, -10)))
+        {
+            MinPrecision = 1,
+        };
+
+        Assert.That(new CompareShiftedWithZeroTemplate().Match(Compare(sum, IfComparison.EQ)), Is.False);
+    }
+
+    [Test]
+    public void TakesTheArithmeticFromTheInstructionOverTheOffset()
+    {
+        // A mov'd 0x3f800000 read by both an iadd and an add keeps an integer type,
+        // but the add that sums it is float arithmetic.
+        var floatSum = new AddOperation(Value(), new ConstantNode(0x3f800000)) { ConsumesInteger = false };
+        var integerSum = new AddOperation(Value(), new ConstantNode(1f)) { ConsumesInteger = true };
+        var template = new CompareShiftedWithZeroTemplate();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(template.Match(Compare(floatSum, IfComparison.EQ, isInteger: true)), Is.False);
+            Assert.That(template.Match(Compare(floatSum, IfComparison.EQ)), Is.True);
+            Assert.That(template.Match(Compare(integerSum, IfComparison.EQ)), Is.False);
+        });
+    }
+
+    [Test]
+    public void LeavesIntegerEqualityOnAFloatAdditionAlone()
+    {
+        // ieq (x + -1.0), 0 tests the sum's bits; `x == 1` would compare against
+        // the value 1, not the bits of 1.0.
+        var node = Compare(
+            new AddOperation(Value(), new ConstantNode(-1f)), IfComparison.EQ, isInteger: true);
+
+        Assert.That(new CompareShiftedWithZeroTemplate().Match(node), Is.False);
+    }
+
+    [Test]
+    public void LeavesFloatEqualityOnAnIntegerAdditionAlone()
+    {
+        // eq (x iadd -1), 0 reads the integer sum as a float.
+        var node = Compare(
+            new AddOperation(Value(), new ConstantNode(-1)), IfComparison.EQ);
+
+        Assert.That(new CompareShiftedWithZeroTemplate().Match(node), Is.False);
+    }
+
+    [Test]
+    public void LeavesABitsTestOnAFloatAdditionAlone()
+    {
+        // add r0.x, r1.x, l(-1.0); if_nz r0.x: a bit test of a float result,
+        // which `r1.x != 1` would turn into a conversion of the raw bits.
         var node = new ComparisonNode(
-            new AddOperation(Value(), new ConstantNode(1)), new ConstantNode(0),
+            new AddOperation(Value(), new ConstantNode(-1f)), new ConstantNode(0),
             IfComparison.NE)
         {
             IsBitsTest = true,
         };
-        var template = new CompareShiftedWithZeroTemplate();
 
-        Assert.That(template.Match(node), Is.True);
-
-        var reduced = template.Reduce(node) as ComparisonNode;
-        Assert.That(reduced.IsBitsTest, Is.True);
+        Assert.That(new CompareShiftedWithZeroTemplate().Match(node), Is.False);
     }
 
     [TestCase(float.PositiveInfinity)]
@@ -290,6 +415,39 @@ public class CompareShiftedWithZeroTemplateTests
             		t0 = 3;
             	}
             	return float4(t0, 2, 3, 4);
+            }
+
+            """);
+    }
+
+    [Test]
+    public void KeepsAPartialPrecisionDifferenceAgainstZero()
+    {
+        // add_pp may run at half precision, whose subnormals start at 2^-14; a
+        // flushed difference makes `texcoord.x - 1 == 0` hold where
+        // `texcoord.x == 1` does not, so the subtraction stays.
+        ShaderModel shader = Assemble(ShaderType.Pixel, 3, [
+            Constant(0, 1f, 2f, 3f, 4f),
+            Declaration(DeclUsage.TexCoord, RegisterType.Input, 0),
+            Instruction(Opcode.Add, Rd(0, 0x1, ResultModifier.PartialPrecision),
+                V(0, X), C(0, X, SourceModifier.Negate)),
+            Instruction(Opcode.Abs, Rd(1, 0x1), R(0, X)),
+            Instruction(Opcode.IfC, IfComparison.GE, R(1, X, SourceModifier.Negate), R(1, X)),
+            Instruction(Opcode.Mov, Destination(RegisterType.ColorOut, 0), C(0, Y)),
+            Instruction(Opcode.Else),
+            Instruction(Opcode.Mov, Destination(RegisterType.ColorOut, 0), C(0, Z)),
+            Instruction(Opcode.Endif),
+            Instruction(Opcode.End),
+        ]);
+
+        SelfUpdatingBranchJoinTests.AssertDecompiles(shader, """
+            float4 main(float4 texcoord : TEXCOORD) : COLOR
+            {
+            	if ((half)(texcoord.x - 1) == 0) {
+            		return 2;
+            	} else {
+            		return 3;
+            	}
             }
 
             """);

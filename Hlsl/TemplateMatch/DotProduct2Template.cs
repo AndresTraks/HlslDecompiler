@@ -114,7 +114,15 @@ public class DotProduct2Template : IGroupTemplate
             bool sameVector = NodeGrouper.SameVectorInstruction(x, y);
             bool againstUniform = _templateMatcher.IsUniformVector(a, b)
                 && !_templateMatcher.MayBeMatrixRows(x, y);
+            // A vector of one computed lane beside plain reads, against a plain
+            // register: `dot(w, float4(a, p.yz, 1))` with `mad r0.x` and `mov r0.yz`.
+            // Float arithmetic only: a select lane is no vector the matrix grouper
+            // takes, and integer lanes are no dot.
+            bool computedBesideReads = a is RegisterInputNode && b is RegisterInputNode
+                && (IsPlainRead(x) ? IsFloatArithmetic(y) : IsPlainRead(y) && IsFloatArithmetic(x))
+                && !IsInteger(add) && !IsInteger(ax) && !IsInteger(by);
             if (!(IsPlainRead(x) && IsPlainRead(y) && !(IsLaneProduct(ax) && IsLaneProduct(by))
+                    || computedBesideReads
                     || _templateMatcher.AreFreeDots(x, y)
                     || sameVector
                     || againstUniform)
@@ -151,6 +159,13 @@ public class DotProduct2Template : IGroupTemplate
             && factors.All(factor => factor is IHasComponentIndex)
             && factors.Select(factor => ((IHasComponentIndex)factor).ComponentIndex).Distinct().Count() == 1;
     }
+
+    private static bool IsFloatArithmetic(HlslTreeNode node) =>
+        node is AddOperation or SubtractOperation or MultiplyOperation or MultiplyAddOperation
+        && !IsInteger(node);
+
+    private static bool IsInteger(HlslTreeNode node) =>
+        node.ConsumesInteger == true || ValueTypes.IsIntegerValue(node) == true;
 
     // A component read, not computed: nothing the cross/normalize groupers claim.
     private static bool IsPlainRead(HlslTreeNode node) =>

@@ -12,20 +12,22 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 		t1 = (uint)t0 + 1;
 	} else {
 		uint t2 = (int)t0 - 1;
-		int2 t3 = int2(0, t2 <= 255 ? 128 : 32768);
+		int t3 = t2 <= 255 ? 128 : 32768;
 		int t4 = 0;
-		for (int t5 = 0; t5 < 8; t5 = t5 + 1) {
+		int t5 = 0;
+		for (int t6 = 0; t6 < 8; t6 = t6 + 1) {
 			t4 = 0;
-			int t6 = t2 & t3.y;
-			t4 = (t6 != 0 ? -1 : 0);
-			if (t6 != 0) {
-				t3.x = -1;
+			int t7 = t2 & t3;
+			t4 = (t7 != 0 ? -1 : 0);
+			if (t7 != 0) {
 				t4 = -1;
+				t5 = -1;
 				break;
 			}
-			t3 = int2(0, t3.y >> 1);
+			t3 = t3 >> 1;
+			t5 = 0;
 		}
-		t1 = (1 & 1) | (((t2 & (t3.x & t4)) << 1) & -2);
+		t1 = (1 & 1) | (((t2 & (t4 & t5)) << 1) & -2);
 	}
 	outBuf[sv_dispatchthreadid.x] = t1;
 }

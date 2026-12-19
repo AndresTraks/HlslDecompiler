@@ -4,16 +4,18 @@ RWStructuredBuffer<uint> o : register(u1);
 [numthreads(8, 1, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
-	int2 t0 = 0;
-	while (t0.y < 4) {
-		uint t1 = t0.y + 1;
-		int t2;
-		InterlockedCompareExchange(lock[0], t0.y, t1, t2);
-		if (t0.y == t2) {
-			t0.x = t2;
+	uint t0 = 0;
+	int t1 = 0;
+	while (t0 < 4) {
+		uint t2 = t0 + 1;
+		int t3;
+		InterlockedCompareExchange(lock[0], t0, t2, t3);
+		if (t0 == t3) {
+			t1 = t3;
 			break;
 		}
-		t0 = int2(t2, t1);
+		t0 = t2;
+		t1 = t3;
 	}
-	o[sv_dispatchthreadid.x] = 3 * t0.x;
+	o[sv_dispatchthreadid.x] = 3 * t1;
 }

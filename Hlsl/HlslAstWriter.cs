@@ -120,6 +120,7 @@ public class HlslAstWriter : HlslWriter
         _doubleValues = _ast.DoubleValues;
         _functionStatements = statements;
         _statementOrder = null;
+        _laneUpdates = null;
         _statementReads.Clear();
         _shapes.Clear();
         _memoryWrittenAnywhere = null;
@@ -531,6 +532,102 @@ public class HlslAstWriter : HlslWriter
         }
         return true;
     }
+
+    /// <summary>
+    /// A loop's entry values, apart where the loop updates them apart. fxc puts a
+    /// loop's sum and its count in one register or two as it likes, and the lanes
+    /// of one register became one variable, so loop_continue_acc came back as
+    /// `float4 t1 = 0;` one round and `float3 t1 = 0; float t2 = 0;` the next.
+    /// Lanes stay together where the same statements update them (fxc may still
+    /// write them with an instruction each), or where one instruction updates them.
+    /// </summary>
+    private IEnumerable<HlslTreeNode[]> SplitByLoopUpdates(HlslTreeNode[] group)
+    {
+        // A variable declared already keeps its lanes.
+        if (group.Length < 2 || !group.All(node => node is TempAssignmentNode assignment
+            && assignment.TempVariable.DeclarationIndex == null
+            && assignment.TempVariable.Outputs.Any(reader => reader is PhiNode { IsLoopHeader: true })))
+        {
+            return [group];
+        }
+        _laneUpdates ??= LaneUpdates();
+        var updates = group
+            .Select(node => _laneUpdates.GetValueOrDefault(((TempAssignmentNode)node).TempVariable, []))
+            .ToArray();
+        int[] parent = [.. Enumerable.Range(0, group.Length)];
+        int Find(int i) => parent[i] == i ? i : parent[i] = Find(parent[i]);
+        for (int i = 0; i < group.Length; i++)
+        {
+            for (int j = i + 1; j < group.Length; j++)
+            {
+                bool sameStatements = updates[i].Select(u => u.Statement).SequenceEqual(updates[j].Select(u => u.Statement));
+                bool sharedInstruction = updates[i].Any(a => updates[j].Any(b => a.Statement == b.Statement
+                    && HlslTreeNode.IsSameInstruction(a.Value, b.Value)));
+                if (sameStatements || sharedInstruction)
+                {
+                    parent[Find(j)] = Find(i);
+                }
+            }
+        }
+        return Enumerable.Range(0, group.Length)
+            .GroupBy(Find)
+            .Select(lanes => lanes.Select(i => group[i]).ToArray());
+    }
+
+    // Per loop variable lane, the statements in its loop that assign it.
+    private Dictionary<HlslTreeNode, List<(int Statement, HlslTreeNode Value)>> LaneUpdates()
+    {
+        var updates = new Dictionary<HlslTreeNode, List<(int, HlslTreeNode)>>(ReferenceEqualityComparer.Instance);
+        int position = 0;
+        void Visit(IList<IStatement> statements, HashSet<HlslTreeNode> loopLanes)
+        {
+            foreach (IStatement statement in statements)
+            {
+                position++;
+                switch (statement)
+                {
+                    case AssignmentStatement:
+                        foreach (TempAssignmentNode assignment in statement.Outputs.Values.OfType<TempAssignmentNode>()
+                            .Where(assignment => loopLanes.Contains(assignment.TempVariable))
+                            .Distinct(ReferenceEqualityComparer.Instance).Cast<TempAssignmentNode>())
+                        {
+                            if (!updates.TryGetValue(assignment.TempVariable, out List<(int, HlslTreeNode)> list))
+                            {
+                                updates[assignment.TempVariable] = list = [];
+                            }
+                            list.Add((position, assignment.Value));
+                        }
+                        break;
+                    case IfStatement ifStatement:
+                        Visit(ifStatement.TrueBody, loopLanes);
+                        if (ifStatement.FalseBody != null)
+                        {
+                            Visit(ifStatement.FalseBody, loopLanes);
+                        }
+                        break;
+                    case LoopStatement loop:
+                        HashSet<HlslTreeNode> lanes = [.. loopLanes];
+                        foreach (PhiNode phi in loop.Outputs.Values.OfType<PhiNode>())
+                        {
+                            HlslTreeNode entry = phi.PreLoopValue;
+                            lanes.Add(entry is TempAssignmentNode assignment ? assignment.TempVariable : entry);
+                        }
+                        Visit(loop.Body, lanes);
+                        break;
+                    case SwitchStatement switchStatement:
+                        foreach (SwitchCase switchCase in switchStatement.Cases)
+                        {
+                            Visit(switchCase.Body, loopLanes);
+                        }
+                        break;
+                }
+            }
+        }
+        Visit(_functionStatements, HlslTreeNode.NewNodeSet());
+        return updates;
+    }
+
+    private Dictionary<HlslTreeNode, List<(int Statement, HlslTreeNode Value)>> _laneUpdates;
 
     private static HashSet<HlslTreeNode> GroupVariables(HlslTreeNode[] group)
     {
@@ -2719,6 +2816,7 @@ public class HlslAstWriter : HlslWriter
             .OrderBy(o => o.Key.ComponentIndex)
             .GroupBy(o => (o.Key.RegisterKey, IsPhiRead(o.Value)))
             .Select(o => o.Select(c => Reduce(c.Value)).ToArray())
+            .SelectMany(SplitByLoopUpdates)
             .ToList();
         registerGroups = TempAssignmentOrder.Sort(registerGroups);
 

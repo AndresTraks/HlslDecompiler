@@ -12,5 +12,5 @@ struct PS_IN
 
 float4 main(PS_IN i) : COLOR
 {
-	return i.texcoord4 * i.texcoord5 + i.color1 * i.texcoord6 + i.texcoord2 * i.texcoord3 + i.texcoord * i.texcoord1;
+	return i.color1 * i.texcoord6 + i.texcoord4 * i.texcoord5 + i.texcoord2 * i.texcoord3 + i.texcoord * i.texcoord1;
 }

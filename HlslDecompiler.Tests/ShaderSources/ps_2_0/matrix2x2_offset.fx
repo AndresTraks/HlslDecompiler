@@ -9,5 +9,5 @@ struct PS_IN
 
 float4 main(PS_IN i) : COLOR
 {
-	return tex2D(s1, mul(i.color, bumpEnvMat1) + i.texcoord1);
+	return tex2D(s1, i.texcoord1 + mul(i.color, bumpEnvMat1));
 }

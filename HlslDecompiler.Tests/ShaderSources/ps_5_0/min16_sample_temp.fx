@@ -6,5 +6,5 @@ Texture2D t;
 float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
 	min16float4 t0 = t.Sample(s, texcoord);
-	return t0.yzwx * c.yzwx + t0 * c;
+	return t0 * c + t0.yzwx * c.yzwx;
 }

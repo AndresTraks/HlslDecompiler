@@ -25,5 +25,5 @@ void main(CS_IN i)
 	int t0 = g0.x;
 	int t1 = g0.y;
 	int t2 = g0.z;
-	output[i.sv_dispatchthreadid.x] = float4(2 * asfloat(t0) + asfloat(g1[0]), 2 * asfloat(t1) + asfloat(g1[1]), asfloat(t0) + asfloat(t1) + 2 * asfloat(t2), asfloat(t2) + 3 * asfloat(g0.w));
+	output[i.sv_dispatchthreadid.x] = float4(2 * asfloat(t0) + asfloat(g1[0]), 2 * asfloat(t1) + asfloat(g1[1]), asfloat(t0) + asfloat(t1) + 2 * asfloat(t2), 3 * asfloat(g0.w) + asfloat(t2));
 }

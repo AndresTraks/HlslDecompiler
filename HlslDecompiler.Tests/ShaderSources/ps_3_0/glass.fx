@@ -18,5 +18,5 @@ float4 main(PS_IN i) : COLOR
 	float3 t5 = texCUBE(environment, reflect(t0, t1)).xyz;
 	float3 t6 = texCUBE(environment, refract(t0, t1, 0.75)).xyz;
 	float3 t7 = texCUBE(environment, refract(t0, t1, 1 / ior)).xyz;
-	return float4(lerp(0.5 * t7 + 0.5 * t6, t5, t4), 1);
+	return float4(lerp(0.5 * t6 + 0.5 * t7, t5, t4), 1);
 }

@@ -804,6 +804,17 @@ public sealed class NodeCompiler
         return node is AddOperation or SubtractOperation;
     }
 
+    private static bool IsSumOrMad(HlslTreeNode node)
+    {
+        return IsSum(node) || node is MultiplyAddOperation;
+    }
+
+    private static bool IsProductAddend(HlslTreeNode node)
+    {
+        return node is MultiplyOperation or NegateOperation { Value: MultiplyOperation }
+            || IsWrittenAsMultiply([node]);
+    }
+
     // A division not written as normalize(x).
     private bool IsQuotient(IEnumerable<HlslTreeNode> components)
     {
@@ -2770,8 +2781,9 @@ public sealed class NodeCompiler
                     var addend2 = components.Select(g => g.Inputs[1]);
                     bool decided = true;
                     // The sum goes first: `b + c + a` keeps the order `a + (b + c)`
-                    // computed, unlike `a + b + c`.
-                    if (IsSum(addend2.First()) && !IsSum(addend1.First()))
+                    // computed, unlike `a + b + c`. A mad is a sum too, and second it
+                    // needs brackets (gbuffer_write).
+                    if (IsSumOrMad(addend2.First()) && !IsSumOrMad(addend1.First()))
                     {
                         (addend1, addend2) = (addend2, addend1);
                     }
@@ -2792,7 +2804,7 @@ public sealed class NodeCompiler
                     }
                     else
                     {
-                        decided = IsSum(addend1.First()) || IsSum(addend2.First())
+                        decided = IsSumOrMad(addend1.First()) || IsSumOrMad(addend2.First())
                             || (_assignedVariables != null
                                 && addend1.Concat(addend2).Any(_assignedVariables.Contains)
                                 && _compileDepth == _topDepth);
@@ -2812,9 +2824,28 @@ public sealed class NodeCompiler
                     // read: put in order by text, they would swap names each round.
                     bool floatsInOrder = !components.Any(sum => sum.Outputs.Any(reader => reader is NormalizeOutputNode))
                         && !(addend1.First() is MoveConditionalOperation && addend2.First() is MoveConditionalOperation);
-                    if (!decided && (namedPair || floatsInOrder)
-                        && CanReorder(addend1, addend2, products: false)
-                        && SortsAfter(addend1.First(), leftText, addend2.First(), right))
+                    // A product goes first, in the shape of fxc's mad, `a * b + c`:
+                    // written second it can cost an instruction (packed_cbuffer's
+                    // `t0 - 0.02 * t5`). Two products, or none, go by their text.
+                    bool product1 = IsProductAddend(addend1.First());
+                    bool product2 = IsProductAddend(addend2.First());
+                    // A dot written out is a sum, and goes first as one: second it
+                    // needs brackets (gbuffer_write).
+                    bool writtenSum1 = addend1.First() is DotProductOperation && IsBracketed(leftText);
+                    bool writtenSum2 = addend2.First() is DotProductOperation && IsBracketed(right);
+                    if (!decided && writtenSum2 && !writtenSum1 && !IsBracketed(leftText))
+                    {
+                        (addend1, addend2) = (addend2, addend1);
+                        (leftText, right) = (right[1..^1], leftText);
+                    }
+                    else if (!decided && writtenSum1)
+                    {
+                        leftText = leftText[1..^1];
+                    }
+                    else if (!decided && !writtenSum2 && (namedPair || floatsInOrder)
+                        && CanReorder(addend1, addend2, products: true)
+                        && (product2 && !product1
+                            || product1 == product2 && SortsAfter(addend1.First(), leftText, addend2.First(), right)))
                     {
                         (addend1, addend2) = (addend2, addend1);
                         (leftText, right) = (right, leftText);

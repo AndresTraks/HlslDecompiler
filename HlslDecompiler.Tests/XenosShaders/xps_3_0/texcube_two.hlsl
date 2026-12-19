@@ -9,7 +9,7 @@ struct PS_IN
 
 float4 main(PS_IN i) : COLOR
 {
-	float t0 = dot(i.texcoord, i.texcoord) + 0.75 * dot(i.texcoord, i.texcoord1);
+	float t0 = 0.75 * dot(i.texcoord, i.texcoord1) + dot(i.texcoord, i.texcoord);
 	float4 t1 = texCUBE(s, i.texcoord1 * -2 * (i.texcoord.x + i.texcoord1.y) + i.texcoord);
 	float4 t2 = texCUBE(t, 0.75 * i.texcoord - t0 * i.texcoord1);
 	return t1 * t2;

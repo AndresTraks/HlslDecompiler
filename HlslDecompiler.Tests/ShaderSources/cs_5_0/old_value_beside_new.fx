@@ -28,7 +28,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 			t2 = float2(s[t1.x], s[t1.y]);
 		} else {
 			int t5 = 3 * t1.y - 6;
-			int t3 = (uint)(0.166666672 * ((float)t5 - sqrt((float)(t5 * t5 - 12 * (t0.x - t1.x))) + 0.00100000005) + 1);
+			int t3 = (uint)(0.166666672 * ((float)t5 - sqrt((float)(-12 * (t0.x - t1.x) + t5 * t5)) + 0.00100000005) + 1);
 			int t4 = t1.y - t3 - 1;
 			uint t6 = t4 - t3;
 			t1 = uint2(t0.x - t1.x - 3 * t4 * (t3 - 1), t4);

@@ -181,7 +181,7 @@ public class TempDeclarationOrderTests
                 	float t4 = t0.x * i.normal.x - t0.y * i.normal.y;
                 	float3 t1 = lerp(i.position.xyz, float3(t4, dot(t0, i.normal.yx), 0), t3);
                 	float t2 = 0;
-                	o.position.xyz = float3(i.position.x + t3 * t4, i.position.y + t3 * dot(t0, i.normal.yx), 0);
+                	o.position.xyz = float3(t3 * t4 + i.position.x, t3 * dot(t0, i.normal.yx) + i.position.y, 0);
                 	for (int i_ = 0; i_ < 9; i_++) {
                 		t2 = t2 - 1;
                 	}
@@ -259,11 +259,11 @@ public class TempDeclarationOrderTests
                 	VS_OUT o;
 
                 	float4 t0 = position.xyzx * float4(1, 1, 0.5, 3) + float4(0.5, 0.5, 0.5, 1);
-                	float t1 = dot(float2(3, 2), t0.xy) + t0.z + 4 * t0.w;
+                	float t1 = t0.z + dot(float2(3, 2), t0.xy) + 4 * t0.w;
                 	float t2 = dot(float4(4, 3, 2, 1), t0);
                 	float t3 = dot(float4(2, 4, 3, 1), t0);
-                	float2 t4 = float2(t1 + 1 + 5 * (t2 + 2) + 13 * (t3 + 3), t3 + 3 + (10 * (t1 + 1) + 6 * (t2 + 2))) + float2(17, 18);
-                	float t5 = 3 * t4.y + 2 * t4.x;
+                	float2 t4 = float2(t1 + 1 + 5 * (t2 + 2) + 13 * (t3 + 3), t3 + 3 + (6 * (t2 + 2) + 10 * (t1 + 1))) + float2(17, 18);
+                	float t5 = 2 * t4.x + 3 * t4.y;
                 	o.position = float4(3 * t4, 3 * (t2 + 2 + 11 * (t1 + 1) + 15 * (t3 + 3) + 19), t5 + 4);
                 	o.texcoord1 = float4(t1, t2, t3, t5) + float4(1, 2, 3, 4);
                 	o.texcoord2.x = t5 + 4;

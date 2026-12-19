@@ -27,7 +27,7 @@ VS_OUT main(VS_IN i)
 	o.position = mul(mul(i.position, world), viewProjection);
 	o.normal = mul(i.normal.xyz, normalMatrix) / t0;
 	o.texcoord = determinant(uvTransform) * mul(i.texcoord.xy, uvTransform);
-	o.texcoord1 = float2(-2 * ((determinant((float3x3)world) < 0) ? 1 : 0) + 1, determinant(world) + determinant(basis));
+	o.texcoord1 = float2(-2 * ((determinant((float3x3)world) < 0) ? 1 : 0) + 1, determinant(basis) + determinant(world));
 
 	return o;
 }

@@ -40,5 +40,5 @@ float4 main(PS_IN i) : SV_Target
 	float t16 = 0.5 * t13;
 	float t17 = 1 / ((t11 * t15 + t16) * (t15 * saturate(dot(t9, t0)) + t16)) * (t13 * t13 / (3.14159274 * (t14 * t14)));
 	float3 t18 = environment.SampleLevel(linearSampler, reflect(-t0, t9), 8 * t12).xyz;
-	return float4(t11 * (t6 * (1 - metallic) * (1 - t8) + 0.25 * t8 * t17) * lightIntensity + t7 * t18, 1);
+	return float4(t7 * t18 + t11 * (0.25 * t8 * t17 + t6 * (1 - metallic) * (1 - t8)) * lightIntensity, 1);
 }

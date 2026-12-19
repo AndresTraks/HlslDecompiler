@@ -1810,8 +1810,11 @@ public class InstructionParser
         }
         if (isInteger)
         {
-            // An integer, unless written to a float output (isinf() & 1.0f bits).
-            return WritesFloatOutput(instruction) ? AsFloatBits(mask) : mask;
+            // An integer, unless written to a float output (isinf() & 1.0f bits),
+            // or 1.0f's bits themselves: a bool as a float, which no integer
+            // select would pick.
+            const int OneBits = 0x3f800000;
+            return WritesFloatOutput(instruction) || mask.IntegerValue == OneBits ? AsFloatBits(mask) : mask;
         }
         // Against a float comparison it may be float bits (step) or an integer
         // (`c ? 1u : 0u`). Normal-float bit patterns read as floats; anything

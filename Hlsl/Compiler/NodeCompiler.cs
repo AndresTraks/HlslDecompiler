@@ -675,10 +675,24 @@ public sealed class NodeCompiler
             List<HlslTreeNode> multiplied = [.. components.Select(FactoredOfFoldedMultiply)];
             List<HlslTreeNode> factors = [..
                 components.Select(c => FactorOfFoldedMultiply(c, integerFactors))];
-            // Bracket a sum: `a + b * f` multiplies only b.
+            // A bool as a float scaling constants selects them: `c ? float2(1, 2) : 0`
+            // (fxc's `and` with 1.0f's bits, then `add r.y, r.x, r.x`).
+            if (multiplied.All(node => ReferenceEquals(node, multiplied[0]))
+                && multiplied[0] is MoveConditionalOperation select
+                && select.Inputs[1] is ConstantNode { Value: 1 }
+                && select.Inputs[2] is ConstantNode { Value: 0 }
+                && !integerFactors && factors.All(factor => factor is ConstantNode)
+                // The condition as the select writes it, in its own context.
+                && Compile([select]) is string selected
+                && selected.EndsWith(" ? 1.0 : 0", StringComparison.Ordinal))
+            {
+                return $"{selected[..^" ? 1.0 : 0".Length]} ? {Compile(factors, factors.Count)} : 0";
+            }
+            // Bracket a sum: `a + b * f` multiplies only b. A select too.
             string multipliedText = Compile(multiplied, promoteToVectorSize);
             if (IsSum(multiplied[0]) || multipliedText.Contains(" + ") && !IsBracketed(multipliedText)
-                && !IsOneCall(multipliedText))
+                && !IsOneCall(multipliedText)
+                || HasTopLevelSelect(multipliedText))
             {
                 multipliedText = $"({multipliedText})";
             }
@@ -892,7 +906,12 @@ public sealed class NodeCompiler
         {
             return null;
         }
-        return $"{Compile(others, components.Count)} * {Compile(factors, components.Count)}";
+        string othersText = Compile(others, components.Count);
+        if (HasTopLevelSelect(othersText) || IsSum(others[0]))
+        {
+            othersText = $"({othersText})";
+        }
+        return $"{othersText} * {Compile(factors, components.Count)}";
     }
 
     // Products that would be one mul with a constructor around one operand, but
@@ -1803,6 +1822,21 @@ public sealed class NodeCompiler
     }
 
     // Whether the text is exactly one function call.
+    // A `?` outside any brackets: the text is a select, or ends in one.
+    private static bool HasTopLevelSelect(string text)
+    {
+        int depth = 0;
+        foreach (char c in text)
+        {
+            depth += c is '(' or '[' ? 1 : c is ')' or ']' ? -1 : 0;
+            if (c == '?' && depth == 0)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static bool IsOneCall(string text)
     {
         int open = text.IndexOf('(');
@@ -3018,6 +3052,9 @@ public sealed class NodeCompiler
                         && !(multiplicand2.First() is MultiplyOperation
                             && (multiplicand1.First() is not ConstantNode
                                 || (!integerMultiply && !multiplicand1.All(IsPowerOfTwoScale))));
+                    // Whatever the node, a ternary in the text binds looser than `*`.
+                    firstIsAssociative &= !HasTopLevelSelect(first);
+                    secondIsAssociative &= !HasTopLevelSelect(second);
                     return (firstIsAssociative || IsOneCall(first) ? first : $"({first})")
                         + " * "
                         + (secondIsAssociative || IsOneCall(second) ? second : $"({second})");

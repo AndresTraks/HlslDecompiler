@@ -5026,13 +5026,16 @@ public class HlslAstWriter : HlslWriter
         HashSet<HlslTreeNode> grouped,
         HashSet<HlslTreeNode> roots)
     {
+        // Each instance of an instanced fork phase computes its own copy: one name
+        // over the copies makes the recompile one phase, unrolled (hull factors
+        // from `16 * tessFactor` went 17 instructions to 27).
         return recording
-            .GroupBy(r => r.Text)
+            .GroupBy(r => (r.Text, Instance: ForkInstanceOf(r.Nodes)))
             // Text written once or short repeats nothing worth naming.
-            .Where(g => (g.Count() - 1) * g.Key.Length >= RepeatedTextBudget)
+            .Where(g => (g.Count() - 1) * g.Key.Text.Length >= RepeatedTextBudget)
             .Select(g => (Occurrences: g.Select(r => new NodeList(Broadcast(r.Nodes)))
                     .Distinct().Select(n => n.Nodes).ToList(),
-                Repeated: (g.Count() - 1) * g.Key.Length, Text: g.Key))
+                Repeated: (g.Count() - 1) * g.Key.Text.Length, g.Key.Text))
             .Where(r => r.Occurrences.Count > 1)
             // All one width: Broadcast can shrink one occurrence to a single node.
             .Where(r => r.Occurrences.All(nodes => nodes.Length == r.Occurrences[0].Length))
@@ -5592,6 +5595,20 @@ public class HlslAstWriter : HlslWriter
             assignments.Add([.. group.Select((node, i) => (HlslTreeNode)NameSubexpression(node, variables[i]))]);
         }
         return assignments;
+    }
+
+    private int? ForkInstanceOf(HlslTreeNode[] nodes)
+    {
+        foreach (HlslTreeNode node in nodes)
+        {
+            if (node.SourceInstruction > 0
+                && node.SourceInstruction <= _phaseShader.Instructions.Count
+                && _phaseShader.Instructions[node.SourceInstruction - 1] is D3D10Instruction { ForkInstance: int instance })
+            {
+                return instance;
+            }
+        }
+        return null;
     }
 
     private bool IsPrecise(HlslTreeNode node)

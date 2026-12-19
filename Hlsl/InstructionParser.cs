@@ -1170,6 +1170,7 @@ public class InstructionParser
             newOutputs[destinationKey] = instructionTree;
         }
 
+        RecordLaneTwins(newOutputs);
         foreach (var output in newOutputs)
         {
             SetActiveOutput(output.Key, output.Value);
@@ -1289,9 +1290,12 @@ public class InstructionParser
         }
         else
         {
+            // Each lane as written, as a typed store's.
+            _readingLanesApart = true;
             values = GetDestinationKeys(instruction)
                 .Select(GetActiveOutput)
                 .ToArray();
+            _readingLanesApart = false;
         }
         var clip = new ClipStatement(values, ActiveOutputs);
         InsertStatement(clip);
@@ -2414,6 +2418,7 @@ public class InstructionParser
         // A lane its instruction computed again beside an equal one is read as that
         // one while it is still there.
         if (!_readingLanesApart && _laneTwins.TryGetValue(output, out var twin)
+            && !(_writing is RegisterComponentKey writing && writing.Equals(registerComponent))
             && ActiveOutputs.TryGetValue(twin.Key, out HlslTreeNode held)
             && ReferenceEquals(held, twin.Value))
         {
@@ -2430,6 +2435,12 @@ public class InstructionParser
     /// </summary>
     private bool _readingLanesApart;
 
+    // The lane an instruction is computing, while its operands are read. A lane
+    // rewritten in place (`mov r3, -r3`) reads itself: it is a twin again, and its
+    // twin read there instead is one more reader of a value nothing else needed
+    // twice.
+    private RegisterComponentKey? _writing;
+
     private readonly Dictionary<HlslTreeNode, (RegisterComponentKey Key, HlslTreeNode Value)> _laneTwins =
         new(ReferenceEqualityComparer.Instance);
 
@@ -2438,7 +2449,9 @@ public class InstructionParser
         var earlier = new List<KeyValuePair<RegisterComponentKey, HlslTreeNode>>();
         foreach (var output in newOutputs.OrderBy(o => o.Key.ComponentIndex))
         {
+            // A constant moved is no computation: reading another lane's gains nothing.
             if (!output.Key.RegisterKey.IsTempRegister || output.Value is not Operation
+                || output.Value.Inputs.All(input => input is ConstantNode)
                 || output.Value.SourceInstruction != _instructionPointer + 1
                 || _doubleValues.Contains(output.Value))
             {
@@ -3311,7 +3324,16 @@ public class InstructionParser
 
     private HlslTreeNode CreateInstructionTree(D3D9Instruction instruction, RegisterComponentKey destinationKey)
     {
-        HlslTreeNode stamped = CreateD3D9InstructionTree(instruction, destinationKey);
+        _writing = destinationKey;
+        HlslTreeNode stamped;
+        try
+        {
+            stamped = CreateD3D9InstructionTree(instruction, destinationKey);
+        }
+        finally
+        {
+            _writing = null;
+        }
         StampSourceInstruction(stamped, destinationKey.ComponentIndex);
         return stamped;
     }
@@ -3491,7 +3513,16 @@ public class InstructionParser
 
     private HlslTreeNode CreateInstructionTree(D3D10Instruction instruction, RegisterComponentKey destinationKey)
     {
-        HlslTreeNode node = CreateD3D10InstructionTree(instruction, destinationKey);
+        _writing = destinationKey;
+        HlslTreeNode node;
+        try
+        {
+            node = CreateD3D10InstructionTree(instruction, destinationKey);
+        }
+        finally
+        {
+            _writing = null;
+        }
         node.ConsumesInteger ??= GetConsumedType(instruction.Opcode);
         StampSourceInstruction(node, destinationKey.ComponentIndex);
         return node;

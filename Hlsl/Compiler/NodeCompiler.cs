@@ -4592,12 +4592,18 @@ public sealed class NodeCompiler
                 }
                 if (constantBufferArray.TypeInfo.Rows > 1)
                 {
-                    // Array of matrices: element = index / rows, then the row.
-                    string matrixElement = CompileRegisterIndexAsElement(
-                        relativeAddress, constantBufferArray.RegistersPerElement);
+                    // Array of matrices: element = index / rows, then the row. An
+                    // offset past an element is the next element's row: `cb0[r1.y + 6]`
+                    // of float4x4s is row 2 of cas[t0 + 1], not row 6 of cas[t0].
+                    int perElement = Math.Max(constantBufferArray.RegistersPerElement, 1);
+                    string matrixElement = CompileRegisterIndexAsElement(relativeAddress, perElement);
+                    if (elementOffset / perElement != 0)
+                    {
+                        matrixElement = RegisterState.OffsetIndex(matrixElement, elementOffset / perElement);
+                    }
                     return RegisterState.MatrixRegisterComponents(
                         constantBufferArray.TypeInfo, $"{arrayName}[{matrixElement}]",
-                        elementOffset, swizzle);
+                        elementOffset % perElement, swizzle);
                 }
                 if (elementOffset != 0)
                 {
@@ -4638,11 +4644,16 @@ public sealed class NodeCompiler
                 }
                 if (array.TypeInfo.Rows > 1)
                 {
-                    // Array of matrices: element = index / rows, then the row.
-                    string element = CompileRegisterIndexAsElement(
-                        relativeAddress, array.RegistersPerElement);
+                    // Array of matrices: element = index / rows, then the row; an
+                    // offset past an element is the next element's row.
+                    int perElement = Math.Max(array.RegistersPerElement, 1);
+                    string element = CompileRegisterIndexAsElement(relativeAddress, perElement);
+                    if (registerOffset / perElement != 0)
+                    {
+                        element = RegisterState.OffsetIndex(element, registerOffset / perElement);
+                    }
                     return RegisterState.MatrixRegisterComponents(
-                        array.TypeInfo, $"{arrayName}[{element}]", registerOffset, swizzle);
+                        array.TypeInfo, $"{arrayName}[{element}]", registerOffset % perElement, swizzle);
                 }
                 if (registerOffset != 0)
                 {

@@ -136,11 +136,10 @@ RWStructuredBuffer<int2> o : register(u0);
 [numthreads(64, 1, 1)]
 void main(uint sv_groupindex : SV_GroupIndex)
 {
-	int2 t0 = i[sv_groupindex].zw;
-	int2 t1 = (uint2)((t0 << 6) & 64) < 1 ? 15 : (uint2)((11 & ~64) | ((t0 << 6) & 64)) % 68;
-	int2 t2 = i[sv_groupindex].xy;
-	uint2 t3 = ((t0 << 6) & 64);
-	int2 t4 = int2(any(t2 <= 0) ? 0 : t2.x < t2.y ? icb[t3.x + (uint)(63.4999886 * (float)t2.x / (float)t2.y)].x : t1.x, t0.y * t0.y <= 0 || t0.x <= 0 ? 0 : t0.x < t0.y * t0.y ? icb[t3.y + (uint)(63.4999886 * (float)t0.x / (float)(t0.y * t0.y))].x : t1.y);
-	o[sv_groupindex] = t2.x & 1 ? t4.yx : t4;
+	int4 t0 = i[sv_groupindex];
+	int2 t1 = (uint2)((t0.zw << 6) & 64) < 1 ? 15 : (uint2)((11 & ~64) | ((t0.zw << 6) & 64)) % 68;
+	float3 t2 = (float3)t0.xyz;
+	int2 t3 = int2(any(t0.xy <= 0) ? 0 : t0.x < t0.y ? icb[((t0.z << 6) & 64) + (uint)(63.4999886 * t2.x / t2.y)].x : t1.x, t0.w * t0.w <= 0 || t0.z <= 0 ? 0 : t0.z < t0.w * t0.w ? icb[((t0.w << 6) & 64) + (uint)(63.4999886 * t2.z / (float)(t0.w * t0.w))].x : t1.y);
+	o[sv_groupindex] = t0.x & 1 ? t3.yx : t3;
 	o[sv_groupindex + 64] = t1;
 }

@@ -632,38 +632,135 @@ public class HlslAstWriter : HlslWriter
         }
         foreach (IGrouping<int, HlslTreeNode> load in loads.GroupBy(node => node.SourceInstruction))
         {
-            HlslTreeNode[] lanes = [.. load.OrderBy(node => node.SourceComponent)];
-            TempVariableNode[] variables = CreateTempVariables(lanes);
-            HlslTreeNode[] group = [.. lanes.Select((node, i) => (HlslTreeNode)NameSubexpression(node, variables[i]))];
-            // By the inputs walked, not the loads' reader lists, which the finalizer
-            // may have cleared.
-            foreach (HlslTreeNode reader in readers)
+            NameLanesAhead([.. load.OrderBy(node => node.SourceComponent)], readers, order.Skip(position + 1));
+        }
+    }
+
+    // Names lanes for statements still to be written, here: each reader walked and
+    // each statement's held nodes and registers read the variables instead.
+    private void NameLanesAhead(HlslTreeNode[] lanes, List<HlslTreeNode> readers, IEnumerable<IStatement> statements)
+    {
+        TempVariableNode[] variables = CreateTempVariables(lanes);
+        HlslTreeNode[] group = [.. lanes.Select((node, i) => (HlslTreeNode)NameSubexpression(node, variables[i]))];
+        // By the inputs walked, not the loads' reader lists, which the finalizer
+        // may have cleared.
+        foreach (HlslTreeNode reader in readers)
+        {
+            for (int i = 0; i < reader.Inputs.Count; i++)
             {
-                for (int i = 0; i < reader.Inputs.Count; i++)
+                int lane = Array.FindIndex(lanes, l => ReferenceEquals(l, reader.Inputs[i]));
+                if (lane >= 0)
                 {
-                    int lane = Array.FindIndex(lanes, l => ReferenceEquals(l, reader.Inputs[i]));
-                    if (lane >= 0)
+                    reader.Inputs[i] = variables[lane];
+                    variables[lane].Outputs.Add(reader);
+                }
+            }
+        }
+        foreach (IStatement later in statements)
+        {
+            for (int i = 0; i < lanes.Length; i++)
+            {
+                later.ReplaceHeldNode(lanes[i], variables[i]);
+                foreach (var map in new[] { later.Outputs, later.Inputs })
+                {
+                    foreach (var key in map.Where(o => ReferenceEquals(o.Value, lanes[i])).Select(o => o.Key).ToList())
                     {
-                        reader.Inputs[i] = variables[lane];
-                        variables[lane].Outputs.Add(reader);
+                        map[key] = variables[i];
                     }
                 }
             }
-            foreach (IStatement later in order.Skip(position + 1))
+        }
+        WriteLine(CompileAssignment(group));
+    }
+
+    /// <summary>
+    /// Names a structured load's lanes together where they are read apart: one this
+    /// statement reads and a later one too, beside lanes only later statements
+    /// read. Named one statement at a time, the later lanes would be declared after
+    /// values computed in between, and fxc would load them apart
+    /// (`float t0 = ps[i].life; ... float3 t3 = ps[i].pos;` is two loads).
+    /// </summary>
+    private void NameLoadLanesTogether(IStatement statement)
+    {
+        if (statement is not (AssignmentStatement or StoreStructuredStatement or StoreTypedStatement))
+        {
+            return;
+        }
+        List<IStatement> order = [];
+        new StatementVisitor(_functionStatements).Visit(order.Add);
+        int position = order.FindIndex(s => ReferenceEquals(s, statement));
+        if (position < 0)
+        {
+            return;
+        }
+        static IEnumerable<HlslTreeNode> Roots(IStatement s) => s.HeldNodes
+            .Concat(s.Outputs
+                .Where(o => !(s.Inputs.TryGetValue(o.Key, out HlslTreeNode input) && ReferenceEquals(input, o.Value)))
+                .Select(o => o.Value))
+            .Where(root => root != null);
+        // The unnamed loads each side reads, and the nodes that read them.
+        (HashSet<HlslTreeNode> Loads, List<HlslTreeNode> Readers) Walk(IEnumerable<HlslTreeNode> roots)
+        {
+            HashSet<HlslTreeNode> found = HlslTreeNode.NewNodeSet();
+            var readers = new List<HlslTreeNode>();
+            var seen = HlslTreeNode.NewNodeSet();
+            var pending = new Stack<HlslTreeNode>(roots);
+            while (pending.Count != 0)
             {
-                for (int i = 0; i < lanes.Length; i++)
+                HlslTreeNode node = pending.Pop();
+                if (!seen.Add(node) || node is TempVariableNode)
                 {
-                    later.ReplaceHeldNode(lanes[i], variables[i]);
-                    foreach (var map in new[] { later.Outputs, later.Inputs })
-                    {
-                        foreach (var key in map.Where(o => ReferenceEquals(o.Value, lanes[i])).Select(o => o.Key).ToList())
-                        {
-                            map[key] = variables[i];
-                        }
-                    }
+                    continue;
+                }
+                if (node is LoadStructuredNode && node.SourceInstruction != 0)
+                {
+                    found.Add(node);
+                    continue;
+                }
+                readers.Add(node);
+                foreach (HlslTreeNode input in node.Inputs)
+                {
+                    pending.Push(input);
                 }
             }
-            WriteLine(CompileAssignment(group));
+            return (found, readers);
+        }
+        (HashSet<HlslTreeNode> here, List<HlslTreeNode> hereReaders) = Walk(Roots(statement));
+        if (here.Count == 0)
+        {
+            return;
+        }
+        (HashSet<HlslTreeNode> later, List<HlslTreeNode> laterReaders) = Walk(order.Skip(position + 1).SelectMany(Roots));
+        foreach (IGrouping<int, HlslTreeNode> load in later.GroupBy(node => node.SourceInstruction))
+        {
+            HlslTreeNode[] lanes = [.. load
+                .Where(node => !node.Outputs.Any(reader => reader is TempAssignmentNode))
+                .OrderBy(node => node.SourceComponent)];
+            if (lanes.Length < 2
+                || !lanes.Any(here.Contains)
+                || lanes.All(here.Contains))
+            {
+                continue;
+            }
+            // One variable per run that reads as one member, not a constructor
+            // joining them: `float3 t0 = ps[i].pos; float t1 = ps[i].life;`.
+            List<HlslTreeNode> run = [lanes[0]];
+            List<HlslTreeNode[]> runs = [];
+            foreach (HlslTreeNode lane in lanes.Skip(1))
+            {
+                string joined = _compiler.Measure([[.. run, lane]]).Recording[^1].Text;
+                if (System.Text.RegularExpressions.Regex.IsMatch(joined, @"^(float|int|uint|half|double|bool|min16\w+)[234]\("))
+                {
+                    runs.Add([.. run]);
+                    run = [];
+                }
+                run.Add(lane);
+            }
+            runs.Add([.. run]);
+            foreach (HlslTreeNode[] lanesOfRun in runs)
+            {
+                NameLanesAhead(lanesOfRun, [.. hereReaders, .. laterReaders], order.Skip(position));
+            }
         }
     }
 
@@ -790,6 +887,7 @@ public class HlslAstWriter : HlslWriter
     private void WriteStatementOfKind(IStatement statement)
     {
         NameLoadsOverwrittenBy(statement);
+        NameLoadLanesTogether(statement);
         if (statement is AssignmentStatement assignmentStatement)
         {
             NameOldValueReads(assignmentStatement);

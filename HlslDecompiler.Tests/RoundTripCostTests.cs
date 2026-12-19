@@ -47,16 +47,6 @@ public class RoundTripCostTests
             + "mask is 0 on the other path and writes it again. The fixture is for "
             + "the value: it was written to a variable of its own and the store "
             + "read the condition instead."),
-        ["cs_5_0/struct_flags"] = (12,
-            "One instruction, and it is the load of the struct. The original "
-            + "reads pos and life with one sixteen byte load; read back, life is "
-            + "named in the statement that computes the new life and pos in the "
-            + "store of the position, a statement of its own, so fxc loads twice. "
-            + "It was two while the store read life from the buffer again rather "
-            + "than through the name the first statement gave it. The fixture is here for two things the "
-            + "probe that found it showed: `t1 | 1` came back as `t1 | 0.000000`, the "
-            + "immediate read as a float, and the instruction writer loaded the float "
-            + "members into an int register as numbers rather than bits."),
         ["cs_5_0/one_sided_value_read_in_else"] = (53,
             "Three instructions, in the flow and the rotation's channel selects. "
             + "The original's second if is `if_z c … else … endif` after "

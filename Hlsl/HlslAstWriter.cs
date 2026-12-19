@@ -3720,6 +3720,43 @@ public class HlslAstWriter : HlslWriter
         return false;
     }
 
+    /// <summary>
+    /// Dots of several vectors with one other, in consecutive instructions writing
+    /// lanes of a register: a world matrix passed as instance rows, `dp4 r1.x, v2,
+    /// r0` to `r1.z, v4`, read by each dp4 of the view projection. Named one by one
+    /// they were `dot(i.world, v)`, `dot(i.world1, v)` and `dot(i.world2, v)`;
+    /// named together they compile as `mul(float3x4(i.world, i.world1, i.world2), v)`.
+    /// </summary>
+    private static HlslTreeNode[] DotsReadTogether(HlslTreeNode node, HashSet<HlslTreeNode> reachable,
+        HashSet<HlslTreeNode> roots, HashSet<HlslTreeNode> named)
+    {
+        if (node is not DotProductOperation { X: GroupNode row, Y: GroupNode vector } dot
+            || row.Length < 2 || dot.SourceInstruction == 0
+            // Against a constant it is a weighting, a luma, not a matrix row.
+            || vector.Inputs.All(lane => lane is ConstantNode))
+        {
+            return null;
+        }
+        List<HlslTreeNode> dots = [.. reachable.OfType<DotProductOperation>()
+            .Where(other => ReferenceEquals(other, dot)
+                || other.X is GroupNode otherRow && otherRow.Length == row.Length
+                    && other.Y is GroupNode otherVector
+                    && (ReferenceEquals(otherVector, vector) || NodeGrouper.AreNodesEquivalent(otherVector.Inputs, vector.Inputs))
+                    && !roots.Contains(other) && !named.Contains(other) && IsNameable(other)
+                    && other.SourceInstruction != 0
+                    && Math.Abs(other.SourceInstruction - dot.SourceInstruction) < 4)
+            .OrderBy(other => other.SourceComponent)];
+        List<int> instructions = [.. dots.Select(other => other.SourceInstruction).Order()];
+        if (dots.Count is < 2 or > 4
+            || dots.Select(other => other.SourceComponent).Distinct().Count() != dots.Count
+            || instructions.Distinct().Count() != dots.Count
+            || instructions[^1] - instructions[0] != dots.Count - 1)
+        {
+            return null;
+        }
+        return [.. dots];
+    }
+
     private static bool ReadsOwnAssignment(HlslTreeNode[] candidate, IList<HlslTreeNode[]> registerGroups)
     {
         HashSet<HlslTreeNode> read = HlslTreeNode.NewNodeSet();
@@ -5740,6 +5777,15 @@ public class HlslAstWriter : HlslWriter
                 foreach (HlslTreeNode row in all)
                 {
                     named.Add(row);
+                }
+            }
+            else if (group.Count == 1 && !_registers.IsShaderModel3OrEarlier
+                && DotsReadTogether(group[0], reachable, roots, named) is HlslTreeNode[] dots)
+            {
+                group = [.. dots];
+                foreach (HlslTreeNode other in dots)
+                {
+                    named.Add(other);
                 }
             }
             else if (WithSiblingRows([.. group], reachable, roots) is HlslTreeNode[] rows

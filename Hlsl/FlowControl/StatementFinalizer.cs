@@ -605,6 +605,7 @@ public class StatementFinalizer
             HashSet<HlslTreeNode> valuesAtStart = HlslTreeNode.NewNodeSet();
             valuesAtStart.UnionWith(assignment.Outputs.Values);
             HashSet<HlslTreeNode> nextHeld = null;
+            ReadThrough readPastEmits = null;
             HashSet<HlslTreeNode> nextReads = null;
             foreach (var assignmentOutput in assignmentOutputs)
             {
@@ -652,6 +653,22 @@ public class StatementFinalizer
                         RemoveAnyAssignment(assignmentNode);
                         continue;
                     }
+                }
+
+                // Read only by the next assignment past emits: an Append or a
+                // RestartStrip changes no value, so the value goes inline there as it
+                // would into its own statement (struct_stream's vertex offset after
+                // the emit before it). Not into two later statements: that would
+                // write it out at each.
+                if (NextPastEmits(statements, i) is AssignmentStatement pastEmits
+                    && assignmentNode.Outputs.Count != 0
+                    && assignmentNode.Outputs.All(v => v is not PhiNode
+                        && (readPastEmits ??= new ReadThrough(pastEmits.Outputs)).Contains(v))
+                    && FindHoldingStatements(assignmentNode).Length == 0
+                    && !sharedRegisters.Contains(assignmentOutput.Key))
+                {
+                    RemoveAnyAssignment(assignmentNode);
+                    continue;
                 }
 
                 // Check if assignment output goes only into the next statement
@@ -2879,6 +2896,20 @@ public class StatementFinalizer
             }
         });
         return holders;
+    }
+
+    /// <summary>
+    /// The statement after statement i and the emits that directly follow it, when
+    /// there is at least one emit; otherwise null.
+    /// </summary>
+    private static IStatement NextPastEmits(IList<IStatement> statements, int i)
+    {
+        int next = i + 1;
+        while (next < statements.Count && statements[next] is AppendStatement or RestartStripStatement)
+        {
+            next++;
+        }
+        return next > i + 1 && next < statements.Count ? statements[next] : null;
     }
 
     private void RemoveAnyAssignment(HlslTreeNode node)

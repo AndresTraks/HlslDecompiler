@@ -21,25 +21,22 @@ void main(point GS_IN i[1], inout TriangleStream<GS_OUT> stream)
 {
 	GS_OUT o;
 
-	float3 t1 = -right * size + i[0].position;
-	float3 t2 = -up * size + t1;
-	float3 t0 = size * up + t1;
-	o.sv_position = mul(float4(t2, 1), viewProj);
+	float3 t0 = -right * size + i[0].position - up * size;
+	o.sv_position = mul(float4(t0, 1), viewProj);
 	o.texcoord = float2(0, 1);
 	o.color = i[0].color;
 	stream.Append(o);
-	o.sv_position = mul(float4(t0, 1), viewProj);
+	float3 t1 = -right * size + i[0].position + size * up;
+	o.sv_position = mul(float4(t1, 1), viewProj);
 	o.texcoord = 0;
 	o.color = i[0].color;
 	stream.Append(o);
-	float3 t4 = right * size + i[0].position;
-	float3 t5 = -up * size + t4;
-	float3 t3 = size * up + t4;
-	o.sv_position = mul(float4(t5, 1), viewProj);
+	float3 t2 = right * size + i[0].position - up * size;
+	o.sv_position = mul(float4(t2, 1), viewProj);
 	o.texcoord = 1;
 	o.color = i[0].color;
 	stream.Append(o);
-	o.sv_position = mul(float4(t3, 1), viewProj);
+	o.sv_position = mul(float4(right * size + i[0].position + size * up, 1), viewProj);
 	o.texcoord = float2(1, 0);
 	o.color = i[0].color;
 	stream.Append(o);

@@ -16,8 +16,9 @@ VS_OUT main(VS_IN i)
 {
 	VS_OUT o;
 
+	float4 t0 = 0.00392156886 * float4((float)(i.color & 255), (float2)((i.color >> int2(8, 16)) & 255), (float)(i.color >> 24));
 	o.sv_position = mul(float4(i.position, 1), worldViewProj);
-	o.color = 0.00392156886 * (float)(i.color >> 24) * (0.00392156886 * float4((float)(i.color & 255), (float2)((i.color >> int2(8, 16)) & 255), (float)(i.color >> 24)));
+	o.color = t0 * t0.w;
 
 	return o;
 }

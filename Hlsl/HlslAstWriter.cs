@@ -3775,6 +3775,7 @@ public class HlslAstWriter : HlslWriter
                     ?? SharedRoots(registerGroups, readers, recording, groupMatches)
                     ?? SharedInstruction(readers, recording, roots)
                     ?? ScatteredInstruction(readers, recording, roots)
+                    ?? LaneBesideItsVector(recording, grouped, roots)
                     ?? PackedDerivatives(readers, roots, named.Concat(assignments))
                     ?? DroppedHalfCast(readers, roots, named.Concat(assignments));
             if (occurrences == null)
@@ -4632,6 +4633,47 @@ public class HlslAstWriter : HlslWriter
             if ((saved >= RepeatedTextBudget || wholeAndPart || litLanes) && !(packedArithmetic && IsConstructorOnly(group)))
             {
                 return [group];
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Names a vector that one instruction combines with one of its own lanes,
+    /// broadcast: `t0 * t0.w` for fxc's `mul o1, r0.w, r0`, not the lane's
+    /// expression written again beside the vector holding it (packed_colour).
+    /// </summary>
+    private static List<HlslTreeNode[]> LaneBesideItsVector(
+        List<(HlslTreeNode[] Nodes, string Text)> recording,
+        HashSet<HlslTreeNode> grouped,
+        HashSet<HlslTreeNode> roots)
+    {
+        foreach ((HlslTreeNode[] nodes, _) in recording)
+        {
+            HlslTreeNode[] lanes = Broadcast(nodes);
+            if (lanes.Length < 2 || DistinctCount(lanes) != lanes.Length
+                || !lanes.All(node => node is Operation && IsNameable(node)
+                    && !roots.Contains(node) && !grouped.Contains(node)
+                    && !node.Outputs.Any(reader => reader is TempAssignmentNode)))
+            {
+                continue;
+            }
+            foreach (HlslTreeNode alone in lanes)
+            {
+                // Each lane read by one instruction's op beside the broadcast lane.
+                HlslTreeNode[] combined = [.. lanes.Select(lane => lane.Outputs.FirstOrDefault(reader =>
+                    reader is Operation { Inputs.Count: 2 } op
+                    && op.SourceInstruction != 0
+                    && (ReferenceEquals(op.Inputs[0], lane) && ReferenceEquals(op.Inputs[1], alone)
+                        || ReferenceEquals(op.Inputs[1], lane) && ReferenceEquals(op.Inputs[0], alone))))];
+                if (combined.All(op => op != null)
+                    && combined.Select(op => op.SourceInstruction).Distinct().Count() == 1
+                    && combined.Select(op => op.GetType()).Distinct().Count() == 1
+                    && recording.Any(r => Broadcast(r.Nodes) is [HlslTreeNode written]
+                        && ReferenceEquals(written, alone) && r.Text.Length >= RepeatedTextBudget))
+                {
+                    return [lanes];
+                }
             }
         }
         return null;

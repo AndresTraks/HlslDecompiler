@@ -5,7 +5,7 @@ groupshared int4 g0;
 [numthreads(4, 1, 1)]
 void main(uint3 sv_groupthreadid : SV_GroupThreadID)
 {
-	int t0 = sv_groupthreadid.x * 4;
+	uint t0 = sv_groupthreadid.x * 4;
 	g0[sv_groupthreadid.x] = 3 * sv_groupthreadid.x;
 	uint t1 = 12 - t0;
 	GroupMemoryBarrierWithGroupSync();

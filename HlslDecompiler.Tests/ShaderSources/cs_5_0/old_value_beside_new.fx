@@ -29,7 +29,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 			t3 = float2(s[t2.x], s[t2.y]);
 		} else {
 			int t6 = 3 * t2.y - 6;
-			int t4 = (uint)(0.166666672 * ((float)t6 - sqrt((float)(-12 * (t0.x - t2.x) + t6 * t6)) + 0.00100000005) + 1);
+			uint t4 = (uint)(0.166666672 * ((float)t6 - sqrt((float)(-12 * (t0.x - t2.x) + t6 * t6)) + 0.00100000005) + 1);
 			int t5 = t2.y - t4 - 1;
 			uint t7 = t5 - t4;
 			t2 = uint2(t0.x - t2.x - 3 * t5 * (t4 - 1), t5);
@@ -37,7 +37,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 				int t8 = t7 * -(t2.x / t7) + t2.x + t4;
 				int t9 = t2.x / t7 & 1 ? t8 : t4 - t8 + t2.y;
 				int t10 = (k * 2) - t9;
-				t3 = float2(s[t4 >= k ? k == 1 ? (k * 2) - t4 - 1 : (k * 2) - t4 : t4], s[t9 >= k ? k == 1 ? t10 - 1 : t10 : t9]);
+				t3 = float2(s[(int)t4 >= k ? k == 1 ? (k * 2) - t4 - 1 : (k * 2) - t4 : t4], s[t9 >= k ? k == 1 ? t10 - 1 : t10 : t9]);
 			} else {
 				t3 = 0.5;
 			}

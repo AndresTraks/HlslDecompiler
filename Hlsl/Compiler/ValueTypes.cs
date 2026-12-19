@@ -259,7 +259,9 @@ internal static class ValueTypes
             // udiv is the only integer divide; there is no signed opcode.
             case DivisionOperation or ModuloOperation when reader.ReadsIntegers == true:
                 return true;
-            case NegateOperation when IsIntegerValue(reader) == true:
+            // Not a negate only summed: `iadd r0.z, -r0.x, v` is a subtraction, which
+            // says nothing (a prefix sum's uint offset, `tid - offset`).
+            case NegateOperation when IsIntegerValue(reader) == true && !IsOnlySummed(reader):
                 return false;
             // asdouble has only uint overloads.
             case BitsToDoubleOperation:
@@ -288,7 +290,14 @@ internal static class ValueTypes
             or AddOperation or SubtractOperation or MultiplyOperation
             or ShiftLeftOperation
             or BitwiseAndOperation or BitwiseOrOperation or BitwiseXorOperation
-            or BitwiseNotOperation;
+            or BitwiseNotOperation
+            || reader is NegateOperation && IsOnlySummed(reader);
+    }
+
+    // A negate read only by adds: a subtraction, the same in either sign.
+    private static bool IsOnlySummed(HlslTreeNode negate)
+    {
+        return negate.Outputs.Count != 0 && negate.Outputs.All(reader => reader is AddOperation);
     }
 
     private static bool? MadeUnsigned(HlslTreeNode value)

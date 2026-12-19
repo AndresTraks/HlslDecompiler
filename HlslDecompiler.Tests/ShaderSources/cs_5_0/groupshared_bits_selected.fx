@@ -15,7 +15,7 @@ groupshared G0Element g0[64];
 void main(uint sv_groupindex : SV_GroupIndex)
 {
 	uint2 t0 = i[sv_groupindex + 64].zw;
-	int4 t1 = i[sv_groupindex];
+	uint4 t1 = i[sv_groupindex];
 	uint2 t2 = i[sv_groupindex + 64].yx;
 	int4 t3 = int4(t2.yx, t0) - t1;
 	int2 t4 = dot(t3.yxzw, t3.yxzw) > 7 ? t1.xy : t2.yx;

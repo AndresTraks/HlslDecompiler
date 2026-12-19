@@ -12,7 +12,7 @@ groupshared G0Element g0[64];
 [numthreads(64, 1, 1)]
 void main(uint sv_groupindex : SV_GroupIndex)
 {
-	int4 t0 = i[sv_groupindex];
+	uint4 t0 = i[sv_groupindex];
 	uint t1 = i[sv_groupindex + 128].x & 7;
 	uint4 t2 = i[sv_groupindex + 64];
 	if (t1 < 6) {

@@ -4508,8 +4508,7 @@ public class HlslAstWriter : HlslWriter
             }
             // Cost: its text, once per register past the first.
             int text = recording
-                .Where(r => r.Nodes.Length == group.Length
-                    && r.Nodes.Zip(group).All(pair => ReferenceEquals(pair.First, pair.Second)))
+                .Where(r => IsWrittenAs(r.Nodes, group))
                 .Select(r => r.Text.Length)
                 .DefaultIfEmpty(0)
                 .Max();
@@ -4521,12 +4520,24 @@ public class HlslAstWriter : HlslWriter
         return null;
     }
 
-    /// <summary>
-    /// Names a register's computed value that the statement writes again inside
-    /// another expression. In hull shaders any repeat counts, whatever its length:
-    /// fxc recomputes it in each fork/join phase. Elsewhere fxc reuses it, so only
-    /// a vector read a lane at a time is named.
-    /// </summary>
+    // The same nodes in the same order: a plain loop, as it runs over the whole
+    // recording for every register group on every naming round.
+    private static bool IsWrittenAs(HlslTreeNode[] nodes, HlslTreeNode[] group)
+    {
+        if (nodes.Length != group.Length)
+        {
+            return false;
+        }
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            if (!ReferenceEquals(nodes[i], group[i]))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// <summary>
     /// A root whose whole text is written again elsewhere in the statement, long
     /// enough to name: a domain shader's interpolated uv, returned and sampled at.
@@ -4549,8 +4560,7 @@ public class HlslAstWriter : HlslWriter
             {
                 continue;
             }
-            var written = recording.Where(r => r.Nodes.Length == group.Length
-                && r.Nodes.Zip(group).All(pair => ReferenceEquals(pair.First, pair.Second))).ToList();
+            var written = recording.Where(r => IsWrittenAs(r.Nodes, group)).ToList();
             if (written.Count > 1 && (written.Count - 1) * written[0].Text.Length >= RepeatedTextBudget)
             {
                 return group;
@@ -4559,6 +4569,12 @@ public class HlslAstWriter : HlslWriter
         return null;
     }
 
+    /// <summary>
+    /// Names a register's computed value that the statement writes again inside
+    /// another expression. In hull shaders any repeat counts, whatever its length:
+    /// fxc recomputes it in each fork/join phase. Elsewhere fxc reuses it, so only
+    /// a vector read a lane at a time is named.
+    /// </summary>
     private List<HlslTreeNode[]> RootReadAgain(
         IList<HlslTreeNode[]> registerGroups,
         List<(HlslTreeNode[] Nodes, string Text)> recording,
@@ -4573,8 +4589,7 @@ public class HlslAstWriter : HlslWriter
             {
                 continue;
             }
-            int written = recording.Count(r => r.Nodes.Length == group.Length
-                && r.Nodes.Zip(group).All(pair => ReferenceEquals(pair.First, pair.Second)));
+            int written = recording.Count(r => IsWrittenAs(r.Nodes, group));
             if (isHull && written > 1)
             {
                 return [group];
@@ -4596,8 +4611,7 @@ public class HlslAstWriter : HlslWriter
         List<(HlslTreeNode[] Nodes, string Text)> recording,
         List<HlslTreeNode[]> named)
     {
-        if (recording.Count(r => r.Nodes.Length == group.Length
-                && r.Nodes.Zip(group).All(pair => ReferenceEquals(pair.First, pair.Second))) != 1)
+        if (recording.Count(r => IsWrittenAs(r.Nodes, group)) != 1)
         {
             return false;
         }

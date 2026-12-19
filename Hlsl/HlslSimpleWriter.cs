@@ -4571,8 +4571,12 @@ public class HlslSimpleWriter : HlslWriter
                 {
                     int offset = registerKey.Number - decl.RegisterIndex;
                     int rows = decl.RegistersPerElement;
+                    // An offset past one element is the next element (`c6[a0.x]`
+                    // of float4x4s is row 2 of m[a0 / 4 + 1]).
                     string element = instruction.Params.HasRelativeAddressing(srcIndex)
-                        ? $"{GetRelativeAddressIndex(instruction, srcIndex)} / {rows}"
+                        ? offset / rows == 0
+                            ? $"{GetRelativeAddressIndex(instruction, srcIndex)} / {rows}"
+                            : $"{GetRelativeAddressIndex(instruction, srcIndex)} / {rows} + {offset / rows}"
                         : (offset / rows).ToString(_culture);
                     string matrix = RegisterState.MatrixRegisterName(
                         decl.TypeInfo, $"{decl.Name}[{element}]", offset % rows);

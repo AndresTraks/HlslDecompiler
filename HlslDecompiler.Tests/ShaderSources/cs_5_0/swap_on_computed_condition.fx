@@ -24,7 +24,7 @@ void main(uint sv_groupindex : SV_GroupIndex)
 			int t7 = t0.z;
 			int t8 = t0.y;
 			int t9 = t0.x;
-			int t4 = dot(t3.yxz, i[sv_groupindex + 192].yxz - t0.yxz);
+			int t4 = dot(t3, i[sv_groupindex + 192].xyz - t0.xyz);
 			bool t5 = (dot(t3, t3) * 32) < (uint)(63.4999886 * (float)t4) && t4 > 0;
 			t0 = t5 ? t2 : t0;
 			t2 = t5 ? uint4(t9, t8, t7, t6) : t2;
@@ -32,7 +32,7 @@ void main(uint sv_groupindex : SV_GroupIndex)
 			int t12 = t0.z;
 			int t13 = t0.y;
 			int t14 = t0.x;
-			int t10 = dot(t3.yxz, i[sv_groupindex + 192].yxz - t0.yxz);
+			int t10 = dot(t3, i[sv_groupindex + 192].xyz - t0.xyz);
 			bool t11 = (dot(t3, t3) * 32) < (uint)(63.4999886 * (float)t10) && t10 > 0;
 			t0.xyz = t11 ? t2.xyz : t0.xyz;
 			t2.xyz = t11 ? uint3(t14, t13, t12) : t2.xyz;

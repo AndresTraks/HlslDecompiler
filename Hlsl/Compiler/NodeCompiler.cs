@@ -1215,26 +1215,63 @@ public sealed class NodeCompiler
     // they are already in order or no single order works.
     private static int[] InLaneOrder(IList<HlslTreeNode> left, IList<HlslTreeNode> right)
     {
+        int?[] leftLanes = [.. left.Select(LaneOf)];
+        int?[] rightLanes = [.. right.Select(LaneOf)];
         if (left.Count < 2
-            || !left.Concat(right).All(n => n is IHasComponentIndex)
-            || left.Select(n => ((IHasComponentIndex)n).ComponentIndex).Distinct().Count() != left.Count
-            || right.Select(n => ((IHasComponentIndex)n).ComponentIndex).Distinct().Count() != right.Count)
+            || leftLanes.Concat(rightLanes).Any(lane => lane == null)
+            || leftLanes.Distinct().Count() != left.Count
+            || rightLanes.Distinct().Count() != right.Count)
         {
             return null;
         }
-        int[] order = [.. Enumerable.Range(0, right.Count).OrderBy(i => ((IHasComponentIndex)right[i]).ComponentIndex)];
+        int[] order = [.. Enumerable.Range(0, right.Count).OrderBy(i => rightLanes[i])];
         if (order.SequenceEqual(Enumerable.Range(0, right.Count)))
         {
             return null;
         }
         for (int i = 1; i < order.Length; i++)
         {
-            if (((IHasComponentIndex)left[order[i]]).ComponentIndex <= ((IHasComponentIndex)left[order[i - 1]]).ComponentIndex)
+            if (leftLanes[order[i]] <= leftLanes[order[i - 1]])
             {
                 return null;
             }
         }
         return order;
+    }
+
+    // The component a lane reads: its own, or that of every read under an
+    // elementwise operation (`a.y - b.y` is lane y).
+    private static int? LaneOf(HlslTreeNode node)
+    {
+        if (node is IHasComponentIndex component)
+        {
+            return component.ComponentIndex;
+        }
+        // A structured load's lane is the resource's component, past the element offset.
+        if (node is LoadStructuredNode { IsRaw: false, Value: IHasComponentIndex loaded } load)
+        {
+            return load.ElementByteOffset / 4 + loaded.ComponentIndex;
+        }
+        if (node is not (AddOperation or SubtractOperation or MultiplyOperation or NegateOperation
+            or AbsoluteOperation or MultiplyAddOperation or MinimumOperation or MaximumOperation))
+        {
+            return null;
+        }
+        int? lane = null;
+        foreach (HlslTreeNode input in node.Inputs)
+        {
+            if (input is ConstantNode)
+            {
+                continue;
+            }
+            int? inputLane = LaneOf(input);
+            if (inputLane == null || (lane != null && lane != inputLane))
+            {
+                return null;
+            }
+            lane = inputLane;
+        }
+        return lane;
     }
 
     // A shift left by one constant amount under 31 is written as a multiply.

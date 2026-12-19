@@ -80,7 +80,6 @@ reworded cs_5_0/table_read_past_split
 reworded cs_5_0/one_sided_value_read_in_else
 reworded cs_5_0/groupshared_bits_difference
 reworded cs_5_0/groupshared_bits_selected
-reworded cs_5_0/swap_on_computed_condition
 reworded cs_5_0/groupshared_float_beside_integers
 reworded cs_5_0/new_value_read_beside_old_in_one_statement
 reworded cs_5_0/loop_carried_float_and_flag_in_one_register

@@ -109,10 +109,15 @@ public class DotProduct2Template : IGroupTemplate
             // other side with a mov apiece, where a mul and a mad do.
             // A side whose lanes one vector-valued instruction wrote is still one
             // vector, so it may be arbitrary where the other side is one register.
+            // So may any lanes against one uniform vector, as they may on the
+            // other side: which side it lands on is fxc's operand order.
             bool sameVector = NodeGrouper.SameVectorInstruction(x, y);
+            bool againstUniform = _templateMatcher.IsUniformVector(a, b)
+                && !_templateMatcher.MayBeMatrixRows(x, y);
             if (!(IsPlainRead(x) && IsPlainRead(y) && !(IsLaneProduct(ax) && IsLaneProduct(by))
                     || _templateMatcher.AreFreeDots(x, y)
-                    || sameVector)
+                    || sameVector
+                    || againstUniform)
                 || IsTransposedGather(x, y))
             {
                 return null;

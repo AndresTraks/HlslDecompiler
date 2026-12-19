@@ -79,7 +79,10 @@ public class DotProduct3Template : IGroupTemplate
             }
             if (_templateMatcher.CanGroupComponents(y, z, allowMatrixColumn)
                 || _templateMatcher.AreFreeDots(x, y, z)
-                || NodeGrouper.SameVectorInstruction(x, y, z))
+                || NodeGrouper.SameVectorInstruction(x, y, z)
+                || _templateMatcher.IsUniformVector(a, b, c)
+                    && !_templateMatcher.MayBeMatrixRows(x, y, z)
+                    && !IsTransposedGather(x, y, z))
             {
                 return new DotProductContext(new GroupNode(a, b, c), new GroupNode(x, y, z));
             }

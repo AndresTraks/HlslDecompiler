@@ -1,4 +1,5 @@
-﻿using HlslDecompiler.Hlsl.FlowControl;
+﻿using HlslDecompiler.DirectXShaderModel;
+using HlslDecompiler.Hlsl.FlowControl;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -278,6 +279,37 @@ public class TemplateMatcher
     public bool AreFreeDots(params HlslTreeNode[] components)
     {
         return _nodeGrouper.AreFreeDots(components);
+    }
+
+    /// <summary>
+    /// Consecutive lanes of one uniform vector, in order, not a matrix's: a value
+    /// the shader dots with whatever it builds, so the other side of a dot over it
+    /// may be any lanes (distance_falloff's `dot(attenuation, float3(...))`).
+    /// </summary>
+    public bool IsUniformVector(params HlslTreeNode[] lanes)
+    {
+        if (lanes.Any(lane => lane is not RegisterInputNode))
+        {
+            return false;
+        }
+        RegisterInputNode[] registers = [.. lanes.Cast<RegisterInputNode>()];
+        RegisterKey key = registers[0].RegisterComponentKey.RegisterKey;
+        if (key is not (D3D9RegisterKey { Type: RegisterType.Const }
+            or D3D10RegisterKey { OperandType: OperandType.ConstantBuffer }))
+        {
+            return false;
+        }
+        for (int i = 1; i < registers.Length; i++)
+        {
+            if (!registers[i].RegisterComponentKey.RegisterKey.Equals(key)
+                || registers[i].RegisterComponentKey.ComponentIndex
+                    != registers[0].RegisterComponentKey.ComponentIndex + i
+                || _nodeGrouper.SharesMatrixColumnOrRow(registers[0], registers[i]))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     public bool SharesMatrixColumnOrRow(HlslTreeNode x, HlslTreeNode y)

@@ -4132,7 +4132,8 @@ public class HlslAstWriter : HlslWriter
         {
             HlslTreeNode[] group = [.. instruction.OrderBy(node => node.SourceComponent)];
             if (group.Any(node => node.Outputs.Any(reader => reader is TempAssignmentNode))
-                || group.Select(node => node.SourceComponent).Distinct().Count() != group.Length)
+                || group.Select(node => node.SourceComponent).Distinct().Count() != group.Length
+                || group.All(IsElementScaling))
             {
                 continue;
             }
@@ -4151,6 +4152,19 @@ public class HlslAstWriter : HlslWriter
             return [group];
         }
         return null;
+    }
+
+    /// <summary>
+    /// A shift or a multiply by a constant read only as a register index: an array
+    /// subscript drops it (`sk.joints[i.x]` for `ishl r1, v1, 2`), and fxc scales
+    /// again for free. Named, every subscript divides the name back.
+    /// </summary>
+    private static bool IsElementScaling(HlslTreeNode node)
+    {
+        return node is ShiftLeftOperation { Inputs: [_, ConstantNode] } or MultiplyOperation
+            && node.Inputs.Any(input => input is ConstantNode)
+            && node.Outputs.Count > 0
+            && node.Outputs.All(reader => reader is RelativeAddressNode address && address.Index == node);
     }
 
     /// <summary>

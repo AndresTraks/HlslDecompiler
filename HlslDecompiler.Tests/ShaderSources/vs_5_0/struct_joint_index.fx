@@ -25,7 +25,6 @@ struct VS_IN
 
 float4 main(VS_IN i) : SV_Position
 {
-	int4 t0 = i.joints * 4;
-	float3 t1 = mul(sk.joints[t0.x / 4].m, float4(i.position, 1)) * i.weights.x * sk.joints[t0.x / 4].weight + mul(sk.joints[t0.y / 4].m, float4(i.position, 1)) * i.weights.y * sk.joints[t0.y / 4].weight + mul(sk.joints[t0.z / 4].m, float4(i.position, 1)) * i.weights.z * sk.joints[t0.z / 4].weight + mul(sk.joints[t0.w / 4].m, float4(i.position, 1)) * i.weights.w * sk.joints[t0.w / 4].weight;
-	return mul(float4(t1, 1), vp) * sk.tint.w;
+	float3 t0 = mul(sk.joints[i.joints.x].m, float4(i.position, 1)) * i.weights.x * sk.joints[i.joints.x].weight + mul(sk.joints[i.joints.y].m, float4(i.position, 1)) * i.weights.y * sk.joints[i.joints.y].weight + mul(sk.joints[i.joints.z].m, float4(i.position, 1)) * i.weights.z * sk.joints[i.joints.z].weight + mul(sk.joints[i.joints.w].m, float4(i.position, 1)) * i.weights.w * sk.joints[i.joints.w].weight;
+	return mul(float4(t0, 1), vp) * sk.tint.w;
 }

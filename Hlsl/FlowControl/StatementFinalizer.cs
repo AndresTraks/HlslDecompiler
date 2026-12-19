@@ -665,6 +665,12 @@ public class StatementFinalizer
             if (ifStatement.FalseBody != null)
             {
                 RemoveUnusedAssignments(ifStatement.FalseBody);
+                if (ifStatement.IsZeroElse && ifStatement.FalseBody.All(statement =>
+                    statement.Outputs.All(output => statement.Inputs.TryGetValue(output.Key, out HlslTreeNode input)
+                        && ReferenceEquals(input, output.Value))))
+                {
+                    ifStatement.FalseBody = null;
+                }
             }
         }
         else if (statements[i] is LoopStatement loopStatement)

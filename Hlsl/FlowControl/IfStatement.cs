@@ -16,6 +16,12 @@ public class IfStatement : IStatement
     public bool HasBranchAttribute { get; init; }
 
     public bool IsTrueParsed { get; set; } = false;
+
+    /// <summary>
+    /// The else holds only the zero an `if_nz` register holds where the body is
+    /// skipped; dropped where nothing reads it.
+    /// </summary>
+    public bool IsZeroElse { get; set; }
     public bool IsParsed { get; set; } = false;
 
     public IfStatement(HlslTreeNode[] comparison, IDictionary<RegisterComponentKey, HlslTreeNode> inputs)

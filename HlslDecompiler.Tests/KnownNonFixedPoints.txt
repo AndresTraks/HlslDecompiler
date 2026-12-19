@@ -92,7 +92,6 @@ reordered cs_5_0/resource_array_elements_bound_apart
 reworded ps_5_0/float_immediate_into_integer_variable
 reworded ps_5_0/integer_bits_beside_float_constants
 reworded ps_5_0/structured_matrix_rows_swizzled
-reworded cs_5_0/condition_register_reused_for_value
 reworded cs_5_0/double_words_loaded_apart
 reworded cs_5_0/row_major_structured_matrices
 reworded cs_5_0/structured_matrix_element_stored

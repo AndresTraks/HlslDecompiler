@@ -42,11 +42,11 @@ public class RoundTripCostTests
         ["cs_5_0/condition_register_reused_for_value"] = (13,
             "Two instructions, an else that moves 0. The original leaves the value "
             + "unset where the condition was false, so the register keeps the "
-            + "condition's mask, which is 0 there. The decompilation holds the mask "
-            + "in an int and writes the value's bits over it; fxc does not know the "
-            + "mask is 0 on the other path and writes it again. The fixture is for "
-            + "the value: it was written to a variable of its own and the store "
-            + "read the condition instead."),
+            + "condition's mask, which is 0 there. The decompilation writes that 0 "
+            + "in an else, as its own compile does; fxc does not see the mask is 0 "
+            + "on that path and moves it. The fixture is for the value: it was "
+            + "written to a variable of its own and the store read the condition "
+            + "instead."),
         ["cs_5_0/one_sided_value_read_in_else"] = (53,
             "Three instructions, in the flow and the rotation's channel selects. "
             + "The original's second if is `if_z c … else … endif` after "

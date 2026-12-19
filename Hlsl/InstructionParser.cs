@@ -2037,8 +2037,19 @@ public class InstructionParser
     {
         HlslTreeNode condition = GetConditionNode(instruction);
         WriteUnwrittenBranchTemps();
-        InsertStatement(new IfStatement([condition], ActiveOutputs));
+        var ifStatement = new IfStatement([condition], ActiveOutputs);
+        if (instruction.TestNonZero && instruction.GetParamRegisterKey(0).IsTempRegister
+            && GetRelativeInput(instruction, 0, 0) == null)
+        {
+            var tested = new RegisterComponentKey(
+                instruction.GetParamRegisterKey(0), instruction.GetSourceSwizzleComponents(0)[0]);
+            _zeroWhenSkipped[ifStatement] = (tested, GetActiveOutput(tested));
+        }
+        InsertStatement(ifStatement);
     }
+
+    // The value an `if_nz` tests: where its body is skipped, the register holds 0.
+    private readonly Dictionary<IfStatement, (RegisterComponentKey Key, HlslTreeNode Value)> _zeroWhenSkipped = [];
 
     /// <summary>
     /// Gives a temp the if writes but nothing wrote before it its never-written
@@ -2261,6 +2272,20 @@ public class InstructionParser
 
         // A branch may be empty (fxc's continue is an if with an empty true branch).
         var trueOutputs = BranchOutputs(ifStatement.TrueBody);
+        // The tested register overwritten in the body (`if_nz r0.x` then `ld r0.x`):
+        // skipped, it holds 0, not the condition's mask. That is the else's write.
+        if (ifStatement.FalseBody == null
+            && _zeroWhenSkipped.TryGetValue(ifStatement, out var tested)
+            && trueOutputs.TryGetValue(tested.Key, out HlslTreeNode written)
+            && !ReferenceEquals(written, tested.Value)
+            && ifStatement.Outputs.TryGetValue(tested.Key, out HlslTreeNode before)
+            && ReferenceEquals(before, tested.Value))
+        {
+            var zero = new AssignmentStatement(ifStatement.Outputs);
+            zero.Outputs[tested.Key] = new ConstantNode(0);
+            ifStatement.FalseBody = [zero];
+            ifStatement.IsZeroElse = true;
+        }
         var falseOutputs = BranchOutputs(ifStatement.FalseBody);
 
         foreach (var trueOutput in trueOutputs)

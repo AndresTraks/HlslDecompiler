@@ -3738,6 +3738,12 @@ public class HlslAstWriter : HlslWriter
             // A repeat is the same nodes, up to equal constants (templates build one per match).
             HlslTreeNode[] candidate = recording
                 .GroupBy(r => new NodeList(Broadcast(r.Nodes)))
+                // A load fxc made twice, whose twin writes the same text, is left
+                // for TextRepeats to name with it: named alone first, it became
+                // `uint t7 = t5;` once its twin took the name.
+                .Where(g => !(g.Key.Nodes.All(node => node is LoadStructuredNode)
+                    && recording.Any(r => r.Text == g.First().Text
+                        && !new NodeList(Broadcast(r.Nodes)).Equals(g.Key))))
                 .Select(g => (g.Key.Nodes, Repeated: (g.Count() - 1) * g.First().Text.Length))
                 .Where(r => r.Repeated >= RepeatedTextBudget)
                 .Where(r => r.Nodes.All(n => IsNameable(n) && !roots.Contains(n) && !grouped.Contains(n)))

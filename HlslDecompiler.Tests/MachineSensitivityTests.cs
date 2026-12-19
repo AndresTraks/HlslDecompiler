@@ -24,7 +24,7 @@ public class MachineSensitivityTests
     {
         string source = File.ReadAllText(
             Goldens.PathOf(Path.Combine("ShaderSources", "cs_5_0", "nested_struct_name.fx")));
-        AssertDiffers(source, source.Replace("t7 > 1", "t7 > 2"));
+        AssertDiffers(source, source.Replace("t5 > 1", "t5 > 2"));
     }
 
     private const string StructConstant =

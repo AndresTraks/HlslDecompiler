@@ -804,6 +804,15 @@ public sealed class NodeCompiler
         return node is AddOperation or SubtractOperation;
     }
 
+    // Lanes a template writes as one call over a sum of products: cross, reflect.
+    private bool IsWrittenAsCall(IEnumerable<HlslTreeNode> lanes)
+    {
+        List<HlslTreeNode> list = [.. lanes];
+        return list.Count > 1
+            && (_nodeGrouper.CrossProductGrouper.TryGetContext(list) != null
+                || _nodeGrouper.ReflectGrouper.TryGetContext(list) != null);
+    }
+
     private static bool IsSumOrMad(HlslTreeNode node)
     {
         return IsSum(node) || node is MultiplyAddOperation;
@@ -2855,10 +2864,14 @@ public sealed class NodeCompiler
                     var addend1 = components.Select(g => g.Inputs[0]);
                     var addend2 = components.Select(g => g.Inputs[1]);
                     bool decided = true;
+                    // A sum written as one call, `cross(a, b)`, needs no brackets: it
+                    // is no sum for the order either.
+                    bool sum1 = IsSumOrMad(addend1.First()) && !IsWrittenAsCall(addend1);
+                    bool sum2 = IsSumOrMad(addend2.First()) && !IsWrittenAsCall(addend2);
                     // The sum goes first: `b + c + a` keeps the order `a + (b + c)`
                     // computed, unlike `a + b + c`. A mad is a sum too, and second it
                     // needs brackets (gbuffer_write).
-                    if (IsSumOrMad(addend2.First()) && !IsSumOrMad(addend1.First()))
+                    if (sum2 && !sum1)
                     {
                         (addend1, addend2) = (addend2, addend1);
                     }
@@ -2879,7 +2892,7 @@ public sealed class NodeCompiler
                     }
                     else
                     {
-                        decided = IsSumOrMad(addend1.First()) || IsSumOrMad(addend2.First())
+                        decided = sum1 || sum2
                             || (_assignedVariables != null
                                 && addend1.Concat(addend2).Any(_assignedVariables.Contains)
                                 && _compileDepth == _topDepth);
@@ -2941,7 +2954,7 @@ public sealed class NodeCompiler
                     }
                     return string.Format("{0} + {1}",
                         leftText,
-                        IsSum(addend2.First()) ? $"({right})" : right);
+                        IsSum(addend2.First()) && !IsOneCall(right) ? $"({right})" : right);
                 }
 
             case SubtractOperation _:

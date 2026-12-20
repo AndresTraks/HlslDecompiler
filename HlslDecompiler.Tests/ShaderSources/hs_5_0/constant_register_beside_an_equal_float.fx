@@ -47,11 +47,11 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch)
 	float t10 = dot(patch[2 < 2 ? -1 : 2].position - patch[t9].position, patch[t9].normal);
 	int t11 = 3 < 2 ? 3 : 2;
 	float t12 = dot(patch[3 < 2 ? -2 : 1].position - patch[t11].position, patch[t11].normal);
-	float3 t13 = patch[0].normal + patch[1].normal;
+	float3 t13 = patch[1].normal + patch[0].normal;
 	float t14 = 2 * dot(t2, t13) / dot(t2, t2);
-	float3 t15 = patch[1].normal + patch[2].normal;
+	float3 t15 = patch[2].normal + patch[1].normal;
 	float t16 = 2 * dot(t3, t15) / dot(t3, t3);
-	float3 t17 = patch[2].normal + patch[0].normal;
+	float3 t17 = patch[0].normal + patch[2].normal;
 	float t18 = 2 * dot(t4, t17) / dot(t4, t4);
 	int2 t19 = int2(-1, 2);
 	o.edges[0] = Factor;

@@ -19,9 +19,9 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch, OutputPatch<HS_OUT, 6> opatch)
 {
 	HS_CONST o;
 
-	float t0 = opatch[3].w + opatch[0].w;
-	float t1 = opatch[4].w + opatch[1].w;
-	float t2 = opatch[5].w + opatch[2].w;
+	float t0 = opatch[0].w + opatch[3].w;
+	float t1 = opatch[1].w + opatch[4].w;
+	float t2 = opatch[2].w + opatch[5].w;
 	o.edges[0] = t0;
 	o.edges[1] = t1;
 	o.edges[2] = t2;

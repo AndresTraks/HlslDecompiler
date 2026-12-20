@@ -21,10 +21,6 @@ reworded cs_5_0/branch_join_fraction
 reworded cs_5_0/joined_lane_read_after_write
 reworded cs_5_0/loop_flag_declared_before
 reordered cs_5_0/old_value_beside_new
-reworded hs_5_0/output_patch_index
-reworded hs_5_0/quad_packed_weight
-reworded hs_5_0/split_control_points
-reworded hs_5_0/patch_constant_array_join
 reworded ps_3_0/if_else_in_loop
 reworded ps_3_0/if_nested
 reworded ps_3_0/loop_counter_reuse
@@ -58,7 +54,6 @@ reworded cs_5_0/groupshared_bits_selected
 reworded cs_5_0/groupshared_float_beside_integers
 reworded cs_5_0/new_value_read_beside_old_in_one_statement
 reworded cs_5_0/loop_carried_float_and_flag_in_one_register
-reordered hs_5_0/constant_register_beside_an_equal_float
 reordered cs_5_0/resource_array_elements_bound_apart
 reworded ps_5_0/float_immediate_into_integer_variable
 reworded ps_5_0/integer_bits_beside_float_constants
@@ -68,7 +63,6 @@ reworded cs_5_0/row_major_structured_matrices
 reworded cs_5_0/structured_matrix_element_stored
 reworded cs_5_0/carry_of_unsigned_add
 reworded ps_5_0/call_switch_case_returning_early
-reordered hs_5_0/fork_instances_scale_their_own_factor
 reworded ps_5_0/pcf_offsets_by_signed_texel
 reordered ps_5_0/fxaa_corner_offsets
 reworded ps_5_0/ssao_unrolled_kernel

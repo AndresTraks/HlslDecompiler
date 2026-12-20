@@ -3964,6 +3964,10 @@ public class InstructionParser
             case D3D10Opcode.CheckAccessFullyMapped:
                 {
                     HlslTreeNode[] inputs = GetInputs(instruction, componentIndex);
+                    if (ReadsTwoControlPoints(instruction))
+                    {
+                        (inputs[0], inputs[1]) = (inputs[1], inputs[0]);
+                    }
                     switch (instruction.Opcode)
                     {
                         case D3D10Opcode.Add:
@@ -4935,6 +4939,43 @@ public class InstructionParser
         }
         return new RelativeAddressNode(
             new RegisterComponentKey(registerKey, swizzle[componentIndex]), index);
+    }
+
+    /// <summary>
+    /// An add, mul, min or max of one field of two control points, `add r0.x,
+    /// vicp[1][0].x, vicp[0][0].x`: fxc writes the operands of `patch[0].a +
+    /// patch[1].a` the other way round, as it does for every such pair, in the
+    /// patch constant phases and the control point phase, and with computed points
+    /// too. Read back swapped, the text compiles to the same instruction; in fxc's
+    /// order, a round trip flips it each time. Not two fields: fxc keeps those.
+    /// </summary>
+    private bool ReadsTwoControlPoints(D3D10Instruction instruction)
+    {
+        if (instruction.Opcode is not (D3D10Opcode.Add or D3D10Opcode.Mul or D3D10Opcode.Max or D3D10Opcode.Min)
+            || _shaderModel.Type != ShaderType.Hull)
+        {
+            return false;
+        }
+        (long Field, (OperandType, int, byte, long) Point)? Read(int operandIndex)
+        {
+            if (instruction.GetOperandType(operandIndex)
+                is not (OperandType.InputControlPoint or OperandType.OutputControlPoint or OperandType.Input))
+            {
+                return null;
+            }
+            var indices = instruction.OperandTokens.GetOperandIndices(operandIndex);
+            if (indices.Length != 2 || indices[1].IsRelative)
+            {
+                return null;
+            }
+            (OperandType, int, byte) relative = indices[0].IsRelative
+                ? instruction.OperandTokens.GetRelativeIndexOperand(operandIndex, 0)
+                : (OperandType.Immediate32, -1, (byte)0);
+            return (indices[1].Immediate,
+                (relative.Item1, relative.Item2, relative.Item3, indices[0].Immediate));
+        }
+        return Read(1) is var (firstField, firstPoint) && Read(2) is var (secondField, secondPoint)
+            && firstField == secondField && firstPoint != secondPoint;
     }
 
     // vpc[r0.x + 4]: a dcl_indexrange patch constant array read at a computed

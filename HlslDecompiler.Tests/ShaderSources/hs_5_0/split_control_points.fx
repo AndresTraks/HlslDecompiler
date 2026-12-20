@@ -56,8 +56,8 @@ HS_OUT main(InputPatch<HS_IN, 3> patch, uint sv_outputcontrolpointid : SV_Output
 	} else {
 		uint t0 = (sv_outputcontrolpointid - 2) % 3;
 		int t1 = sv_outputcontrolpointid - 3;
-		o.position = 0.5 * (patch[t0].position + patch[t1].position);
-		o.normal = normalize(patch[t0].normal + patch[t1].normal);
+		o.position = 0.5 * (patch[t1].position + patch[t0].position);
+		o.normal = normalize(patch[t1].normal + patch[t0].normal);
 	}
 
 	return o;

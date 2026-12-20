@@ -172,6 +172,11 @@ internal static class ValueTypes
             {
                 marked.Push(address);
             }
+            // A buffer's element (`bones[3 * index]`): its one address lane.
+            else if (node is ResourceLoadNode load && load.Address.Count() == 1)
+            {
+                marked.Push(load.Address.First());
+            }
             foreach (HlslTreeNode next in node.Inputs.Concat(node.Outputs))
             {
                 pending.Push(next);
@@ -184,8 +189,18 @@ internal static class ValueTypes
             {
                 continue;
             }
+            bool isBitwise = node is BitwiseAndOperation or BitwiseOrOperation or BitwiseXorOperation
+                or BitwiseNotOperation;
             foreach (HlslTreeNode input in node.Inputs)
             {
+                // A select masked in is no part of the number: fxc indexes a vector
+                // input by a loop counter with selects of it masked together
+                // (`movc r3.z, r2.y, 0, r1.y`, `and r2, r3, v2`), and the counter,
+                // compared signed, would be taken for an index.
+                if (isBitwise && input is MoveConditionalOperation)
+                {
+                    continue;
+                }
                 if (input != null && IsSignNeutral(node, input))
                 {
                     marked.Push(input);

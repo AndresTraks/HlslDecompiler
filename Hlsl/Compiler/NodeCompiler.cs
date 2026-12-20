@@ -2113,7 +2113,9 @@ public sealed class NodeCompiler
     private bool IsFloatTypedLoad(IEnumerable<HlslTreeNode> operand, bool inIntegers) =>
         inIntegers && operand.All(a => a is LoadStructuredNode && IsFloatValued(a));
 
-    private string CompileIntegerOperand(IEnumerable<HlslTreeNode> components)
+    // reinterpretUnsigned: a float's bits go in as asuint, for a bitwise operand
+    // of a uint, where asint would make a mixed int and uint expression.
+    private string CompileIntegerOperand(IEnumerable<HlslTreeNode> components, bool reinterpretUnsigned = false)
     {
         List<HlslTreeNode> list = components.ToList();
         // A condition as an integer is its mask; asint takes no bool.
@@ -2123,7 +2125,7 @@ public sealed class NodeCompiler
         }
         if (IsFloatValued(list[0]))
         {
-            return $"asint({AtFullPrecision(list, Compile(list))})";
+            return $"{(reinterpretUnsigned ? "asuint" : "asint")}({AtFullPrecision(list, Compile(list))})";
         }
         // A select's float branch is bits here too.
         bool wasAssigningToInteger = _assigningToInteger;
@@ -3081,8 +3083,8 @@ public sealed class NodeCompiler
                     };
                     var operand1 = components.Select(g => g.Inputs[0]);
                     var operand2 = components.Select(g => g.Inputs[1]);
-                    string text1 = CompileIntegerOperand(operand1);
-                    string text2 = CompileIntegerOperand(operand2);
+                    string text1 = CompileIntegerOperand(operand1, _assigningToUnsigned);
+                    string text2 = CompileIntegerOperand(operand2, _assigningToUnsigned);
                     // An accumulation names its variable first, `t1 = t1 | bit`; other
                     // operands go in canonical order, since fxc's schedule varies.
                     bool accumulates = _compileDepth == _topDepth && _assignedVariables != null;
@@ -4391,6 +4393,24 @@ public sealed class NodeCompiler
             ?? (_registers.RegisterDeclarations.TryGetValue(vertexKey, out RegisterDeclaration element)
                 ? element
                 : null);
+    }
+
+    /// <summary>
+    /// As <see cref="CompileAsInteger(IEnumerable{HlslTreeNode})"/>, into a
+    /// destination of the given signedness: its constructors and literals are.
+    /// </summary>
+    public string CompileAsInteger(IEnumerable<HlslTreeNode> group, bool unsigned)
+    {
+        bool wasAssigningToUnsigned = _assigningToUnsigned;
+        _assigningToUnsigned = unsigned;
+        try
+        {
+            return CompileAsInteger(group);
+        }
+        finally
+        {
+            _assigningToUnsigned = wasAssigningToUnsigned;
+        }
     }
 
     public string CompileAsInteger(IEnumerable<HlslTreeNode> group)

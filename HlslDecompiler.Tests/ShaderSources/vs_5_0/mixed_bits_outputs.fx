@@ -20,7 +20,7 @@ VS_OUT main(VS_IN i)
 
 	o.sv_position = mul(i.position, m);
 	o.id = 3 * i.sv_vertexid + 1;
-	o.b = i.position.x > 0 ? asint(i.position.y) : i.sv_vertexid;
+	o.b = i.position.x > 0 ? asuint(i.position.y) : i.sv_vertexid;
 	o.f = asfloat(i.sv_vertexid | 1065353216);
 
 	return o;

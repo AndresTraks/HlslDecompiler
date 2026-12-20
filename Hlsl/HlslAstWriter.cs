@@ -1599,7 +1599,8 @@ public class HlslAstWriter : HlslWriter
     /// The value a store writes. A store copies bits, so a float into integers
     /// goes in as asuint(f), not converted. Null means the destination type is unknown.
     /// </summary>
-    private string CompileStoredValue(HlslTreeNode[] values, bool? destinationHoldsIntegers)
+    private string CompileStoredValue(HlslTreeNode[] values, bool? destinationHoldsIntegers,
+        bool destinationUnsigned = false)
     {
         // A select of integers into floats: its bits. The type pass records nothing
         // for a select of variables, and as a float context it would convert its
@@ -1617,7 +1618,9 @@ public class HlslAstWriter : HlslWriter
             // would have converted with utof had the number been meant.
             return destinationHoldsIntegers == false && !values.All(v => v is ConstantNode)
                 ? $"asfloat({_compiler.CompileAsInteger(values)})"
-                : _compiler.CompileAsInteger(values);
+                : destinationUnsigned
+                    ? _compiler.CompileAsInteger(values, unsigned: true)
+                    : _compiler.CompileAsInteger(values);
         }
         // A literal into integers is its bits: as a float, a small integer's bits
         // are a denormal its literal loses.
@@ -1777,7 +1780,10 @@ public class HlslAstWriter : HlslWriter
             ? CreateIntegerOperandAnalysis().IsIntegerThreadGroupSharedMemory(bufferKey.Number)
             // A computed offset lands in its array member.
             : _registers.IsIntegerStructuredMember(bufferKey, storeStructured.MemberByteOffset);
-        compiledValue = CompileStoredValue(storedValues, holdsIntegers);
+        // A uint member's constructor and literals are uint's: `uint2(t1, ...)`.
+        bool holdsUnsigned = bufferKey is not D3D10RegisterKey { OperandType: OperandType.ThreadGroupSharedMemory }
+            && _registers.IsUnsignedStructuredMember(bufferKey, storeStructured.MemberByteOffset) == true;
+        compiledValue = CompileStoredValue(storedValues, holdsIntegers, holdsUnsigned);
         // An array member indexed by a variable: the offset is computed.
         if (_compiler.CompileDynamicMember(bufferKey, $"{compiledDestination}[{compiledAddress}]",
             byteOffset, storeStructured.MemberByteOffset, storeStructured.Components) is string dynamicMember)
@@ -2729,8 +2735,9 @@ public class HlslAstWriter : HlslWriter
                 return mixed;
             }
         }
+        // A uint output's constructor is a uint's: `uint2(...)`, not `int2(...)`.
         return declaration.IsInteger
-            ? _compiler.CompileAsInteger(values)
+            ? _compiler.CompileAsInteger(values, unsigned: declaration.ComponentType == 1)
             : _compiler.CompileAsFloat(values);
     }
 

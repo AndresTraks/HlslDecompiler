@@ -34,5 +34,5 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	int t6 = g0[sv_groupindex ^ 1].m4.x;
 	float t7 = 0.5 * asfloat(t6) + 1;
 	uint4 t8 = uint4(g0[sv_groupindex & 31].m4.y, g0[sv_groupindex & 31].m4.z, g0[sv_groupindex & 31].m4.w, g0[sv_groupindex & 31].m8);
-	o[sv_groupindex] = asint(t7) ^ (3 * t8 ^ g0[sv_groupindex & 31].m0);
+	o[sv_groupindex] = asuint(t7) ^ (3 * t8 ^ g0[sv_groupindex & 31].m0);
 }

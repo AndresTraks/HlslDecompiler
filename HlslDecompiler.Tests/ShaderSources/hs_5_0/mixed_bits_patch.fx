@@ -22,7 +22,7 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch, uint sv_primitiveid : SV_Primitiv
 	HS_CONST o;
 
 	o.edges[0] = asfloat(patch[0].id);
-	o.bits = patch[2].pos.x > 0 ? asint(patch[2].pos.y) : sv_primitiveid;
+	o.bits = patch[2].pos.x > 0 ? asuint(patch[2].pos.y) : sv_primitiveid;
 	o.edges[1] = asfloat(patch[0].id);
 	o.edges[2] = asfloat(patch[0].id);
 	o.inside = (float)patch[1].id;
@@ -40,7 +40,7 @@ HS_OUT main(InputPatch<HS_IN, 3> patch, uint sv_outputcontrolpointid : SV_Output
 	HS_OUT o;
 
 	o.pos = patch[sv_outputcontrolpointid].pos;
-	o.id = patch[sv_outputcontrolpointid].pos.w > 0 ? asint(patch[sv_outputcontrolpointid].pos.z) : sv_outputcontrolpointid + patch[sv_outputcontrolpointid].id;
+	o.id = patch[sv_outputcontrolpointid].pos.w > 0 ? asuint(patch[sv_outputcontrolpointid].pos.z) : sv_outputcontrolpointid + patch[sv_outputcontrolpointid].id;
 
 	return o;
 }

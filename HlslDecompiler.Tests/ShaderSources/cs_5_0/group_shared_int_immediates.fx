@@ -17,5 +17,5 @@ void main(CS_IN i)
 		g0[2] = 2139095041;
 	}
 	GroupMemoryBarrierWithGroupSync();
-	output[i.sv_dispatchthreadid.x] = int3(i.sv_dispatchthreadid.x + g0[0], i.sv_dispatchthreadid.x * g0[1], i.sv_dispatchthreadid.x ^ g0[2]);
+	output[i.sv_dispatchthreadid.x] = uint3(i.sv_dispatchthreadid.x + g0[0], i.sv_dispatchthreadid.x * g0[1], i.sv_dispatchthreadid.x ^ g0[2]);
 }

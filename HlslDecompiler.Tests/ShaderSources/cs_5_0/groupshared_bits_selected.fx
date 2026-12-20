@@ -24,5 +24,5 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	g0[sv_groupindex].m0 = i[sv_groupindex + 128].x > 5 ? int4(t4, dot(t3.yxzw, t3.yxzw) > 7 ? t1.zw : t0) : int4(t2.yx, t0);
 	GroupMemoryBarrierWithGroupSync();
 	uint4 t5 = uint4(g0[sv_groupindex ^ 1].m4.y, g0[sv_groupindex ^ 1].m4.z, g0[sv_groupindex ^ 1].m4.w, g0[sv_groupindex ^ 1].m8);
-	o[sv_groupindex] = (t5 ^ 3 * g0[sv_groupindex ^ 2].m0) ^ asint(3 * f[sv_groupindex] + 1);
+	o[sv_groupindex] = (t5 ^ 3 * g0[sv_groupindex ^ 2].m0) ^ asuint(3 * f[sv_groupindex] + 1);
 }

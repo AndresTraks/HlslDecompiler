@@ -16,8 +16,8 @@ PS_OUT main(PS_IN i)
 	PS_OUT o;
 
 	o.sv_target = i.c;
-	o.sv_coverage = i.c.y > 0.5 ? 15 : asint(i.c.z);
-	o.sv_stencilref = asint(i.c.x) & 255;
+	o.sv_coverage = i.c.y > 0.5 ? 15 : asuint(i.c.z);
+	o.sv_stencilref = asuint(i.c.x) & 255;
 
 	return o;
 }

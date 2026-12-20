@@ -15,5 +15,5 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	structured.GetDimensions(t2.x, t2.y);
 	uint t3;
 	typed.GetDimensions(t3);
-	sizes[sv_dispatchthreadid.x] = int4(t3, t2.x, t1, t0);
+	sizes[sv_dispatchthreadid.x] = uint4(t3, t2.x, t1, t0);
 }

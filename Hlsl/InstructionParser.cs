@@ -857,7 +857,8 @@ public class InstructionParser
                             ? null
                             : GetInputs(instruction, 1)[first];
                         // As the resource holds it: a byte address buffer's atomics take
-                        // only uint, a structured member is as declared.
+                        // only uint, a typed view's are its texel type, a structured
+                        // member is as declared.
                         TempVariableNode original = keepsOriginal
                             ? new TempVariableNode
                             {
@@ -865,6 +866,7 @@ public class InstructionParser
                                 VariableSize = 1,
                                 IsUnsigned = !IsGroupSharedResource(instruction, first)
                                     && (_registerState.IsRawResource(resourceKey.RegisterKey)
+                                        || IsUnsignedTypedUav(resourceKey.RegisterKey)
                                         || elementByteOffset is ConstantNode { IntegerValue: int memberOffset }
                                             && _registerState.IsUnsignedStructuredMember(
                                                 resourceKey.RegisterKey, memberOffset) == true),
@@ -4316,6 +4318,15 @@ public class InstructionParser
             IsIntegerTexel = definition?.IsIntegerReturnType,
             IsUnsignedTexel = definition?.ResourceReturnType == D3DResourceReturnType.UInt,
         };
+    }
+
+    // A RWTexture or RWBuffer of uint.
+    private bool IsUnsignedTypedUav(RegisterKey resourceKey)
+    {
+        return resourceKey is D3D10RegisterKey { OperandType: OperandType.UnorderedAccessView }
+            && _registerState.ResourceDefinitions.Any(d => d.ShaderInputType == D3DShaderInputType.UavRWTyped
+                && d.BindPoint == resourceKey.Number
+                && d.ResourceReturnType == D3DResourceReturnType.UInt);
     }
 
     /// <summary>

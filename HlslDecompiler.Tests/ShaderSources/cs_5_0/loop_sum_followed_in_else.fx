@@ -15,5 +15,5 @@ void main(uint sv_groupindex : SV_GroupIndex)
 		}
 		t0.y = 6;
 	}
-	o[sv_groupindex] = int4(t0, 0, 0);
+	o[sv_groupindex] = uint4(t0, 0, 0);
 }

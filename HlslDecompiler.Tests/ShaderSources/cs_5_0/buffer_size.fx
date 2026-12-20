@@ -9,5 +9,5 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	raw.GetDimensions(t0);
 	uint2 t1;
 	source.GetDimensions(t1.x, t1.y);
-	output[sv_dispatchthreadid.x] = int2(t1.x + 16, t0);
+	output[sv_dispatchthreadid.x] = uint2(t1.x + 16, t0);
 }

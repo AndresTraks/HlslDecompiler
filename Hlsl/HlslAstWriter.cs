@@ -5182,7 +5182,32 @@ public class HlslAstWriter : HlslWriter
         string together = _compiler.Measure([group]).Recording[^1].Text;
         return !System.Text.RegularExpressions.Regex.IsMatch(together, @"\b(float|int|uint|half|double|bool)[234]\(")
             && !(withRoots && System.Text.RegularExpressions.Regex.IsMatch(together, @"^[A-Za-z_]\w*(\.[xyzw]+)?$"))
-            && ReadsWholeVectors(together);
+            && (ReadsWholeVectors(together) || PairsLanesOfOneName(together));
+    }
+
+    /// <summary>
+    /// Whether every shuffled swizzle in the text is of one temp variable, each
+    /// lane of it read once: a reduction pairing a vector's lanes, `min(t6.xz,
+    /// t6.yw)` for fxc's `min r2.xy, r1.yw, r1.xz`, not scalars of their own fxc
+    /// packed into one register.
+    /// </summary>
+    private bool PairsLanesOfOneName(string text)
+    {
+        var matches = System.Text.RegularExpressions.Regex.Matches(text, @"(?<![\w.])(\w+)\.([xyzw]{2,4})\b");
+        // Two halves at least: one shuffled read is a packing, not a pairing.
+        if (matches.Count < 2)
+        {
+            return false;
+        }
+        string prefix = _registers.TemporaryPrefix;
+        string name = matches[0].Groups[1].Value;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(name, $"^{prefix}\\d+$")
+            || matches.Any(m => m.Groups[1].Value != name))
+        {
+            return false;
+        }
+        string lanes = string.Concat(matches.Select(m => m.Groups[2].Value));
+        return lanes.Distinct().Count() == lanes.Length;
     }
 
     /// <summary>

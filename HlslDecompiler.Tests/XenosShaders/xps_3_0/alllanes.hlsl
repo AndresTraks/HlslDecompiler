@@ -1,7 +1,9 @@
 float4 main(float4 texcoord : TEXCOORD) : COLOR
 {
 	float4 t0 = -step(0, texcoord) * step(texcoord, 0) + 1;
-	float t1 = max(max(-t0.x, -t0.z), max(-t0.y, -t0.w));
-	float t2 = max(max(t0.x, t0.z), max(t0.y, t0.w)) == 0 ? 0 : 0.5;
-	return t1 == 0 ? t2 : 1;
+	float2 t1 = max(t0.xy, t0.zw);
+	float t2 = max(t1.x, t1.y) == 0 ? 0 : 0.5;
+	float2 t3 = max(-t0.xy, -t0.zw);
+	float t4 = max(t3.x, t3.y);
+	return t4 == 0 ? t2 : 1;
 }

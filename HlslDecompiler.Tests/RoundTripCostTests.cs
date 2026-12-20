@@ -53,12 +53,6 @@ public class RoundTripCostTests
             + "are written one per channel, where the original moved whole pairs. "
             + "What the fixture is for costs nothing: the value written on one "
             + "side only, and read in the other if's else, survives the join."),
-        ["ps_5_0/edge_select_compare"] = (47,
-            "Five instructions, the lane-split class: the original pairs the luma "
-            + "neighbours' min, max and differences in two-lane instructions "
-            + "(`min r2.xy, r1.ywyy, r1.xzxx`), the decompilation computes each "
-            + "lane alone. What the fixture is for costs nothing: the selects "
-            + "compared by `>=` are bracketed."),
         ["ps_5_0/local_array_offset_index"] = (27,
             "One instruction, an iadd: the original is a two-dimensional local "
             + "array, float x0[4][3], and fxc folds the row offset of "

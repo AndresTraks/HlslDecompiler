@@ -3398,9 +3398,12 @@ public class HlslAstWriter : HlslWriter
         // Nothing named since the measurement: it is the first round's compile.
         resourceInfo.AddRange(NameRepeatedText(registerGroups, resourceInfo, roots,
             resourceInfo.Count == 0 ? measured : null));
-        if (MergeVectorReads(resourceInfo, _lastRecording))
+        // From the first number before the fold, which may drop the variable holding it.
+        int? firstNumber = FirstNumber(resourceInfo);
+        bool folded = FoldLaneAliases(resourceInfo, registerGroups);
+        if (MergeVectorReads(resourceInfo, _lastRecording) | folded)
         {
-            CloseUpNumbering(resourceInfo);
+            CloseUpNumbering(resourceInfo, firstNumber);
         }
         List<HlslTreeNode[]> named = Renumber(resourceInfo);
         RecordNames(named);
@@ -3577,6 +3580,62 @@ public class HlslAstWriter : HlslWriter
     }
 
     /// <summary>
+    /// Drops a name whose every lane is another name's lane: `float2 t5 = t4.xz;`
+    /// where the pair was named first, read by two mads, and the whole vector
+    /// after it, for a third reader. Its readers read the whole one's lanes,
+    /// which rejoin: `float3(t5.x, t4.y, t5.y)` is `t4` again.
+    /// </summary>
+    private static bool FoldLaneAliases(List<HlslTreeNode[]> assignments, IList<HlslTreeNode[]> registerGroups)
+    {
+        bool folded = false;
+        var assigned = HlslTreeNode.NewNodeSet();
+        foreach (HlslTreeNode[] group in assignments)
+        {
+            foreach (TempAssignmentNode assignment in group.OfType<TempAssignmentNode>())
+            {
+                assigned.Add(assignment.TempVariable);
+            }
+        }
+        foreach (HlslTreeNode[] group in assignments.ToList())
+        {
+            if (group.Length == 0
+                || !group.All(node => node is TempAssignmentNode { Value: TempVariableNode lane }
+                    && assigned.Contains(lane) && !group.Any(other => ReferenceEquals(((TempAssignmentNode)other).TempVariable, lane))))
+            {
+                continue;
+            }
+            var replacements = new Dictionary<HlslTreeNode, HlslTreeNode>(ReferenceEqualityComparer.Instance);
+            foreach (TempAssignmentNode assignment in group.Cast<TempAssignmentNode>())
+            {
+                TempVariableNode alias = assignment.TempVariable;
+                HlslTreeNode lane = assignment.Value;
+                lane.Outputs.Remove(assignment);
+                foreach (HlslTreeNode reader in alias.Outputs.ToList())
+                {
+                    for (int i = 0; i < reader.Inputs.Count; i++)
+                    {
+                        if (ReferenceEquals(reader.Inputs[i], alias))
+                        {
+                            reader.Inputs[i] = lane;
+                            lane.Outputs.Add(reader);
+                        }
+                    }
+                }
+                alias.Outputs.Clear();
+                replacements[alias] = lane;
+            }
+            for (int g = 0; g < registerGroups.Count; g++)
+            {
+                registerGroups[g] = [.. registerGroups[g].Select(root =>
+                    replacements.TryGetValue(root, out HlslTreeNode lane) ? lane : root)];
+            }
+            assignments.Remove(group);
+            folded = true;
+        }
+        return folded;
+    }
+
+    /// <summary>
     /// Merges scalars only ever read together, in one order and more than once, into
     /// one vector variable. Decided from the compiled text, not the graph.
     /// </summary>
@@ -3662,7 +3721,13 @@ public class HlslAstWriter : HlslWriter
     }
 
     // Closes the numbering gaps merging leaves, and resets the counter.
-    private void CloseUpNumbering(List<HlslTreeNode[]> assignments)
+    private static int? FirstNumber(List<HlslTreeNode[]> assignments)
+    {
+        return assignments.SelectMany(group => group).OfType<TempAssignmentNode>()
+            .Select(assignment => assignment.TempVariable.DeclarationIndex).Min();
+    }
+
+    private void CloseUpNumbering(List<HlslTreeNode[]> assignments, int? start = null)
     {
         List<TempVariableNode> variables = [.. assignments
             .SelectMany(group => group)
@@ -3673,7 +3738,7 @@ public class HlslAstWriter : HlslWriter
         {
             return;
         }
-        int first = used[0];
+        int first = Math.Min(start ?? used[0], used[0]);
         var renumbered = used.Select((index, i) => (index, i)).ToDictionary(p => p.index, p => first + p.i);
         foreach (TempVariableNode variable in variables)
         {

@@ -5836,6 +5836,51 @@ public class HlslAstWriter : HlslWriter
         return Beside(a, b) && Beside(b, a);
     }
 
+    // Alike sums of unrelated work in different instructions (an unrolled kernel's
+    // samples, which fxc packs into lanes of one register), each read only apart
+    // from the other: nothing reads both. Named together they are a constructor
+    // whose lanes sit where neither reader wants them, and fxc moves them back
+    // lane by lane. One instruction's lanes stay together: a blend fxc folded a
+    // term into one lane of is still the blend.
+    private static bool IsPackedApart(HlslTreeNode a, HlslTreeNode b)
+    {
+        return a is AddOperation or MultiplyAddOperation && b is AddOperation or MultiplyAddOperation
+            && !HlslTreeNode.IsSameInstruction(a, b)
+            && a.Outputs.Count != 0 && b.Outputs.Count != 0
+            && !a.Outputs.Any(reader => b.Outputs.Contains(reader))
+            // Of other work: each reads an instruction the other does not. A
+            // vector's own lanes, a cross product's read apart, read the same ones.
+            && !OperandInstructions(a).SetEquals(OperandInstructions(b));
+    }
+
+    // The other instructions a lane reads, through the parts of its own (a mad
+    // read back as a sum of a product) and of templates.
+    private static HashSet<int> OperandInstructions(HlslTreeNode lane)
+    {
+        var instructions = new HashSet<int>();
+        var pending = new Stack<HlslTreeNode>(lane.Inputs);
+        var seen = HlslTreeNode.NewNodeSet();
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (!seen.Add(node))
+            {
+                continue;
+            }
+            // A template's node has no instruction: through it too.
+            if (node.SourceInstruction == 0 || node.SourceInstruction == lane.SourceInstruction)
+            {
+                foreach (HlslTreeNode input in node.Inputs)
+                {
+                    pending.Push(input);
+                }
+                continue;
+            }
+            instructions.Add(node.SourceInstruction);
+        }
+        return instructions;
+    }
+
     private List<HlslTreeNode[]> NameCandidates(List<HlslTreeNode> candidates,
         HashSet<HlslTreeNode> reachable, HashSet<HlslTreeNode> roots)
     {
@@ -5864,6 +5909,7 @@ public class HlslAstWriter : HlslWriter
                 if ((nodeGrouper.CanGroupComponents(candidate, other)
                         || HlslTreeNode.IsSameInstruction(candidate, other)
                         || IsReadAsSiblingLane(candidate, other))
+                    && !IsPackedApart(candidate, other)
                     && !other.IsInputOf(group) && !group.Any(member => member.IsInputOf(other)))
                 {
                     group.Add(other);

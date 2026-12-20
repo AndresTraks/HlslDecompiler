@@ -938,15 +938,70 @@ public class HlslAstWriter : HlslWriter
         _blockCounters.Push([]);
         try
         {
-            foreach (IStatement statement in statements)
+            for (int k = 0; k < statements.Count; k++)
             {
-                WriteStatement(statement);
+                if (k + 1 < statements.Count
+                    && statements[k] is IfStatement first && statements[k + 1] is IfStatement second
+                    && IsOppositeWithElse(first, second))
+                {
+                    _oppositeToJoin = second;
+                    WriteStatement(first);
+                    k++;
+                    continue;
+                }
+                WriteStatement(statements[k]);
             }
         }
         finally
         {
             _blockCounters.Pop();
         }
+    }
+
+    // The if written next takes this one's sides: see IsOppositeWithElse.
+    private IfStatement _oppositeToJoin;
+
+    /// <summary>
+    /// Whether `if (c) {A}` followed by `if (!c) {B} else {C}` is `if (c) {A C}
+    /// else {B}`: fxc's `if_nz c ... endif` then `if_z c ... else ... endif`, a
+    /// value set on one side read in the other if's else. Written as two ifs, fxc
+    /// tests c again; as one, it is the original's flow and two instructions
+    /// fewer. Only where A assigns nothing c reads, and neither touches memory,
+    /// whose loads are named per statement.
+    /// </summary>
+    private static bool IsOppositeWithElse(IfStatement first, IfStatement second)
+    {
+        if (first.FalseBody != null || first.TrueBody.Count == 0
+            || second.FalseBody is not { Count: > 0 } || second.TrueBody.Count == 0
+            || first.Comparison is not [ComparisonNode test]
+            || second.Comparison is not [ComparisonNode otherTest]
+            || test.Inverted() is not ComparisonNode inverse
+            || !IsSameComparison(inverse, otherTest))
+        {
+            return false;
+        }
+        var assigned = HlslTreeNode.NewNodeSet();
+        bool touchesMemory = false;
+        new StatementVisitor([first, second]).Visit(statement =>
+        {
+            touchesMemory |= statement is StoreStructuredStatement or StoreTypedStatement or AtomicStatement
+                or SyncStatement or IndexableTempStoreStatement or BufferAppendStatement or CounterCallStatement
+                or ReturnStatement or BreakStatement or ContinueStatement or DiscardStatement or ClipStatement
+                or AppendStatement or RestartStripStatement;
+        });
+        new StatementVisitor([.. first.TrueBody]).Visit(statement =>
+        {
+            // Not what it carries through from before.
+            foreach ((RegisterComponentKey key, HlslTreeNode value) in statement.Outputs)
+            {
+                if (value is TempAssignmentNode assignment
+                    && !(statement.Inputs.TryGetValue(key, out HlslTreeNode input) && ReferenceEquals(input, value)))
+                {
+                    assigned.Add(assignment.TempVariable);
+                }
+            }
+        });
+        return !touchesMemory && !Reachable([test]).Any(assigned.Contains);
     }
 
     private IStatement _currentStatement;
@@ -2349,15 +2404,21 @@ public class HlslAstWriter : HlslWriter
 
     private void WriteIfStatement(IfStatement ifStatement)
     {
+        IfStatement opposite = _oppositeToJoin;
+        _oppositeToJoin = null;
         WriteIfStatementTempVariables(ifStatement);
+        if (opposite != null)
+        {
+            WriteIfStatementTempVariables(opposite);
+        }
 
         HlslTreeNode[] comparison = ifStatement.Comparison;
         IList<IStatement> trueBody = ifStatement.TrueBody;
         IList<IStatement> falseBody = ifStatement.FalseBody;
         // An empty if side with an else is written as the inverted if.
-        if (trueBody.Count == 0 && falseBody != null && Inverted(comparison) is HlslTreeNode[] opposite)
+        if (opposite == null && trueBody.Count == 0 && falseBody != null && Inverted(comparison) is HlslTreeNode[] inverted)
         {
-            comparison = opposite;
+            comparison = inverted;
             trueBody = falseBody;
             falseBody = null;
         }
@@ -2381,7 +2442,7 @@ public class HlslAstWriter : HlslWriter
         string condition = _compiler.CompilePredicate(tested);
         // An if that only returns is written `if (c) return a;`. The body goes to a
         // buffer first to see if it is one line, so it is compiled once.
-        if (falseBody == null && trueBody.Count == 1 && trueBody[0] is ReturnStatement { Comparison: null })
+        if (opposite == null && falseBody == null && trueBody.Count == 1 && trueBody[0] is ReturnStatement { Comparison: null })
         {
             System.IO.TextWriter outer = internalWriter;
             string outerIndent = indent;
@@ -2421,6 +2482,12 @@ public class HlslAstWriter : HlslWriter
         WriteLine($"if ({condition}) {{");
         indent += "\t";
         WriteStatements(trueBody);
+        if (opposite != null)
+        {
+            // The other if's else runs where c holds, after this side.
+            WriteStatements(opposite.FalseBody);
+            falseBody = opposite.TrueBody;
+        }
         indent = indent.Substring(0, indent.Length - 1);
         if (falseBody != null)
         {

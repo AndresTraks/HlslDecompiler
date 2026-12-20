@@ -36,6 +36,11 @@ public class FlowAttributeTests
             + "around the ret. The subroutine's own if is the one the original has."),
             ("instruction",
             "The same early return, from the instruction writer.")],
+        ["cs_5_0/one_sided_value_read_in_else"] = [("ast",
+            "Two ifs fewer, on purpose: the original tests each case twice, "
+            + "`if_nz c ... endif` and then `if_z c ... else ... endif`, and the "
+            + "decompilation joins each pair into one `if (c) ... else ...`, "
+            + "which recompiles one instruction under the original.")],
         ["ps_3_0/while_condition"] = [("instruction",
             "One if more: the instruction writer spells the loop's break_ge as "
             + "`if (r2.x >= params.x) break;` at the top of the rep, and fxc compiles "

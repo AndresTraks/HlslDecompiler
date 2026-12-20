@@ -44,15 +44,6 @@ public class RoundTripCostTests
             + "on that path and moves it. The fixture is for the value: it was "
             + "written to a variable of its own and the store read the condition "
             + "instead."),
-        ["cs_5_0/one_sided_value_read_in_else"] = (53,
-            "Three instructions, in the flow and the rotation's channel selects. "
-            + "The original's second if is `if_z c … else … endif` after "
-            + "`if_nz c … endif`, and with an else of its own it is no plain else "
-            + "of the first, so it comes back as `if (t0.y != 2)` and fxc computes "
-            + "the comparison again. The selects, `f.ra = pixel.ar` and the like, "
-            + "are written one per channel, where the original moved whole pairs. "
-            + "What the fixture is for costs nothing: the value written on one "
-            + "side only, and read in the other if's else, survives the join."),
         ["ps_5_0/local_array_offset_index"] = (27,
             "One instruction, an iadd: the original is a two-dimensional local "
             + "array, float x0[4][3], and fxc folds the row offset of "

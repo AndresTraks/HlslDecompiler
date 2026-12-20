@@ -15,19 +15,20 @@ void main(CS_IN i)
 	uint t0 = i.sv_groupthreadid.x * 2;
 	uint t1 = 256 * i.sv_groupid.x + t0;
 	g0[t0] = input[t1];
-	uint2 t2 = uint2(2 * i.sv_groupthreadid.x, t1) + 1;
-	g0[t2.x] = input[t2.y];
-	uint t3 = t0 + 2;
-	uint t4 = 1;
-	for (uint t5 = 128; t5 > 0; t5 = t5 >> 1) {
+	uint t2 = 2 * i.sv_groupthreadid.x + 1;
+	uint t3 = t1 + 1;
+	g0[t2] = input[t3];
+	uint t4 = t0 + 2;
+	uint t5 = 1;
+	for (uint t6 = 128; t6 > 0; t6 = t6 >> 1) {
 		GroupMemoryBarrierWithGroupSync();
-		if (i.sv_groupthreadid.x < t5) {
-			uint t6 = t3 * t4 - 1;
-			g0[t6] = g0[t2.x * t4 - 1] + g0[t6];
+		if (i.sv_groupthreadid.x < t6) {
+			uint t7 = t4 * t5 - 1;
+			g0[t7] = g0[t2 * t5 - 1] + g0[t7];
 		}
-		t4 = t4 * 2;
+		t5 = t5 * 2;
 	}
 	GroupMemoryBarrierWithGroupSync();
 	output[t1] = g0[t0];
-	output[t2.y] = g0[t2.x];
+	output[t3] = g0[t2];
 }

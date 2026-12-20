@@ -119,12 +119,44 @@ public class NodeGrouper
             || variable1.WritingInstructions.Contains(0) || variable2.WritingInstructions.Contains(0)
             || variable1.WritingInstructions.SetEquals(variable2.WritingInstructions)
             || variable1.Outputs.Count == 0 || variable2.Outputs.Count == 0
-            || variable1.Outputs.Concat(variable2.Outputs).Any(reader => reader.SourceInstruction == 0))
+            || ReadingInstructions(variable1) is not HashSet<int> instructions
+            || ReadingInstructions(variable2) is not HashSet<int> others)
         {
             return true;
         }
-        HashSet<int> instructions = [.. variable1.Outputs.Select(reader => reader.SourceInstruction)];
-        return variable2.Outputs.Any(reader => instructions.Contains(reader.SourceInstruction));
+        return instructions.Overlaps(others);
+    }
+
+    // The instructions reading a variable, through the operations a template built
+    // (an imad's multiply, read by its add); null where a reader is not an
+    // operation's, which might read anything.
+    private static HashSet<int> ReadingInstructions(TempVariableNode variable)
+    {
+        var instructions = new HashSet<int>();
+        var seen = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>(variable.Outputs);
+        while (pending.Count != 0)
+        {
+            HlslTreeNode reader = pending.Pop();
+            if (!seen.Add(reader))
+            {
+                continue;
+            }
+            if (reader.SourceInstruction != 0)
+            {
+                instructions.Add(reader.SourceInstruction);
+                continue;
+            }
+            if (reader is not Operation || reader.Outputs.Count == 0 || seen.Count > 64)
+            {
+                return null;
+            }
+            foreach (HlslTreeNode next in reader.Outputs)
+            {
+                pending.Push(next);
+            }
+        }
+        return instructions;
     }
 
     // Whether children differ at most by component index, so `a.x + b.x` and

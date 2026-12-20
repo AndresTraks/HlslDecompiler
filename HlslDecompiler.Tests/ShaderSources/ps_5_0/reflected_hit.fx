@@ -21,22 +21,23 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	float3 t0 = normalize(i.texcoord1 - cameraPos);
-	float4 t1 = float4(reflect(t0, normalize(i.normal)), (float)stepCount);
-	float4 t2 = 0;
-	for (int t3 = 1; stepCount >= t3; t3 = t3 + 1) {
-		float3 t4 = t1.xyz * ((float)t3 * maxDistance / t1.w) + i.texcoord1;
-		float t5 = dot(float4(t4, 1), transpose(viewProjection)[3]);
-		float2 t6 = float2(0.5, -0.5) * (mul(float4(t4, 1), (float4x2)viewProjection) / t5) + 0.5;
-		if (any(t6 < 0) || any(t6 > 1)) {
+	float3 t1 = reflect(t0, normalize(i.normal));
+	float t2 = (float)stepCount;
+	float4 t3 = 0;
+	for (int t4 = 1; stepCount >= t4; t4 = t4 + 1) {
+		float3 t5 = t1 * ((float)t4 * maxDistance / t2) + i.texcoord1;
+		float t6 = dot(float4(t5, 1), transpose(viewProjection)[3]);
+		float2 t7 = float2(0.5, -0.5) * (mul(float4(t5, 1), (float4x2)viewProjection) / t6) + 0.5;
+		if (any(t7 < 0) || any(t7 > 1)) {
 			break;
 		}
-		float t7 = dot(float4(t4, 1), transpose(viewProjection)[2]) / t5;
-		float t8 = depthBuffer.SampleLevel(linearSampler, t6, 0).x;
-		if (t7 - t8 < thickness && t8 < t7) {
-			t2 = float4(sceneColour.SampleLevel(linearSampler, t6, 0).xyz, 1);
+		float t8 = dot(float4(t5, 1), transpose(viewProjection)[2]) / t6;
+		float t9 = depthBuffer.SampleLevel(linearSampler, t7, 0).x;
+		if (t8 - t9 < thickness && t9 < t8) {
+			t3 = float4(sceneColour.SampleLevel(linearSampler, t7, 0).xyz, 1);
 			break;
 		}
-		t2 = 0;
+		t3 = 0;
 	}
-	return float4(t2.xyz * t2.w, t2.w);
+	return float4(t3.xyz * t3.w, t3.w);
 }

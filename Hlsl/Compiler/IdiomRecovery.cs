@@ -533,21 +533,50 @@ public static class IdiomRecovery
         foreach (DivisionOperation division in divisions.Where(component.ContainsKey))
         {
             int index = component[division];
-            if (normalized[index] == null)
-            {
-                // Stamped like the division it replaces, so shader model 3 groups the
-                // normalize's lanes and their vector input together (a swizzled dot
-                // included), as fxc's rsq and mul make. Shader model 4 groups lanes by
-                // where they are used, keeping `normalize(v).xy` when only xy are read.
-                normalized[index] = new NormalizeOutputNode(ordered, index);
-                if (isShaderModel3OrEarlier)
-                {
-                    normalized[index].SourceInstruction = division.SourceInstruction;
-                    normalized[index].SourceComponent = division.SourceComponent;
-                }
-            }
+            normalized[index] ??= new NormalizeOutputNode(ordered, index);
             division.Replace(normalized[index]);
             replaced[division] = normalized[index];
+        }
+        if (isShaderModel3OrEarlier)
+        {
+            StampFromOneInstruction(normalized, divisions, component);
+        }
+    }
+
+    /// <summary>
+    /// Stamps the normalize's lanes like the divisions they replace, so shader
+    /// model 3 groups them and their vector input together (a swizzled dot
+    /// included), as fxc's rsq and mul make. Only from one instruction that writes
+    /// every lane in the normalize's own order: duplicates fxc writes per use come
+    /// from other instructions, and lanes stamped from several would be named
+    /// apart, or sorted by register lane into a swizzle. Otherwise the lanes stay
+    /// unstamped and are grouped by where they are used, as on shader model 4,
+    /// which keeps `normalize(v).xy` when only xy are read.
+    /// </summary>
+    private static void StampFromOneInstruction(NormalizeOutputNode[] normalized,
+        List<DivisionOperation> divisions, Dictionary<HlslTreeNode, int> component)
+    {
+        foreach (var instruction in divisions
+            .Where(division => component.ContainsKey(division) && division.SourceInstruction != 0)
+            .GroupBy(division => division.SourceInstruction)
+            .OrderBy(group => group.Key))
+        {
+            var lanes = new DivisionOperation[normalized.Length];
+            foreach (DivisionOperation division in instruction)
+            {
+                lanes[component[division]] ??= division;
+            }
+            if (lanes.Any(lane => lane == null)
+                || lanes.Zip(lanes.Skip(1)).Any(pair => pair.First.SourceComponent >= pair.Second.SourceComponent))
+            {
+                continue;
+            }
+            for (int index = 0; index < normalized.Length; index++)
+            {
+                normalized[index].SourceInstruction = lanes[index].SourceInstruction;
+                normalized[index].SourceComponent = lanes[index].SourceComponent;
+            }
+            return;
         }
     }
 

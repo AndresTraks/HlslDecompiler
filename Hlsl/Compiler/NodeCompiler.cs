@@ -3310,7 +3310,8 @@ public sealed class NodeCompiler
                     }
                     // So is one by an rsq's length that normalize did not take
                     // (`normalize(v).xyz` of a float4 v): SM4 divides by a length. SM3
-                    // has no divide, so its a / length(v) is the rsq it was.
+                    // has no divide, so its a / length(v) is the rsq it was; XNA's
+                    // Xbox 360 compiler makes the same code of either spelling.
                     if (!_registers.IsShaderModel3OrEarlier
                         && divisor.First() is LengthOperation { IsReciprocalRoot: true } rootLength
                         && divisor.All(d => ReferenceEquals(d, rootLength)))

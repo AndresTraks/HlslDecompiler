@@ -3,7 +3,7 @@ float4 main(float4 c : C) : SV_Target
 	int t0;
 	float2 t1;
 	int t2;
-	switch ((uint)asint(c.w) >> 30) {
+	switch (asuint(c.w) >> 30) {
 		case 0:
 			t0 = asint(c.x);
 			t1 = c.yz;

@@ -17,6 +17,6 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	uint t1;
 	InterlockedExchange(heads[sv_dispatchthreadid.xy], t0, t1);
 	uint t2;
-	InterlockedCompareExchange(heads[sv_dispatchthreadid.xy + int2(1, 0)], -1, t0, t2);
-	nodes[t0] = uint2(t1, (t2 == -1 ? 1 : 0) | asuint((float)(sv_dispatchthreadid.x + sv_dispatchthreadid.y) * depthScale));
+	InterlockedCompareExchange(heads[sv_dispatchthreadid.xy + uint2(1, 0)], 0xffffffff, t0, t2);
+	nodes[t0] = uint2(t1, (t2 == 0xffffffff ? 1 : 0) | asuint((float)(sv_dispatchthreadid.x + sv_dispatchthreadid.y) * depthScale));
 }

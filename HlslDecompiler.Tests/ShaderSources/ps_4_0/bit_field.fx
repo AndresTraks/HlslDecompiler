@@ -3,7 +3,7 @@ float4 scale;
 
 float4 main(float4 texcoord : TEXCOORD) : SV_Target
 {
-	uint t0 = ((uint)asint(texcoord.x) >> 23) & 255;
+	uint t0 = (asuint(texcoord.x) >> 23) & 255;
 	int t1 = t0 * 8388608 + (asint(texcoord.x) & 8388607);
 	float t2 = scale[(uint)texcoord.y & 3];
 	uint t3 = 0;

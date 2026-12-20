@@ -1860,15 +1860,18 @@ public class HlslAstWriter : HlslWriter
         held.Add(coordinates ?? [addressNode]);
         WriteSharedSubexpressions(held);
         // An index or byte offset, whatever a select in it was typed: a float
-        // context read `b ? 0 : (uint)x` as `asfloat((uint)x)`.
-        string address = _compiler.CompileAsInteger(coordinates ?? [addressNode]);
+        // context read `b ? 0 : (uint)x` as `asfloat((uint)x)`. Unsigned, as an
+        // index is: `id.xy + uint2(1, 0)`.
+        string address = _compiler.CompileAsInteger(coordinates ?? [addressNode], unsigned: true);
         // Interlocked operations take a float's bits, unsigned where the destination is.
         bool unsigned = resourceKey is D3D10RegisterKey
             {
                 OperandType: OperandType.ThreadGroupSharedMemory
             }
             && CreateIntegerOperandAnalysis()
-                .IsUnsignedThreadGroupSharedMemory(resourceKey.Number);
+                .IsUnsignedThreadGroupSharedMemory(resourceKey.Number)
+            // Or as the old value it hands back is.
+            || atomic.Original?.IsUnsigned == true;
         string value = atomic.IsUnsigned is bool isUnsignedMinMax
             ? _compiler.CompileMinMaxArgument(valueNode, isUnsignedMinMax)
             : _compiler.CompileIntegerArgument(valueNode, unsigned);

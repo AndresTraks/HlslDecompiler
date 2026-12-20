@@ -24,7 +24,7 @@ VS_OUT main(VS_IN i)
 	x1[1].x = asint(i.position.z);
 	x1[2].x = i.sv_vertexid;
 	o.sv_position = float4(asfloat(int2(x1[i.sv_vertexid % 3].x, x0[(i.sv_vertexid + 1) % 3].x)), i.position.zw);
-	o.color = uint4(x0[i.sv_vertexid % 3].x, x1[(i.sv_vertexid + 2) % 3].x, (uint)asint(i.position.x) >> 3, 1);
+	o.color = uint4(x0[i.sv_vertexid % 3].x, x1[(i.sv_vertexid + 2) % 3].x, asuint(i.position.x) >> 3, 1);
 
 	return o;
 }

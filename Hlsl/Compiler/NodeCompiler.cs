@@ -2115,6 +2115,14 @@ public sealed class NodeCompiler
 
     // reinterpretUnsigned: a float's bits go in as asuint, for a bitwise operand
     // of a uint, where asint would make a mixed int and uint expression.
+    // A negative integer literal as the uint it converts to, in hex; null for others.
+    private static string UnsignedLiteral(HlslTreeNode node)
+    {
+        return node is ConstantNode { IntegerValue: int value } && value < 0
+            ? $"0x{unchecked((uint)value):x8}"
+            : null;
+    }
+
     private string CompileIntegerOperand(IEnumerable<HlslTreeNode> components, bool reinterpretUnsigned = false)
     {
         List<HlslTreeNode> list = components.ToList();
@@ -2145,6 +2153,10 @@ public sealed class NodeCompiler
     /// </summary>
     public string CompileIntegerArgument(HlslTreeNode node, bool unsigned = false)
     {
+        if (unsigned && UnsignedLiteral(node) is string literal)
+        {
+            return literal;
+        }
         string compiled = CompileAsInteger([node]);
         if (!IsFloatValued(node))
         {
@@ -3034,10 +3046,16 @@ public sealed class NodeCompiler
 
             case ShiftRightOperation shiftRight:
                 {
-                    string value = CompileIntegerOperand(components.Select(g => g.Inputs[0]));
+                    // A float's bits shifted unsigned are asuint's, not a cast of asint's.
+                    bool shiftsFloatBits = shiftRight.IsUnsigned && IsFloatValued(shiftRight.Inputs[0])
+                        && !IsBoolean(shiftRight.Inputs[0]);
+                    string value = CompileIntegerOperand(components.Select(g => g.Inputs[0]), shiftsFloatBits);
                     // HLSL picks the >> kind from the operand type, so ushr casts to
                     // uintN (a bare (uint) over a vector is X3014).
-                    if (shiftRight.IsUnsigned && !IsUnsignedAlready(shiftRight.Inputs[0]))
+                    if (shiftsFloatBits)
+                    {
+                    }
+                    else if (shiftRight.IsUnsigned && !IsUnsignedAlready(shiftRight.Inputs[0]))
                     {
                         string size = components.Count > 1 ? components.Count.ToString() : "";
                         value = $"(uint{size}){value}";
@@ -5772,6 +5790,19 @@ public sealed class NodeCompiler
         finally
         {
             _assigningToUnsigned = wasAssigningToUnsigned;
+        }
+        // A negative literal tested against a uint is the uint it converts to:
+        // `t2 == 0xffffffff`, not `t2 == -1`.
+        if (first.IsInteger && components.Count == 1)
+        {
+            if (IsUnsignedAlready(first.Left) && UnsignedLiteral(first.Right) is string rightLiteral)
+            {
+                right = rightLiteral;
+            }
+            else if (IsUnsignedAlready(first.Right) && UnsignedLiteral(first.Left) is string leftLiteral)
+            {
+                left = leftLiteral;
+            }
         }
         // A float comparison of an integer variable reads its bits, as float
         // arithmetic does: `asfloat(cur) >= x`, not a conversion.

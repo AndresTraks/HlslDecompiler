@@ -11,7 +11,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 			break;
 		}
 		uint t3;
-		InterlockedCompareExchange(m[0], t1, asint(t0), t3);
+		InterlockedCompareExchange(m[0], t1, asuint(t0), t3);
 		if (t1 == t3) {
 			break;
 		}

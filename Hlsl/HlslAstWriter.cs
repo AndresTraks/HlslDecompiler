@@ -3838,7 +3838,7 @@ public class HlslAstWriter : HlslWriter
     /// level, where the name is in scope for all of them, and for a variable
     /// written only here, by no loop.
     /// </summary>
-    private static int? FoldStatementAliases(List<HlslTreeNode[]> assignments, IList<HlslTreeNode[]> registerGroups)
+    private int? FoldStatementAliases(List<HlslTreeNode[]> assignments, IList<HlslTreeNode[]> registerGroups)
     {
         int? freed = null;
         var assigned = HlslTreeNode.NewNodeSet();
@@ -3846,12 +3846,22 @@ public class HlslAstWriter : HlslWriter
         {
             assigned.Add(assignment.TempVariable);
         }
+        // A store or test holds what it reads outside the graph: one the variable
+        // cannot be taken out of keeps it.
+        var heldUnnamed = HlslTreeNode.NewNodeSet();
+        new StatementVisitor(_functionStatements).Visit(statement =>
+        {
+            foreach (HeldSlot slot in statement.HeldSlots.Where(slot => !slot.IsNamed))
+            {
+                heldUnnamed.UnionWith(slot.Nodes);
+            }
+        });
         for (int g = registerGroups.Count - 1; g >= 0; g--)
         {
             HlslTreeNode[] group = registerGroups[g];
             HlslTreeNode[] aliases = [.. group.Where(node => node is TempAssignmentNode { IsReassignment: false, Value: TempVariableNode lane } assignment
                 && assigned.Contains(lane)
-                && lane.StructuredElementOf == null
+                && !heldUnnamed.Contains(assignment.TempVariable)
                 && lane.TypeName == assignment.TempVariable.TypeName
                 && assignment.TempVariable.WritingInstructions.Count == 1
                 && assignment.OldValueReaders.Count == 0
@@ -3884,6 +3894,20 @@ public class HlslAstWriter : HlslWriter
                     }
                 }
                 alias.Outputs.Clear();
+                // Later statements hold it too, not as graph readers: an Append's
+                // element read the folded `t2` that no longer had a declaration.
+                new StatementVisitor(_functionStatements).Visit(statement =>
+                {
+                    statement.ReplaceHeldNode(alias, lane);
+                    foreach (var map in new[] { statement.Inputs, statement.Outputs })
+                    {
+                        foreach (RegisterComponentKey key in map.Where(e => ReferenceEquals(e.Value, alias))
+                            .Select(e => e.Key).ToList())
+                        {
+                            map[key] = lane;
+                        }
+                    }
+                });
                 if (alias.DeclarationIndex is int index)
                 {
                     freed = Math.Min(freed ?? index, index);

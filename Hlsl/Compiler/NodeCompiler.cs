@@ -453,7 +453,13 @@ public sealed class NodeCompiler
         _compileDepth++;
         try
         {
-            string compiled = CompileUnrecorded(components, promoteToVectorSize);
+            // A consumed element's lanes beside its variable's own read as the
+            // variable, so they group: `t0.p`, not `float3(t0.p.x, t0.p.y, t0.p.z)`.
+            List<HlslTreeNode> read = components.Any(c => c is ConsumeNode { NamedAs: not null })
+                && !components.All(c => c is ConsumeNode)
+                    ? [.. components.Select(c => c is ConsumeNode { NamedAs: HlslTreeNode named } ? named : c)]
+                    : components;
+            string compiled = CompileUnrecorded(read, promoteToVectorSize);
             Recording?.Add(([.. components], compiled));
             return compiled;
         }

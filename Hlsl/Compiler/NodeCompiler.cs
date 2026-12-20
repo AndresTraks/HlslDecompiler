@@ -453,6 +453,13 @@ public sealed class NodeCompiler
         _compileDepth++;
         try
         {
+            // Measured without its assignment, a rerolled sum is the value it starts
+            // from: nothing outside the loop may name a node of the term, which
+            // reads the counter.
+            if (components.All(c => c is RerolledSumNode))
+            {
+                return Compile(components.Select(c => ((RerolledSumNode)c).InitialValue));
+            }
             // A consumed element's lanes beside its variable's own read as the
             // variable, so they group: `t0.p`, not `float3(t0.p.x, t0.p.y, t0.p.z)`.
             List<HlslTreeNode> read = components.Any(c => c is ConsumeNode { NamedAs: not null })
@@ -603,10 +610,11 @@ public sealed class NodeCompiler
 
             // Lanes of one assignment are one statement: its values, not the
             // assignments, go in a constructor (a parallel assignment whose cycle
-            // a named lane broke).
+            // a named lane broke). A rerolled loop's lanes are one loop.
             IList<IList<HlslTreeNode>> componentGroups = components[0] is TempAssignmentNode
                 && components.All(c => c is TempAssignmentNode assignment
                     && assignment.TempVariable.DeclarationIndex == ((TempAssignmentNode)components[0]).TempVariable.DeclarationIndex)
+                || components.All(c => c is TempAssignmentNode { Value: RerolledSumNode })
                 ? [components]
                 : _nodeGrouper.GroupComponents(components);
             if (componentGroups.Count > 1)
@@ -4454,6 +4462,41 @@ public sealed class NodeCompiler
         }
     }
 
+    /// <summary>
+    /// Writes a rerolled loop's body for the terms its lanes add: the names it
+    /// declares, then the term. Supplied by the writer, which names.
+    /// </summary>
+    public Func<RerolledLoop, IList<HlslTreeNode>, (IList<string> Lines, string Term)> CompileLoopBody { get; set; }
+
+    /// <summary>
+    /// A sum fxc unrolled, as the loop it was: the value it starts from, then the
+    /// loop adding the term, whose array reads are indexed by the counter.
+    /// </summary>
+    private string CompileRerolledSum(List<TempAssignmentNode> assignments)
+    {
+        Compile(assignments.Select(a => (HlslTreeNode)a.TempVariable));
+        assignments = [.. assignments.OrderBy(a => a.TempVariable.ComponentIndex)];
+        TempVariableNode variable = assignments[0].TempVariable;
+        RerolledLoop loop = ((RerolledSumNode)assignments[0].Value).Loop;
+        string name = $"{_registers.TemporaryPrefix}{variable.DeclarationIndex}";
+        string type = variable.Qualifier + variable.TypeName
+            + (variable.VariableSize > 1 ? variable.VariableSize.ToString() : "");
+        (IList<string> lines, string term) = CompileLoopBody(loop,
+            [.. assignments.Select(a => ((RerolledSumNode)a.Value).Term)]);
+        string initialValue = Compile(assignments.Select(a => ((RerolledSumNode)a.Value).InitialValue));
+        string counter = loop.Counter;
+        var text = new System.Text.StringBuilder();
+        text.Append($"{type} {name} = {initialValue};\r\n");
+        text.Append($"for (int {counter} = 0; {counter} < {loop.Count}; {counter}++) {{\r\n");
+        foreach (string line in lines.SelectMany(line => line.Split("\r\n")))
+        {
+            text.Append($"\t{line}\r\n");
+        }
+        text.Append($"\t{name} += {term};\r\n");
+        text.Append('}');
+        return text.ToString();
+    }
+
     private string CompileNodesWithComponents(List<HlslTreeNode> components, HlslTreeNode first, int promoteToVectorSize)
     {
         var componentsWithIndices = components.Cast<IHasComponentIndex>();
@@ -5128,6 +5171,10 @@ public sealed class NodeCompiler
             if (tempAssignment.Value is DoubleBitsNode)
             {
                 return CompileDoubleBitsCall(components.Cast<TempAssignmentNode>().ToList());
+            }
+            if (tempAssignment.Value is RerolledSumNode)
+            {
+                return CompileRerolledSum([.. components.Cast<TempAssignmentNode>()]);
             }
             // A tiled-resource access's out status is declared before the call.
             if (!_declaringTiledStatus

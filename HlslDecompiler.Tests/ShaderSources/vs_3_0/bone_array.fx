@@ -9,5 +9,9 @@ struct VS_IN
 
 float4 main(VS_IN i) : POSITION
 {
-	return mul(i.blendweight.x * bones[i.blendindices.x] + i.blendweight.y * bones[i.blendindices.y] + i.blendweight.z * bones[i.blendindices.z], wvp);
+	float4 t0 = 0;
+	for (int i_ = 0; i_ < 3; i_++) {
+		t0 += bones[i.blendindices[i_]] * i.blendweight[i_];
+	}
+	return mul(t0, wvp);
 }

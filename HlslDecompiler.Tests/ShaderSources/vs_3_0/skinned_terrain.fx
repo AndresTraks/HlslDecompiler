@@ -26,14 +26,21 @@ VS_OUT main(VS_IN i)
 {
 	VS_OUT o;
 
-	float4 t0 = i.blendweight.x * mul(i.position, bones[i.blendindices.x]) + i.blendweight.y * mul(i.position, bones[i.blendindices.y]) + i.blendweight.z * mul(i.position, bones[i.blendindices.z]) + i.blendweight.w * mul(i.position, bones[i.blendindices.w]);
-	float t1 = tex2Dlod(heightMap, float4(i.texcoord.xy * heightUv + time, 0, 0)).x;
-	float t2 = t1 * heightScale + t0.y;
-	float4 t3 = mul(float4(t0.x, t2, t0.zw), worldViewProjection);
-	o.position = t3;
+	float4 t0 = 0;
+	for (int i_ = 0; i_ < 4; i_++) {
+		t0 += i.blendweight[i_] * mul(i.position, bones[i.blendindices[i_]]);
+	}
+	float3 t1 = 0;
+	for (int j = 0; j < 4; j++) {
+		t1 += i.blendweight[j] * mul(i.normal.xyz, (float3x3)bones[i.blendindices[j]]);
+	}
+	float t2 = tex2Dlod(heightMap, float4(i.texcoord.xy * heightUv + time, 0, 0)).x;
+	float t3 = t2 * heightScale + t0.y;
+	float4 t4 = mul(float4(t0.x, t3, t0.zw), worldViewProjection);
+	o.position = t4;
 	o.texcoord = i.texcoord.xy;
-	o.texcoord1 = normalize(i.blendweight.x * mul(i.normal.xyz, (float3x3)bones[i.blendindices.x]) + i.blendweight.y * mul(i.normal.xyz, (float3x3)bones[i.blendindices.y]) + i.blendweight.z * mul(i.normal.xyz, (float3x3)bones[i.blendindices.z]) + i.blendweight.w * mul(i.normal.xyz, (float3x3)bones[i.blendindices.w]));
-	o.fog = saturate(0.00999999978 * t3.w);
+	o.texcoord1 = normalize(t1);
+	o.fog = saturate(0.00999999978 * t4.w);
 
 	return o;
 }

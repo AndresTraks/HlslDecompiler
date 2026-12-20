@@ -6,8 +6,8 @@ namespace HlslDecompiler.Hlsl;
 
 public class HlslTreeNode
 {
-    public IList<HlslTreeNode> Inputs { get; } = [];
-    public IList<HlslTreeNode> Outputs { get; } = [];
+    public IList<HlslTreeNode> Inputs { get; private set; } = [];
+    public IList<HlslTreeNode> Outputs { get; private set; } = [];
 
     /// <summary>
     /// Whether the source instruction reads its operands as integers (iadd, ld), as
@@ -77,6 +77,22 @@ public class HlslTreeNode
             }
             with.Outputs.Add(output);
         }
+    }
+
+    /// <summary>
+    /// A copy of the node reading other inputs, with no readers: a rerolled loop's
+    /// term is the first iteration's operations over reads indexed by the counter.
+    /// </summary>
+    public HlslTreeNode CloneReading(IEnumerable<HlslTreeNode> inputs)
+    {
+        var clone = (HlslTreeNode)MemberwiseClone();
+        clone.Inputs = [];
+        clone.Outputs = [];
+        foreach (HlslTreeNode input in inputs)
+        {
+            clone.AddInput(input);
+        }
+        return clone;
     }
 
     public void Remove()

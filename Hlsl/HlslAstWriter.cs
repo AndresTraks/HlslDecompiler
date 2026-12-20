@@ -208,6 +208,7 @@ public class HlslAstWriter : HlslWriter
                 ? GetStructuredElementTypeName(resource)
                 : null,
             SingleAssignedValue = SingleAssignedValue,
+            CompileLoopBody = CompileLoopBody,
         };
         _grouper = new NodeGrouper(_registers);
         _templateMatcher = new TemplateMatcher(_grouper) { DoubleValues = _doubleValues };
@@ -3499,6 +3500,7 @@ public class HlslAstWriter : HlslWriter
         IdiomRecovery.Recover(registerGroups, _grouper.MatrixMultiplicationGrouper,
             _registers.IsShaderModel3OrEarlier);
         ReadEarlierNames(registerGroups);
+        List<HlslTreeNode[]> rerolled = RerollSums(registerGroups);
 
         var roots = HlslTreeNode.NewNodeSet();
         foreach (HlslTreeNode[] group in registerGroups)
@@ -3531,6 +3533,7 @@ public class HlslAstWriter : HlslWriter
 
         // Out-parameter calls (GetDimensions etc.) have no expression form: always named.
         List<HlslTreeNode[]> resourceInfo = NameResourceInfo(order);
+        resourceInfo.InsertRange(0, rerolled);
         resourceInfo.AddRange(NameTiledAccesses(order));
         resourceInfo.AddRange(NamePreciseValues(registerGroups, order, roots));
         resourceInfo.AddRange(NameConsumes(order));
@@ -3604,6 +3607,581 @@ public class HlslAstWriter : HlslWriter
         RecordNames(named);
         InheritNewValueReads(named, registerGroups);
         return named;
+    }
+
+    // Iterations an unrolled sum needs before it is written as a loop again.
+    private const int RerollMinimumCount = 3;
+
+    // One lane's unrolled sum: its top, the add nodes joining it, the iterations'
+    // terms in counter order with the leaves each pairs with the first's, and the
+    // addends that are no iteration.
+    private sealed record UnrolledSum(
+        HlslTreeNode Top,
+        List<HlslTreeNode> Chain,
+        List<HlslTreeNode> Iterations,
+        List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> Leaves,
+        List<int> Varying,
+        List<HlslTreeNode> Rest);
+
+    /// <summary>
+    /// Writes a sum fxc unrolled from a loop over constant arrays as the loop again:
+    /// `float4 t0 = 0; for (int i = 0; i &lt; 8; i++) { t0 += tex2D(s, uv +
+    /// offsets[i].xy) * offsets[i].z; }`, not eight samples and eight products. The
+    /// iterations are alike but for the array elements they read, one apart, and
+    /// a register's components in turn (`w[i]`). fxc unrolls the loop again, as it
+    /// did the original.
+    /// </summary>
+    private List<HlslTreeNode[]> RerollSums(IList<HlslTreeNode[]> registerGroups)
+    {
+        var assignments = new List<HlslTreeNode[]>();
+        if (!_registers.IsShaderModel3OrEarlier)
+        {
+            return assignments;
+        }
+        // By the group they were found under: lanes of one variable.
+        var origins = new Dictionary<UnrolledSum, int>(ReferenceEqualityComparer.Instance);
+        var sums = new List<UnrolledSum>();
+        var seen = HlslTreeNode.NewNodeSet();
+        for (int g = 0; g < registerGroups.Count; g++)
+        {
+            foreach (UnrolledSum sum in FindUnrolledSums(registerGroups[g]
+                .Select(root => root is TempAssignmentNode assignment ? assignment.Value : root), seen))
+            {
+                origins[sum] = g;
+                sums.Add(sum);
+            }
+        }
+        while (sums.Count != 0)
+        {
+            // The lanes of one loop: as many iterations, from the same element of
+            // whatever arrays they share.
+            UnrolledSum first = sums[0];
+            Dictionary<object, int> firstStarts = IterationStarts(first);
+            List<UnrolledSum> lanes = [.. sums.Where(lane => lane.Iterations.Count == first.Iterations.Count
+                && IterationStarts(lane) is var starts
+                && starts.Keys.Any(firstStarts.ContainsKey)
+                && starts.All(start => !firstStarts.TryGetValue(start.Key, out int other) || other == start.Value))];
+            sums.RemoveAll(lanes.Contains);
+            if (!IsClosed(lanes, registerGroups))
+            {
+                continue;
+            }
+            // A variable per group, of at most four lanes: a loop for each.
+            foreach (var variable in lanes.GroupBy(lane => origins[lane]))
+            {
+                foreach (UnrolledSum[] chunk in variable.Chunk(4))
+                {
+                    assignments.Add(Reroll([.. chunk], registerGroups));
+                }
+            }
+        }
+        return assignments;
+    }
+
+    // The sums under the roots, top-down, whose iterations reroll; not those
+    // inside one.
+    private List<UnrolledSum> FindUnrolledSums(IEnumerable<HlslTreeNode> roots, HashSet<HlslTreeNode> seen)
+    {
+        var sums = new List<UnrolledSum>();
+        foreach (HlslTreeNode root in roots)
+        {
+            var stack = new Stack<(HlslTreeNode Node, bool InChain)>();
+            stack.Push((root, false));
+            while (stack.Count != 0)
+            {
+                (HlslTreeNode node, bool inChain) = stack.Pop();
+                if (node is TempVariableNode || !seen.Add(node))
+                {
+                    continue;
+                }
+                if (node is AddOperation && !inChain && TryUnrolledSum(node) is UnrolledSum sum)
+                {
+                    sums.Add(sum);
+                    continue;
+                }
+                foreach (HlslTreeNode input in node.Inputs.Reverse())
+                {
+                    stack.Push((input, node is AddOperation && input is AddOperation && input.Outputs.Count == 1));
+                }
+            }
+        }
+        return sums;
+    }
+
+    // Where the first iteration reads each array (its element) or register (its
+    // component).
+    private Dictionary<object, int> IterationStarts(UnrolledSum sum)
+    {
+        var starts = new Dictionary<object, int>();
+        foreach (int p in sum.Varying)
+        {
+            RegisterComponentKey key = ((RegisterInputNode)sum.Leaves[0][p].Leaf).RegisterComponentKey;
+            if (sum.Leaves[1][p].Leaf is RegisterInputNode second
+                && second.RegisterComponentKey.RegisterKey.Equals(key.RegisterKey))
+            {
+                starts[key.RegisterKey] = key.ComponentIndex;
+            }
+            else if (_registers.FindConstant(key.RegisterKey) is D3D9ConstantDeclaration declaration)
+            {
+                starts[declaration] = (key.RegisterKey.Number - declaration.RegisterIndex) / declaration.RegistersPerElement;
+            }
+        }
+        return starts;
+    }
+
+    private UnrolledSum TryUnrolledSum(HlslTreeNode top)
+    {
+        var chain = new List<HlslTreeNode>();
+        var terms = new List<HlslTreeNode>();
+        var stack = new Stack<HlslTreeNode>();
+        stack.Push(top);
+        while (stack.Count != 0)
+        {
+            HlslTreeNode node = stack.Pop();
+            if (node is AddOperation && (ReferenceEquals(node, top) || node.Outputs.Count == 1))
+            {
+                chain.Add(node);
+                stack.Push(node.Inputs[1]);
+                stack.Push(node.Inputs[0]);
+            }
+            else
+            {
+                terms.Add(node);
+            }
+        }
+        if (terms.Count < RerollMinimumCount)
+        {
+            return null;
+        }
+        // Alike terms, each class against its first.
+        var classes = new List<List<HlslTreeNode>>();
+        foreach (HlslTreeNode term in terms)
+        {
+            List<HlslTreeNode> alike = classes.FirstOrDefault(c => MatchIteration(c[0], term, []));
+            if (alike != null)
+            {
+                alike.Add(term);
+            }
+            else
+            {
+                classes.Add([term]);
+            }
+        }
+        List<HlslTreeNode> members = classes.OrderByDescending(c => c.Count).First();
+        if (members.Count < RerollMinimumCount
+            || PairLeaves(members) is not var (leaves, varying))
+        {
+            return null;
+        }
+        // In counter order, then paired again against the first iteration.
+        members = [.. Enumerable.Range(0, members.Count).OrderBy(m => Position(leaves[m][varying[0]].Leaf)).Select(m => members[m])];
+        if (PairLeaves(members) is not var (ordered, orderedVarying)
+            || !orderedVarying.SequenceEqual(varying))
+        {
+            return null;
+        }
+        // An array read in turn makes it a loop (also through an index read in
+        // turn, `bones[idx[i]]`); components alone are a dot or a matrix product
+        // (a preshader's `mul(p, mul(world, viewProjection))`).
+        bool readsAnArray = IterationNodes(members[0], ordered[0]).Any(node => node is RelativeAddressNode);
+        foreach (int p in varying)
+        {
+            RegisterComponentKey[] keys = [.. ordered.Select(l => ((RegisterInputNode)l[p].Leaf).RegisterComponentKey)];
+            if (IsArrayElementPerIteration(keys))
+            {
+                readsAnArray = true;
+            }
+            else if (!IsComponentPerIteration(keys))
+            {
+                return null;
+            }
+        }
+        if (!readsAnArray)
+        {
+            return null;
+        }
+        HashSet<HlslTreeNode> iterations = HlslTreeNode.NewNodeSet();
+        iterations.UnionWith(members);
+        return new UnrolledSum(top, chain, members, ordered, varying,
+            [.. terms.Where(t => !iterations.Contains(t))]);
+    }
+
+    // Where a register read sits in counter order: by register, then component.
+    private static int Position(HlslTreeNode leaf)
+    {
+        RegisterComponentKey key = ((RegisterInputNode)leaf).RegisterComponentKey;
+        return key.RegisterKey.Number * 4 + key.ComponentIndex;
+    }
+
+    // `a[i].x`: one constant array's elements in turn, the same component of each,
+    // a struct's or a matrix's registers apart.
+    private bool IsArrayElementPerIteration(RegisterComponentKey[] keys)
+    {
+        if (keys[0].RegisterKey is not D3D9RegisterKey { Type: RegisterType.Const } first
+            || _registers.FindConstant(first) is not D3D9ConstantDeclaration declaration
+            || declaration.TypeInfo.NumElements < keys.Length)
+        {
+            return false;
+        }
+        int stride = declaration.RegistersPerElement;
+        for (int k = 0; k < keys.Length; k++)
+        {
+            if (keys[k].RegisterKey is not D3D9RegisterKey { Type: RegisterType.Const } key
+                || key.Number != first.Number + k * stride
+                || keys[k].ComponentIndex != keys[0].ComponentIndex
+                || !ReferenceEquals(_registers.FindConstant(key), declaration))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // `w[i]`: one register's components in turn.
+    private static bool IsComponentPerIteration(RegisterComponentKey[] keys)
+    {
+        for (int k = 0; k < keys.Length; k++)
+        {
+            if (!keys[k].RegisterKey.Equals(keys[0].RegisterKey)
+                || keys[k].ComponentIndex != keys[0].ComponentIndex + k
+                || keys[k].ComponentIndex > 3)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Each iteration's leaves paired with the first's, and the positions where they
+    /// differ, all register reads; null where an iteration is otherwise unlike.
+    /// The first pairs with itself in the second's walk, so a value all iterations
+    /// share is one leaf for each.
+    /// </summary>
+    private static (List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> Leaves, List<int> Varying)? PairLeaves(
+        List<HlslTreeNode> members)
+    {
+        var leaves = new List<List<(HlslTreeNode First, HlslTreeNode Leaf)>>();
+        for (int k = 1; k < members.Count; k++)
+        {
+            var pairs = new List<(HlslTreeNode, HlslTreeNode)>();
+            if (!MatchIteration(members[0], members[k], pairs)
+                || leaves.Count != 0 && pairs.Count != leaves[0].Count)
+            {
+                return null;
+            }
+            leaves.Add(pairs);
+        }
+        leaves.Insert(0, [.. leaves[0].Select(pair => (pair.First, pair.First))]);
+        var varying = new List<int>();
+        for (int p = 0; p < leaves[0].Count; p++)
+        {
+            HlslTreeNode first = leaves[0][p].Leaf;
+            if (leaves.All(l => ReferenceEquals(l[p].Leaf, first) || l[p].Leaf is ConstantNode && first is ConstantNode))
+            {
+                continue;
+            }
+            if (!leaves.All(l => l[p].Leaf is RegisterInputNode))
+            {
+                return null;
+            }
+            varying.Add(p);
+        }
+        return varying.Count == 0 ? null : (leaves, varying);
+    }
+
+    /// <summary>
+    /// Whether two terms are one iteration apart: the same operations over the
+    /// same values, but for the registers they read. Leaves are paired in
+    /// the first's order; a commutative operation may have its operands swapped
+    /// (fxc picks an order per instruction).
+    /// </summary>
+    private static bool MatchIteration(HlslTreeNode a, HlslTreeNode b, List<(HlslTreeNode, HlslTreeNode)> leaves)
+    {
+        if (ReferenceEquals(a, b))
+        {
+            leaves.Add((a, b));
+            return true;
+        }
+        if (a is RegisterInputNode ra && b is RegisterInputNode rb)
+        {
+            // Elements of a constant array, or components of one register.
+            if (!(ra.RegisterComponentKey.ComponentIndex == rb.RegisterComponentKey.ComponentIndex
+                    && ra.RegisterComponentKey.RegisterKey is D3D9RegisterKey { Type: RegisterType.Const }
+                    && rb.RegisterComponentKey.RegisterKey is D3D9RegisterKey { Type: RegisterType.Const })
+                && !ra.RegisterComponentKey.RegisterKey.Equals(rb.RegisterComponentKey.RegisterKey))
+            {
+                return false;
+            }
+            leaves.Add((a, b));
+            return true;
+        }
+        if (a is ConstantNode ca && b is ConstantNode cb)
+        {
+            if (ca.Value != cb.Value && !(float.IsNaN(ca.Value) && float.IsNaN(cb.Value)) || ca.IntegerValue != cb.IntegerValue)
+            {
+                return false;
+            }
+            leaves.Add((a, b));
+            return true;
+        }
+        if (a.Inputs.Count == 0 || a is TempVariableNode || b is TempVariableNode
+            || a.GetType() != b.GetType() || a.Inputs.Count != b.Inputs.Count
+            || !HasSameOwnState(a, b))
+        {
+            return false;
+        }
+        int mark = leaves.Count;
+        bool inOrder = true;
+        for (int i = 0; i < a.Inputs.Count && inOrder; i++)
+        {
+            inOrder = MatchIteration(a.Inputs[i], b.Inputs[i], leaves);
+        }
+        if (inOrder)
+        {
+            return true;
+        }
+        leaves.RemoveRange(mark, leaves.Count - mark);
+        if (a.Inputs.Count == 2 && a is AddOperation or MultiplyOperation or MinimumOperation or MaximumOperation
+            && MatchIteration(a.Inputs[0], b.Inputs[1], leaves)
+            && MatchIteration(a.Inputs[1], b.Inputs[0], leaves))
+        {
+            return true;
+        }
+        leaves.RemoveRange(mark, leaves.Count - mark);
+        return false;
+    }
+
+    private static readonly Dictionary<Type, System.Reflection.PropertyInfo[]> _ownState = [];
+
+    // The node's own fields (a component, a comparison, a cast's type), not its inputs.
+    private static bool HasSameOwnState(HlslTreeNode a, HlslTreeNode b)
+    {
+        Type type = a.GetType();
+        if (!_ownState.TryGetValue(type, out System.Reflection.PropertyInfo[] properties))
+        {
+            properties = [.. type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+                .Where(property => property.DeclaringType != typeof(HlslTreeNode)
+                    && property.GetIndexParameters().Length == 0
+                    && property.CanRead
+                    && !typeof(HlslTreeNode).IsAssignableFrom(property.PropertyType)
+                    && !typeof(System.Collections.IEnumerable).IsAssignableFrom(property.PropertyType)
+                    || property.PropertyType == typeof(string)
+                    || property.PropertyType == typeof(int[]))];
+            _ownState[type] = properties;
+        }
+        foreach (System.Reflection.PropertyInfo property in properties)
+        {
+            object x = property.GetValue(a);
+            object y = property.GetValue(b);
+            if (x is int[] xs && y is int[] ys ? !xs.SequenceEqual(ys) : !Equals(x, y))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Whether nothing but the sums reads a node inside an iteration. A reader no
+    // statement reaches is one the templates replaced, and reads nothing.
+    private bool IsClosed(List<UnrolledSum> lanes, IList<HlslTreeNode[]> registerGroups)
+    {
+        HashSet<HlslTreeNode> live = null;
+        HashSet<HlslTreeNode> inside = HlslTreeNode.NewNodeSet();
+        foreach (UnrolledSum lane in lanes)
+        {
+            inside.UnionWith(lane.Chain);
+            for (int k = 0; k < lane.Iterations.Count; k++)
+            {
+                inside.UnionWith(IterationNodes(lane.Iterations[k], lane.Leaves[k]));
+            }
+        }
+        foreach (UnrolledSum lane in lanes)
+        {
+            for (int k = 0; k < lane.Iterations.Count; k++)
+            {
+                foreach (HlslTreeNode node in IterationNodes(lane.Iterations[k], lane.Leaves[k]))
+                {
+                    if (!node.Outputs.All(inside.Contains)
+                        && node.Outputs.Any(reader => !inside.Contains(reader)
+                            && (live ??= LiveValues(registerGroups)).Contains(reader)))
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    private HashSet<HlslTreeNode> LiveValues(IList<HlslTreeNode[]> registerGroups)
+    {
+        HashSet<HlslTreeNode> live = ValuesOf(_functionStatements);
+        live.UnionWith(Reachable(registerGroups.SelectMany(g => g)));
+        return live;
+    }
+
+    // An iteration's own operations: everything under it down to its leaves.
+    private static HashSet<HlslTreeNode> IterationNodes(HlslTreeNode term, List<(HlslTreeNode First, HlslTreeNode Leaf)> leaves)
+    {
+        HashSet<HlslTreeNode> stop = HlslTreeNode.NewNodeSet();
+        foreach (var (_, leaf) in leaves)
+        {
+            stop.Add(leaf);
+        }
+        HashSet<HlslTreeNode> nodes = HlslTreeNode.NewNodeSet();
+        var stack = new Stack<HlslTreeNode>([term]);
+        while (stack.Count != 0)
+        {
+            HlslTreeNode node = stack.Pop();
+            if (stop.Contains(node) || !nodes.Add(node))
+            {
+                continue;
+            }
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                stack.Push(input);
+            }
+        }
+        return nodes;
+    }
+
+    /// <summary>
+    /// A rerolled loop's body: what its term repeats is named inside it, as in
+    /// any statement. Once per loop.
+    /// </summary>
+    private (IList<string> Lines, string Term) CompileLoopBody(RerolledLoop loop, IList<HlslTreeNode> terms)
+    {
+        if (loop.Body is { } body)
+        {
+            return body;
+        }
+        loop.Counter = GetLoopVariableName(_loopDepth);
+        string enclosingLoopVariable = _compiler.LoopVariableName;
+        _compiler.LoopVariableName = loop.Counter;
+        _loopDepth++;
+        _blockCounters.Push([]);
+        try
+        {
+            List<HlslTreeNode[]> roots = [[.. terms]];
+            List<string> lines = [.. CompileSharedSubexpressions(roots).Select(named => named.Text)];
+            string term = _compiler.Compile(roots[0]);
+            loop.Body = (lines, term);
+            return (lines, term);
+        }
+        finally
+        {
+            _blockCounters.Pop();
+            _loopDepth--;
+            _compiler.LoopVariableName = enclosingLoopVariable;
+        }
+    }
+
+    // The components a counter indexes: from x, the whole register (`w[i]`, not
+    // `w.xyz[i]`); from further on, those read (`w.yzw[i]`).
+    private HlslTreeNode[] ComponentsInTurn(IEnumerable<HlslTreeNode> read)
+    {
+        HlslTreeNode[] components = [.. read];
+        RegisterComponentKey first = ((RegisterInputNode)components[0]).RegisterComponentKey;
+        int length = _registers.GetRegisterMaskedLength(first.RegisterKey);
+        if (first.ComponentIndex != 0 || length <= components.Length || length > 4)
+        {
+            return components;
+        }
+        return [.. Enumerable.Range(0, length).Select(c => c < components.Length
+            ? components[c]
+            : new RegisterInputNode(new RegisterComponentKey(first.RegisterKey, c)))];
+    }
+
+    private HlslTreeNode[] Reroll(List<UnrolledSum> lanes, IList<HlslTreeNode[]> registerGroups)
+    {
+        TempVariableNode[] variables = CreateTempVariables([.. lanes.Select(lane => lane.Top)]);
+        var loop = new RerolledLoop(lanes[0].Iterations.Count);
+        var counter = new LoopCounterNode();
+        // The term is the first iteration's operations copied, over reads indexed by
+        // the counter; shared between lanes as the originals were.
+        var copies = new Dictionary<HlslTreeNode, HlslTreeNode>(ReferenceEqualityComparer.Instance);
+        var terms = new HlslTreeNode[lanes.Count];
+        for (int c = 0; c < lanes.Count; c++)
+        {
+            UnrolledSum lane = lanes[c];
+            foreach (int p in lane.Varying)
+            {
+                var leaf = (RegisterInputNode)lane.Leaves[0][p].Leaf;
+                if (copies.ContainsKey(leaf))
+                {
+                    continue;
+                }
+                RegisterComponentKey[] keys = [.. lane.Leaves.Select(l => ((RegisterInputNode)l[p].Leaf).RegisterComponentKey)];
+                copies[leaf] = IsComponentPerIteration(keys)
+                    ? new VectorComponentNode(new GroupNode(ComponentsInTurn(lane.Leaves.Select(l => l[p].Leaf))), counter)
+                    : new RelativeAddressNode(leaf.RegisterComponentKey, counter) { IndexCountsElements = true };
+            }
+            HashSet<HlslTreeNode> operations = IterationNodes(lane.Iterations[0], lane.Leaves[0]);
+            HlslTreeNode Copy(HlslTreeNode node)
+            {
+                if (copies.TryGetValue(node, out HlslTreeNode copy))
+                {
+                    return copy;
+                }
+                if (!operations.Contains(node))
+                {
+                    return node;
+                }
+                copy = node.CloneReading([.. node.Inputs.Select(Copy)]);
+                copies[node] = copy;
+                return copy;
+            }
+            terms[c] = Copy(lane.Iterations[0]);
+        }
+        var assignment = new HlslTreeNode[lanes.Count];
+        for (int c = 0; c < lanes.Count; c++)
+        {
+            UnrolledSum lane = lanes[c];
+            // An addend fxc added first is the value the loop starts from (`light =
+            // ambient`); one it added last, at the top, is added after the loop:
+            // the other way round costs an instruction.
+            List<HlslTreeNode> before = [.. lane.Rest.Where(addend => !lane.Top.Inputs.Contains(addend))];
+            List<HlslTreeNode> after = [.. lane.Rest.Where(addend => lane.Top.Inputs.Contains(addend))];
+            HlslTreeNode initialValue = before.Count == 0
+                ? new ConstantNode(0)
+                : before.Skip(1).Aggregate(before[0], (sum, addend) => new AddOperation(sum, addend));
+            // The iterations and the adds joining them are read no more.
+            HashSet<HlslTreeNode> dropped = HlslTreeNode.NewNodeSet();
+            dropped.UnionWith(lane.Chain);
+            for (int k = 0; k < lane.Iterations.Count; k++)
+            {
+                dropped.UnionWith(IterationNodes(lane.Iterations[k], lane.Leaves[k]));
+            }
+            // The sum's readers read the variable, plus what fxc added after it.
+            HlslTreeNode top = lane.Top;
+            HlslTreeNode total = after.Aggregate((HlslTreeNode)variables[c], (sum, addend) => new AddOperation(sum, addend));
+            foreach (HlslTreeNode reader in top.Outputs.ToList())
+            {
+                for (int i = 0; i < reader.Inputs.Count; i++)
+                {
+                    if (ReferenceEquals(reader.Inputs[i], top))
+                    {
+                        reader.Inputs[i] = total;
+                        total.Outputs.Add(reader);
+                    }
+                }
+                top.Outputs.Remove(reader);
+            }
+            for (int g = 0; g < registerGroups.Count; g++)
+            {
+                registerGroups[g] = [.. registerGroups[g].Select(root => ReferenceEquals(root, top) ? total : root)];
+            }
+            foreach (HlslTreeNode node in dropped)
+            {
+                foreach (HlslTreeNode input in node.Inputs)
+                {
+                    input.Outputs.Remove(node);
+                }
+            }
+            assignment[c] = new TempAssignmentNode(variables[c], new RerolledSumNode(initialValue, terms[c], loop));
+        }
+        return assignment;
     }
 
     // A name taken inside a statement reads the new value of an assignment there

@@ -239,6 +239,11 @@ public class DecompileTests
     [TestCase("ps_3_0", "fog_blend_of_product")]
     [TestCase("vs_3_0", "matrix_row_past_element_folded")]
     [TestCase("vs_2_0", "attenuation_reciprocal_lanes")]
+    [TestCase("ps_3_0", "unrolled_tap_sum")]
+    [TestCase("ps_3_0", "unrolled_light_loop")]
+    [TestCase("ps_3_0", "unrolled_struct_array")]
+    [TestCase("vs_3_0", "unrolled_bone_matrices")]
+    [TestCase("ps_2_0", "unrolled_tap_sum")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

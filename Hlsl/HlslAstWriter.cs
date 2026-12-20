@@ -4311,7 +4311,7 @@ public class HlslAstWriter : HlslWriter
                 {
                     if (occurrence[i] is not ConstantNode)
                     {
-                        Rewire(occurrence[i], variables[i], readers);
+                        Rewire(occurrence[i], variables[i], ReadersHereAndAfter(occurrence[i], readers));
                     }
                 }
             }
@@ -4407,6 +4407,31 @@ public class HlslAstWriter : HlslWriter
             return candidate;
         }
         return [.. candidate.OrderBy(node => ((IHasComponentIndex)((LoadStructuredNode)node).Value).ComponentIndex)];
+    }
+
+    /// <summary>
+    /// The readers of a value named here that get the variable: this statement's,
+    /// and those of the statements after it, which ReadersOutOfScope has seen
+    /// are all in the name's scope. A later store would otherwise write the value
+    /// out again beside its name (`t2 = sel; ... -min(x, sel)`). Not a loop
+    /// header's join, which reads it from before.
+    /// </summary>
+    private HashSet<HlslTreeNode> ReadersHereAndAfter(HlslTreeNode node, HashSet<HlslTreeNode> readers)
+    {
+        if (_currentStatement == null)
+        {
+            return readers;
+        }
+        HashSet<HlslTreeNode> among = HlslTreeNode.NewNodeSet();
+        among.UnionWith(readers);
+        foreach (HlslTreeNode reader in node.Outputs)
+        {
+            if (reader is not PhiNode { IsLoopHeader: true })
+            {
+                among.Add(reader);
+            }
+        }
+        return among;
     }
 
     /// <summary>

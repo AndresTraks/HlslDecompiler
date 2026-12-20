@@ -6,7 +6,6 @@
 # that have become fixed points; it never adds one that has stopped being one.
 
 reordered hs_5_0/output_patch_loop
-reordered ps_4_0/switch_mixed_join
 reordered ps_5_0/decal_clip_lanes
 reworded cs_4_0/particle_update
 reworded cs_5_0/fog_volume

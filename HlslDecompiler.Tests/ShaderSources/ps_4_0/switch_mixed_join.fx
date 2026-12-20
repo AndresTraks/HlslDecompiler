@@ -1,29 +1,19 @@
 float4 main(float4 c : C) : SV_Target
 {
-	int t0;
-	float2 t1;
-	int t2;
+	float4 t0;
 	switch (asuint(c.w) >> 30) {
 		case 0:
-			t0 = asint(c.x);
-			t1 = c.yz;
-			t2 = asint(c.w);
+			t0 = c;
 			break;
 		case 1:
-			t0 = asint(2 * c.x);
-			t1 = 2 * c.yz;
-			t2 = asint(2 * c.w);
+			t0 = 2 * c;
 			break;
 		case 2:
-			t0 = asint(c.x) ^ -2147483648;
-			t1 = asfloat(asint(c.yz) ^ -2147483648);
-			t2 = asint(c.w) ^ -2147483648;
+			t0 = asfloat(asint(c) ^ -2147483648);
 			break;
 		default:
-			t0 = 1065353216;
-			t1 = 1;
-			t2 = 1065353216;
+			t0 = 1;
 			break;
 	}
-	return float4(asfloat(t0), t1, asfloat(t2));
+	return t0;
 }

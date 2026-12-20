@@ -1077,6 +1077,10 @@ public class StatementFinalizer
                     bool? isIntegerValue = _doubleValues.Contains(tempValue)
                         ? false
                         : ValueTypes.IsIntegerValue(tempValue) ?? OutputTypeHolding(tempValue)
+                            // Joined into what an output holds, the output's type:
+                            // a switch's `mov r0, v0` case beside an add's, all
+                            // written to a float4 target, whatever r0 held before.
+                            ?? JoinedOutputType(tempUsages)
                             // Of no type itself, a register an earlier integer used
                             // would type it: a fraction, here or joined, is a float
                             // (`t = 0` / `t = 0.25` after a loop counter).
@@ -2924,6 +2928,34 @@ public class StatementFinalizer
         }
         return value is ConstantNode { IntegerValue: null } constant
             && float.IsFinite(constant.Value) && constant.Value != MathF.Floor(constant.Value);
+    }
+
+    /// <summary>
+    /// The type of the output a branch join the readers include, or a join of it,
+    /// is written to, where that is one type; null otherwise.
+    /// </summary>
+    private bool? JoinedOutputType(IEnumerable<HlslTreeNode> readers)
+    {
+        HashSet<HlslTreeNode> seen = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>(readers.OfType<PhiNode>());
+        var types = new HashSet<bool>();
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (node is not PhiNode { IsLoopHeader: false } phi || !seen.Add(phi))
+            {
+                continue;
+            }
+            if (OutputTypeHolding(phi) is bool type)
+            {
+                types.Add(type);
+            }
+            foreach (HlslTreeNode reader in phi.Outputs)
+            {
+                pending.Push(reader);
+            }
+        }
+        return types.Count == 1 ? types.Single() : null;
     }
 
     // Whether a join the readers include, or a join of it, takes a fraction.

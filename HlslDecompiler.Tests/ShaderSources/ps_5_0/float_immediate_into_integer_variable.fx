@@ -6,16 +6,16 @@ AppendStructuredBuffer<float4> third : register(u3);
 
 float main() : SV_Target
 {
-	int t0;
+	float t0;
 	if (selected == 0) {
 		first.Append(1);
-		t0 = 1092616192;
+		t0 = 10;
 	}
 	int2 t1;
 	if (selected != 0) {
 		if (selected == 1) {
 			second.Append(1);
-			t0 = 1092616192;
+			t0 = 10;
 			t1.x = -1;
 			t1.y = -1;
 		} else {
@@ -31,10 +31,10 @@ float main() : SV_Target
 			third.Append(1);
 			t2 = 10;
 		} else {
-			t2 = asfloat(t0);
+			t2 = t0;
 		}
 	} else {
-		t2 = asfloat(t0);
+		t2 = t0;
 	}
 	if (t1.x != 0) return t2;
 	return 0;

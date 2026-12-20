@@ -199,6 +199,14 @@ public static class LoopRecovery
             {
                 continue;
             }
+            // Declared int, as the source had it, where an int reads the same:
+            // not divided by or taken a modulus of.
+            if (start.Value == (int)start.Value
+                && !increment.TempVariable.Outputs.Any(reader => reader
+                    is DivisionOperation or ReciprocalOperation or FloatingModuloOperation or ModuloOperation))
+            {
+                increment.TempVariable.IsCounter = true;
+            }
             loop.Initializer = initializer;
             loop.ContinueCondition = new ComparisonNode(
                 increment.TempVariable, new ConstantNode(start.Value + count), IfComparison.LT);

@@ -33,6 +33,10 @@ public class TempVariableNode : HlslTreeNode, IHasComponentIndex
     // decides the casts.
     public bool IsBool { get; set; }
 
+    // A D3D9 loop counter: whole numbers in a float register, declared int as the
+    // source had it. Affects only the declaration; readers convert implicitly.
+    public bool IsCounter { get; set; }
+
     // Assigned by [precise] instructions: declared precise, so fxc keeps the
     // operations as they are (no mul/add fused into a mad).
     public bool IsPrecise { get; set; }
@@ -53,6 +57,7 @@ public class TempVariableNode : HlslTreeNode, IHasComponentIndex
         ? "bool"
         : IsInteger
         ? MinPrecisionIntegerTypeName ?? IntegerTypeName
+        : IsCounter ? "int"
         : IsDouble ? "double" : IsHalf ? "half" : MinPrecisionFloatTypeName ?? "float");
 
     private string MinPrecisionFloatTypeName => DeclaredMinPrecision switch

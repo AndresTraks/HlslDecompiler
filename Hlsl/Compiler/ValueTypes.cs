@@ -44,10 +44,12 @@ internal static class ValueTypes
         }
         // All computed before any is stored: answers for one value ask about others.
         HashSet<HlslTreeNode> belowSigned = BelowSignedReaders(values);
+        HashSet<HlslTreeNode> addresses = BufferAddressParts(values);
         var facts = values.Select(value => new TypeFacts(
             value.ConsumesInteger, MadeType(value), InstructionParser.GetConsumedType(value),
             IsBitsValue(value, HlslTreeNode.NewNodeSet()),
-            MadeUnsigned(value), ConsumedAsUnsigned(value, belowSigned), IndexesABuffer(value))).ToList();
+            MadeUnsigned(value), ConsumedAsUnsigned(value, belowSigned),
+            addresses.Contains(value) ? true : null)).ToList();
         for (int i = 0; i < values.Count; i++)
         {
             values[i].Types = facts[i];
@@ -144,6 +146,53 @@ internal static class ValueTypes
             && ReferenceEquals(load.Address, value))
             ? true
             : null;
+    }
+
+    /// <summary>
+    /// The values a buffer address is made of through sign-neutral operations, as
+    /// <see cref="IndexesABuffer"/> asks of the address itself: a prefix sum's
+    /// `offset * (2 * t + 2) - 1` makes both factors indices, and the loop's
+    /// doubling of the offset with them. Taken over everything connected to the
+    /// values, since a loop's phi leads back through its readers.
+    /// </summary>
+    private static HashSet<HlslTreeNode> BufferAddressParts(IEnumerable<HlslTreeNode> values)
+    {
+        var connected = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>(values);
+        var parts = HlslTreeNode.NewNodeSet();
+        var marked = new Stack<HlslTreeNode>();
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (node == null || !connected.Add(node))
+            {
+                continue;
+            }
+            if (node is LoadStructuredNode { Address: HlslTreeNode address })
+            {
+                marked.Push(address);
+            }
+            foreach (HlslTreeNode next in node.Inputs.Concat(node.Outputs))
+            {
+                pending.Push(next);
+            }
+        }
+        while (marked.Count != 0)
+        {
+            HlslTreeNode node = marked.Pop();
+            if (!parts.Add(node))
+            {
+                continue;
+            }
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                if (input != null && IsSignNeutral(node, input))
+                {
+                    marked.Push(input);
+                }
+            }
+        }
+        return parts;
     }
 
     /// <summary>
@@ -287,7 +336,7 @@ internal static class ValueTypes
             return !ReferenceEquals(select.Inputs[0], value);
         }
         return reader is MoveOperation or PhiNode
-            or AddOperation or SubtractOperation or MultiplyOperation
+            or AddOperation or SubtractOperation or MultiplyOperation or MultiplyAddOperation
             or ShiftLeftOperation
             or BitwiseAndOperation or BitwiseOrOperation or BitwiseXorOperation
             or BitwiseNotOperation

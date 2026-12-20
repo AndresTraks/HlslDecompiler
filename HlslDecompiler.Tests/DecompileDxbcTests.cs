@@ -765,6 +765,7 @@ public class DecompileDxbcTests
     [TestCase("vs_4_0", "instance_rows_world")]
     [TestCase("cs_5_0", "histogram_bins_counted_atomically")]
     [TestCase("ps_5_0", "ssao_unrolled_kernel")]
+    [TestCase("cs_5_0", "prefix_sum_offset_doubled")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

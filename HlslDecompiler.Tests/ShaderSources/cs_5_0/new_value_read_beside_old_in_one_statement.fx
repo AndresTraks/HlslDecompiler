@@ -18,7 +18,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	uint t1 = b[sv_dispatchthreadid.x + 1].w;
 	uint4 t2;
 	if (t1 >= t0.z) {
-		int t5 = t1 - t0.z;
+		uint t5 = t1 - t0.z;
 		uint t3 = (uint)(0.166666672 * sqrt((float)(-12 * t5 + t0.w * t0.w)) + 1);
 		uint t4 = t0.w - t3 - 1;
 		t0.z = t3;

@@ -25,16 +25,16 @@ RWStructuredBuffer<uint> o : register(u0);
 void main(uint sv_groupindex : SV_GroupIndex)
 {
 	int2 t0 = int2(i[sv_groupindex].x & 3, i[sv_groupindex].z & 3);
-	int3 t1 = i[sv_groupindex + 64].xyz & 255;
-	int3 t2 = i[sv_groupindex + 128].xyz & 255;
+	uint3 t1 = i[sv_groupindex + 64].xyz & 255;
+	uint3 t2 = i[sv_groupindex + 128].xyz & 255;
 	uint3 t3;
 	if (t0.y == 2) {
-		t3 = (uint3)t1 * (64 - icb[t0.x].x) + t2 * icb[t0.x].x + 32 >> 6;
+		t3 = t1 * (64 - icb[t0.x].x) + t2 * icb[t0.x].x + 32 >> 6;
 	} else {
 		if (t0.y == 3) {
-			t3 = (uint3)t1 * (64 - icb[t0.x].y) + t2 * icb[t0.x].y + 32 >> 6;
+			t3 = t1 * (64 - icb[t0.x].y) + t2 * icb[t0.x].y + 32 >> 6;
 		} else {
-			t3 = (uint3)t1 * (64 - icb[t0.x].z) + t2 * icb[t0.x].z + 32 >> 6;
+			t3 = t1 * (64 - icb[t0.x].z) + t2 * icb[t0.x].z + 32 >> 6;
 		}
 	}
 	o[sv_groupindex] = (t3.x | (t3.y << 8)) | (t3.z << 16);

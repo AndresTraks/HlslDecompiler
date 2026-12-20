@@ -3638,16 +3638,17 @@ public class HlslAstWriter : HlslWriter
         {
             return assignments;
         }
-        // By the group they were found under: lanes of one variable.
-        var origins = new Dictionary<UnrolledSum, int>(ReferenceEqualityComparer.Instance);
+        // By the group they were found under, and how deep in another sum: lanes
+        // of one variable.
+        var origins = new Dictionary<UnrolledSum, (int Group, int Depth)>(ReferenceEqualityComparer.Instance);
         var sums = new List<UnrolledSum>();
         var seen = HlslTreeNode.NewNodeSet();
         for (int g = 0; g < registerGroups.Count; g++)
         {
-            foreach (UnrolledSum sum in FindUnrolledSums(registerGroups[g]
+            foreach ((UnrolledSum sum, int depth) in FindUnrolledSums(registerGroups[g]
                 .Select(root => root is TempAssignmentNode assignment ? assignment.Value : root), seen))
             {
-                origins[sum] = g;
+                origins[sum] = (g, depth);
                 sums.Add(sum);
             }
         }
@@ -3666,42 +3667,46 @@ public class HlslAstWriter : HlslWriter
             {
                 continue;
             }
-            // A variable per group, of at most four lanes: a loop for each.
-            foreach (var variable in lanes.GroupBy(lane => origins[lane]))
-            {
-                foreach (UnrolledSum[] chunk in variable.Chunk(4))
-                {
-                    assignments.Add(Reroll([.. chunk], registerGroups));
-                }
-            }
+            // A variable per group and depth, of at most four lanes, all in one
+            // loop: what their iterations share is computed once.
+            assignments.AddRange(Reroll([.. lanes
+                .GroupBy(lane => origins[lane])
+                .SelectMany(variable => variable.Chunk(4))
+                .Select(chunk => chunk.ToList())], registerGroups));
         }
         return assignments;
     }
 
     // The sums under the roots, top-down, whose iterations reroll; not those
     // inside one.
-    private List<UnrolledSum> FindUnrolledSums(IEnumerable<HlslTreeNode> roots, HashSet<HlslTreeNode> seen)
+    private List<(UnrolledSum Sum, int Depth)> FindUnrolledSums(IEnumerable<HlslTreeNode> roots, HashSet<HlslTreeNode> seen)
     {
-        var sums = new List<UnrolledSum>();
+        var sums = new List<(UnrolledSum, int)>();
         foreach (HlslTreeNode root in roots)
         {
-            var stack = new Stack<(HlslTreeNode Node, bool InChain)>();
-            stack.Push((root, false));
+            var stack = new Stack<(HlslTreeNode Node, bool InChain, int Depth)>();
+            stack.Push((root, false, 0));
             while (stack.Count != 0)
             {
-                (HlslTreeNode node, bool inChain) = stack.Pop();
+                (HlslTreeNode node, bool inChain, int depth) = stack.Pop();
                 if (node is TempVariableNode || !seen.Add(node))
                 {
                     continue;
                 }
                 if (node is AddOperation && !inChain && TryUnrolledSum(node) is UnrolledSum sum)
                 {
-                    sums.Add(sum);
+                    sums.Add((sum, depth));
+                    // What fxc added beside the iterations can hold another sum
+                    // (`albedo * diffuse` beside the specular terms).
+                    foreach (HlslTreeNode addend in Enumerable.Reverse(sum.Rest))
+                    {
+                        stack.Push((addend, false, depth + 1));
+                    }
                     continue;
                 }
                 foreach (HlslTreeNode input in node.Inputs.Reverse())
                 {
-                    stack.Push((input, node is AddOperation && input is AddOperation && input.Outputs.Count == 1));
+                    stack.Push((input, node is AddOperation && input is AddOperation && input.Outputs.Count == 1, depth));
                 }
             }
         }
@@ -4050,7 +4055,7 @@ public class HlslAstWriter : HlslWriter
     /// A rerolled loop's body: what its term repeats is named inside it, as in
     /// any statement. Once per loop.
     /// </summary>
-    private (IList<string> Lines, string Term) CompileLoopBody(RerolledLoop loop, IList<HlslTreeNode> terms)
+    private (IList<string> Lines, IList<string> Terms) CompileLoopBody(RerolledLoop loop, IList<IList<HlslTreeNode>> terms)
     {
         if (loop.Body is { } body)
         {
@@ -4063,11 +4068,11 @@ public class HlslAstWriter : HlslWriter
         _blockCounters.Push([]);
         try
         {
-            List<HlslTreeNode[]> roots = [[.. terms]];
+            List<HlslTreeNode[]> roots = [.. terms.Select(variable => variable.ToArray())];
             List<string> lines = [.. CompileSharedSubexpressions(roots).Select(named => named.Text)];
-            string term = _compiler.Compile(roots[0]);
-            loop.Body = (lines, term);
-            return (lines, term);
+            List<string> compiled = [.. roots.Select(root => _compiler.Compile(root))];
+            loop.Body = (lines, compiled);
+            return (lines, compiled);
         }
         finally
         {
@@ -4093,9 +4098,11 @@ public class HlslAstWriter : HlslWriter
             : new RegisterInputNode(new RegisterComponentKey(first.RegisterKey, c)))];
     }
 
-    private HlslTreeNode[] Reroll(List<UnrolledSum> lanes, IList<HlslTreeNode[]> registerGroups)
+    private List<HlslTreeNode[]> Reroll(List<List<UnrolledSum>> variables, IList<HlslTreeNode[]> registerGroups)
     {
-        TempVariableNode[] variables = CreateTempVariables([.. lanes.Select(lane => lane.Top)]);
+        List<UnrolledSum> lanes = [.. variables.SelectMany(variable => variable)];
+        TempVariableNode[] laneVariables = [.. variables.SelectMany(variable =>
+            CreateTempVariables([.. variable.Select(lane => lane.Top)]))];
         var loop = new RerolledLoop(lanes[0].Iterations.Count);
         var counter = new LoopCounterNode();
         // The term is the first iteration's operations copied, over reads indexed by
@@ -4134,15 +4141,41 @@ public class HlslAstWriter : HlslWriter
             }
             terms[c] = Copy(lane.Iterations[0]);
         }
+        // What every iteration reads alike and fxc computed once (a normalized
+        // view vector) is named before the loop, not computed in it.
+        var groups = new List<HlslTreeNode[]>();
+        List<HlslTreeNode> shared = [.. lanes
+            .SelectMany(lane => lane.Leaves[0].Select(pair => pair.Leaf))
+            .Where(CostsAnInstruction)
+            .Distinct(ReferenceEqualityComparer.Instance)
+            .Cast<HlslTreeNode>()];
+        var invariants = new List<HlslTreeNode>();
+        while (shared.Count != 0)
+        {
+            HlslTreeNode first = shared[0];
+            List<HlslTreeNode> instruction = [.. shared
+                .Where(leaf => ReferenceEquals(leaf, first) || HlslTreeNode.IsSameInstruction(leaf, first))
+                .OrderBy(leaf => leaf.SourceComponent)];
+            shared.RemoveAll(instruction.Contains);
+            TempVariableNode[] named = CreateTempVariables(instruction);
+            groups.Add([.. instruction.Select((leaf, i) => (HlslTreeNode)NameSubexpression(leaf, named[i]))]);
+            invariants.AddRange(named);
+        }
+        // An addend reading another of the loop's sums can only be added after it.
+        HashSet<HlslTreeNode> tops = HlslTreeNode.NewNodeSet();
+        tops.UnionWith(lanes.Select(lane => lane.Top));
         var assignment = new HlslTreeNode[lanes.Count];
         for (int c = 0; c < lanes.Count; c++)
         {
             UnrolledSum lane = lanes[c];
+            TempVariableNode variable = laneVariables[c];
             // An addend fxc added first is the value the loop starts from (`light =
             // ambient`); one it added last, at the top, is added after the loop:
             // the other way round costs an instruction.
-            List<HlslTreeNode> before = [.. lane.Rest.Where(addend => !lane.Top.Inputs.Contains(addend))];
-            List<HlslTreeNode> after = [.. lane.Rest.Where(addend => lane.Top.Inputs.Contains(addend))];
+            bool IsAfter(HlslTreeNode addend) => lane.Top.Inputs.Contains(addend)
+                || Reachable([addend]).Any(tops.Contains);
+            List<HlslTreeNode> before = [.. lane.Rest.Where(addend => !IsAfter(addend))];
+            List<HlslTreeNode> after = [.. lane.Rest.Where(IsAfter)];
             HlslTreeNode initialValue = before.Count == 0
                 ? new ConstantNode(0)
                 : before.Skip(1).Aggregate(before[0], (sum, addend) => new AddOperation(sum, addend));
@@ -4155,7 +4188,7 @@ public class HlslAstWriter : HlslWriter
             }
             // The sum's readers read the variable, plus what fxc added after it.
             HlslTreeNode top = lane.Top;
-            HlslTreeNode total = after.Aggregate((HlslTreeNode)variables[c], (sum, addend) => new AddOperation(sum, addend));
+            HlslTreeNode total = after.Aggregate((HlslTreeNode)variable, (sum, addend) => new AddOperation(sum, addend));
             foreach (HlslTreeNode reader in top.Outputs.ToList())
             {
                 for (int i = 0; i < reader.Inputs.Count; i++)
@@ -4179,9 +4212,10 @@ public class HlslAstWriter : HlslWriter
                     input.Outputs.Remove(node);
                 }
             }
-            assignment[c] = new TempAssignmentNode(variables[c], new RerolledSumNode(initialValue, terms[c], loop));
+            assignment[c] = new TempAssignmentNode(variable, new RerolledSumNode(initialValue, terms[c], loop, invariants));
         }
-        return assignment;
+        groups.Add(assignment);
+        return groups;
     }
 
     // A name taken inside a statement reads the new value of an assignment there
@@ -6465,14 +6499,18 @@ public class HlslAstWriter : HlslWriter
     private List<HlslTreeNode[]> Renumber(List<HlslTreeNode[]> assignments)
     {
         List<HlslTreeNode[]> sorted = TempAssignmentOrder.Sort(InReadOrder(assignments));
-        List<int> indices = [.. sorted
-            .Select(group => ((TempAssignmentNode)group[0]).TempVariable.DeclarationIndex.Value)
-            .OrderBy(index => index)];
+        // A group's variables in order: one, but a rerolled loop's accumulators.
+        List<List<int>> variables = [.. sorted.Select(group => group
+            .Select(a => ((TempAssignmentNode)a).TempVariable.DeclarationIndex.Value)
+            .Distinct()
+            .ToList())];
+        Queue<int> indices = new(variables.SelectMany(v => v).OrderBy(index => index));
         for (int i = 0; i < sorted.Count; i++)
         {
+            Dictionary<int, int> renumbered = variables[i].ToDictionary(index => index, _ => indices.Dequeue());
             foreach (TempAssignmentNode assignment in sorted[i].Cast<TempAssignmentNode>())
             {
-                assignment.TempVariable.DeclarationIndex = indices[i];
+                assignment.TempVariable.DeclarationIndex = renumbered[assignment.TempVariable.DeclarationIndex.Value];
             }
         }
         return sorted;

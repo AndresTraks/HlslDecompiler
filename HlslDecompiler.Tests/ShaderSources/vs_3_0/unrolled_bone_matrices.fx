@@ -10,6 +10,7 @@ struct VS_IN
 float4 main(VS_IN i) : POSITION
 {
 	float4 t0 = 0;
+	[unroll]
 	for (int i_ = 0; i_ < 4; i_++) {
 		t0 += i.blendweight[i_] * mul(i.position, bones[i_]);
 	}

@@ -13,6 +13,7 @@ struct PS_IN
 float4 main(PS_IN i) : COLOR
 {
 	float3 t0 = ambient;
+	[unroll]
 	for (int i_ = 0; i_ < 4; i_++) {
 		float3 t1 = lightPos[i_].xyz - i.texcoord1;
 		float t2 = saturate(dot(i.texcoord, normalize(t1)));

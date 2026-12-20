@@ -20,10 +20,10 @@ public class RerolledLoop
     public string Counter { get; set; }
 
     /// <summary>
-    /// The body once written: the names it declares, then the term each lane adds.
-    /// Written once, since naming in it rewires the term.
+    /// The body once written: the names it declares, then the term each variable
+    /// adds. Written once, since naming in it rewires the terms.
     /// </summary>
-    public (IList<string> Lines, string Term)? Body { get; set; }
+    public (IList<string> Lines, IList<string> Terms)? Body { get; set; }
 }
 
 /// <summary>
@@ -31,13 +31,20 @@ public class RerolledLoop
 /// as the loop: `float4 t0 = 0; for (int i = 0; i &lt; 8; i++) { t0 += ...; }`.
 /// The input is the initial value (the addends outside the loop, or 0). The term
 /// is the first iteration's operations over reads indexed by the counter. It is
-/// not an input, so nothing outside the loop names a node of it.
+/// not an input, so nothing outside the loop names a node of it. The variables
+/// named before the loop for what every iteration shares are inputs after the
+/// initial value, so the loop is written after them.
 /// </summary>
 public class RerolledSumNode : HlslTreeNode
 {
-    public RerolledSumNode(HlslTreeNode initialValue, HlslTreeNode term, RerolledLoop loop)
+    public RerolledSumNode(HlslTreeNode initialValue, HlslTreeNode term, RerolledLoop loop,
+        IEnumerable<HlslTreeNode> invariants)
     {
         AddInput(initialValue);
+        foreach (HlslTreeNode invariant in invariants)
+        {
+            AddInput(invariant);
+        }
         Term = term;
         Loop = loop;
     }

@@ -4511,33 +4511,50 @@ public sealed class NodeCompiler
     /// Writes a rerolled loop's body for the terms its lanes add: the names it
     /// declares, then the term. Supplied by the writer, which names.
     /// </summary>
-    public Func<RerolledLoop, IList<HlslTreeNode>, (IList<string> Lines, string Term)> CompileLoopBody { get; set; }
+    public Func<RerolledLoop, IList<IList<HlslTreeNode>>, (IList<string> Lines, IList<string> Terms)> CompileLoopBody { get; set; }
 
     /// <summary>
-    /// A sum fxc unrolled, as the loop it was: the value it starts from, then the
-    /// loop adding the term, whose array reads are indexed by the counter.
+    /// A sum fxc unrolled, as the loop it was: the values its variables start
+    /// from, then the loop adding each its term, whose array reads are indexed by
+    /// the counter. Sums sharing their iterations are one loop.
     /// </summary>
     private string CompileRerolledSum(List<TempAssignmentNode> assignments)
     {
-        Compile(assignments.Select(a => (HlslTreeNode)a.TempVariable));
-        assignments = [.. assignments.OrderBy(a => a.TempVariable.ComponentIndex)];
-        TempVariableNode variable = assignments[0].TempVariable;
+        List<List<TempAssignmentNode>> variables = [.. assignments
+            .GroupBy(a => a.TempVariable.DeclarationIndex)
+            .OrderBy(variable => variable.Key)
+            .Select(variable => variable.OrderBy(a => a.TempVariable.ComponentIndex).ToList())];
+        foreach (List<TempAssignmentNode> lanes in variables)
+        {
+            Compile(lanes.Select(a => (HlslTreeNode)a.TempVariable));
+        }
         RerolledLoop loop = ((RerolledSumNode)assignments[0].Value).Loop;
-        string name = $"{_registers.TemporaryPrefix}{variable.DeclarationIndex}";
-        string type = variable.Qualifier + variable.TypeName
-            + (variable.VariableSize > 1 ? variable.VariableSize.ToString() : "");
-        (IList<string> lines, string term) = CompileLoopBody(loop,
-            [.. assignments.Select(a => ((RerolledSumNode)a.Value).Term)]);
-        string initialValue = Compile(assignments.Select(a => ((RerolledSumNode)a.Value).InitialValue));
-        string counter = loop.Counter;
+        (IList<string> lines, IList<string> terms) = CompileLoopBody(loop,
+            [.. variables.Select(lanes => (IList<HlslTreeNode>)[.. lanes.Select(a => ((RerolledSumNode)a.Value).Term)])]);
         var text = new System.Text.StringBuilder();
-        text.Append($"{type} {name} = {initialValue};\r\n");
+        var names = new List<string>();
+        foreach (List<TempAssignmentNode> lanes in variables)
+        {
+            TempVariableNode variable = lanes[0].TempVariable;
+            string name = $"{_registers.TemporaryPrefix}{variable.DeclarationIndex}";
+            string type = variable.Qualifier + variable.TypeName
+                + (variable.VariableSize > 1 ? variable.VariableSize.ToString() : "");
+            string initialValue = Compile(lanes.Select(a => ((RerolledSumNode)a.Value).InitialValue));
+            text.Append($"{type} {name} = {initialValue};\r\n");
+            names.Add(name);
+        }
+        string counter = loop.Counter;
+        // fxc unrolled it, and would not every loop.
+        text.Append("[unroll]\r\n");
         text.Append($"for (int {counter} = 0; {counter} < {loop.Count}; {counter}++) {{\r\n");
         foreach (string line in lines.SelectMany(line => line.Split("\r\n")))
         {
             text.Append($"\t{line}\r\n");
         }
-        text.Append($"\t{name} += {term};\r\n");
+        for (int v = 0; v < variables.Count; v++)
+        {
+            text.Append($"\t{names[v]} += {terms[v]};\r\n");
+        }
         text.Append('}');
         return text.ToString();
     }

@@ -4912,7 +4912,16 @@ public sealed class NodeCompiler
                 else if (textureLoad.Controls.HasFlag(TextureLoadControls.Grad))
                 {
                     method = "SampleGrad";
-                    extraArguments = $", {Compile(textureLoad.DerivativeX)}, {Compile(textureLoad.DerivativeY)}";
+                    // An array's gradients leave out the slice: float2 for a
+                    // Texture2DArray, whose coordinates are three.
+                    int gradientLanes = textureDefinition.Dimension switch
+                    {
+                        ResourceDimension.Texture1DArray => 1,
+                        ResourceDimension.Texture2DArray => 2,
+                        ResourceDimension.TextureCubeArray => 3,
+                        _ => int.MaxValue,
+                    };
+                    extraArguments = $", {Compile([.. textureLoad.DerivativeX.Take(gradientLanes)])}, {Compile([.. textureLoad.DerivativeY.Take(gradientLanes)])}";
                 }
                 else if (textureLoad.ScalarArgument != null)
                 {

@@ -19,6 +19,7 @@ public static class LoopRecovery
                 case LoopStatement loop:
                     Recover(loop.Body);
                     TryRecoverForLoop(statements, i, loop);
+                    TryRecoverRepeatCounter(statements, i, loop);
                     break;
                 case IfStatement ifStatement:
                     Recover(ifStatement.TrueBody);
@@ -164,6 +165,69 @@ public static class LoopRecovery
         lastStatement.Outputs.Remove(increment.Key);
         stepStatement?.Outputs.Remove(stepKey);
         loop.Body.RemoveAt(guardIndex);
+    }
+
+    /// <summary>
+    /// A <c>rep</c> stepping a variable by one each time round counts with it:
+    /// <c>for (float t0 = 0; t0 &lt; 16; t0 = t0 + 1)</c>, not a second counter
+    /// beside the loop's own (`steps[t0]` read in a loop over `i`). ps_3_0 has no
+    /// loop register to index with, so fxc counts in a temp. Not the 255 of a
+    /// while loop, whose break is its condition.
+    /// </summary>
+    private static void TryRecoverRepeatCounter(IList<IStatement> statements, int index, LoopStatement loop)
+    {
+        if (loop.IsCountedLoop || loop.HasLoopCounter || loop.RepeatCount is not uint count
+            || count == WhileRepeatCount || loop.Body.Count == 0 || index < 1
+            || ContainsContinue(loop.Body)
+            || loop.Body[^1] is not AssignmentStatement lastStatement
+            || statements[index - 1] is not AssignmentStatement initializerStatement)
+        {
+            return;
+        }
+        foreach (var output in lastStatement.Outputs)
+        {
+            if (output.Value is not TempAssignmentNode { Value: AddOperation step } increment
+                || !step.Inputs.Any(input => ReferenceEquals(input, increment.TempVariable))
+                || !step.Inputs.Any(input => input is ConstantNode { Value: 1 })
+                || !initializerStatement.Outputs.TryGetValue(output.Key, out HlslTreeNode initialValue)
+                || initialValue is not TempAssignmentNode { IsReassignment: false } initializer
+                || (initializer.Value is MoveOperation move ? move.Value : initializer.Value) is not ConstantNode start
+                || !ReferenceEquals(initializer.TempVariable, increment.TempVariable)
+                || IsWrittenElsewhere(loop.Body, increment)
+                || IsSteppedValueRead(loop.Body, -1, increment)
+                || IsUsedAfter(statements, index, increment.TempVariable))
+            {
+                continue;
+            }
+            loop.Initializer = initializer;
+            loop.ContinueCondition = new ComparisonNode(
+                increment.TempVariable, new ConstantNode(start.Value + count), IfComparison.LT);
+            loop.Increment = increment;
+            initializerStatement.Outputs.Remove(output.Key);
+            lastStatement.Outputs.Remove(output.Key);
+            return;
+        }
+    }
+
+    // The count fxc gives the rep it makes of a while loop.
+    private const uint WhileRepeatCount = 255;
+
+    // Whether the body assigns the variable other than by the step.
+    private static bool IsWrittenElsewhere(IList<IStatement> body, TempAssignmentNode step)
+    {
+        bool written = false;
+        new StatementVisitor(body).Visit(statement =>
+        {
+            foreach (HlslTreeNode value in statement.Outputs.Values.Concat(statement.HeldNodes))
+            {
+                if (value is TempAssignmentNode other && !ReferenceEquals(other, step)
+                    && ReferenceEquals(other.TempVariable, step.TempVariable))
+                {
+                    written = true;
+                }
+            }
+        });
+        return written;
     }
 
     /// <summary>

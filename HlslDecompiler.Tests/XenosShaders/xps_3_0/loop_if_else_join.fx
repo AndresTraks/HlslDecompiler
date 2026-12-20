@@ -13,7 +13,7 @@ float4 main(float3 texcoord : TEXCOORD) : COLOR
 		} else {
 			t1 = c0;
 		}
-		t0 = t0 + float4(t1.x * texcoord.x, 1, t1.yz * texcoord.yz);
+		t0 += float4(t1.x * texcoord.x, 1, t1.yz * texcoord.yz);
 	}
 	return float4(t0.xzw, 1);
 }

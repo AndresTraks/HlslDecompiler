@@ -21,10 +21,10 @@ void main(CS_IN i)
 	g0[i.sv_groupindex] = t2;
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupthreadid.x != 0) {
-		t2 = t2 + g0[i.sv_groupindex - 1];
+		t2 += g0[i.sv_groupindex - 1];
 	}
 	if (i.sv_groupthreadid.x < 7) {
-		t2 = t2 + g0[i.sv_groupindex + 1];
+		t2 += g0[i.sv_groupindex + 1];
 	}
 	output[t1] = 0.333333343 * t2;
 }

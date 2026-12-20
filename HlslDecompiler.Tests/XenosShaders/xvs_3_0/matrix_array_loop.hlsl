@@ -11,7 +11,7 @@ float4 main(float4 position : POSITION) : POSITION
 		float t3 = dot(float4(t1, t0.zxy), transpose(m[t0.w])[2].wzxy);
 		float t4 = dot(float4(t1, t0.zxy), transpose(m[t0.w])[3].wzxy);
 		t0.x = dot(float4(t1, t0.zxy), transpose(m[t0.w])[0].wzxy);
-		t0.w = t0.w + 1;
+		t0.w++;
 		t0.y = t2;
 		t0.z = t3;
 		t1 = t4;

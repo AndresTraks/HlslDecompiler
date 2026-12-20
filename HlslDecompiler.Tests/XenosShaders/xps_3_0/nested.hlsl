@@ -13,10 +13,10 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 		[loop]
 		for (int j = 0; j < m; j++) {
 			t1 = texcoord.wzyx * k.wzyx;
-			t2 = t2 + t1.wzyx * (t0 + t3);
-			t3 = t3 + 1;
+			t2 += t1.wzyx * (t0 + t3);
+			t3++;
 		}
-		t0 = t0 + 1;
+		t0++;
 		t1 = t2.wzyx;
 	}
 	return t1.wzyx;

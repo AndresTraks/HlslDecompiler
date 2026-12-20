@@ -40,7 +40,7 @@ public class IdiomShapeTests
     {
         string hlsl = Decompile(Path.Combine("IdiomShapes", "vs_3_0", "skin_loop_dynamic_count.fxc"));
         Assert.That(hlsl, Does.Contain("int4 blendindices = D3DCOLORtoUBYTE4(i.blendindices);"));
-        Assert.That(hlsl, Does.Contain("t1 = t1 + i.blendweight.z * mul(i.position, bones[blendindices.z]);"));
+        Assert.That(hlsl, Does.Contain("t1 += i.blendweight.z * mul(i.position, bones[blendindices.z]);"));
     }
 
     private static string Decompile(string filename)

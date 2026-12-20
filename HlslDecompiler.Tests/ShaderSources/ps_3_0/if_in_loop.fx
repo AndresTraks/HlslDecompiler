@@ -10,7 +10,7 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 		if (t1 >= count) {
 			break;
 		}
-		t1 = t1 + 1;
+		t1++;
 		t2 = t0 >= 0 ? t2 : t2 + texcoord;
 	}
 	return t2;

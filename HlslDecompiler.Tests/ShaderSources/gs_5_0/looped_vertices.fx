@@ -19,8 +19,8 @@ void main(triangle GS_IN i[3], inout TriangleStream<GS_OUT> stream)
 {
 	GS_OUT o;
 
-	for (int t0 = 0; t0 < 6; t0 = t0 + 1) {
-		for (int t1 = 0; t1 < 3; t1 = t1 + 1) {
+	for (int t0 = 0; t0 < 6; t0++) {
+		for (int t1 = 0; t1 < 3; t1++) {
 			o.sv_position = mul(float4(i[t1].pos, 1), faces[t0]);
 			o.sv_rendertargetarrayindex = t0;
 			stream.Append(o);

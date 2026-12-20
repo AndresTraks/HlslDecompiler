@@ -39,7 +39,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	float t11 = t3 + t5;
 	float2 t12 = float2(22.5, 0);
 	float2 t13 = float2(22.5, 0);
-	for (uint t14 = 0; t14 < 7; t14 = t14 + 1) {
+	for (uint t14 = 0; t14 < 7; t14++) {
 		float t15 = Luma.SampleLevel(S, float2(t10.x * Step.x, icb[t14].x * Step.y + t10.y * Step.y), 0).x;
 		float t16 = -0.5 * t11 + t15;
 		bool t17 = abs(t16) >= t8 && icb[t14].x < t13.x;

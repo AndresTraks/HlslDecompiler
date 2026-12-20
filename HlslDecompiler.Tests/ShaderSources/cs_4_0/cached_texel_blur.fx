@@ -22,9 +22,9 @@ void main(CS_IN i)
 	g0[i.sv_groupindex] = source.Load(int3(t0, i.sv_groupid.y, 0));
 	GroupMemoryBarrierWithGroupSync();
 	float4 t1 = 0;
-	for (uint t2 = 0; t2 < 4; t2 = t2 + 1) {
+	for (uint t2 = 0; t2 < 4; t2++) {
 		float4 t3 = g0[min(t2 + i.sv_groupindex, 63)];
-		t1 = t1 + t3 * weights[t2];
+		t1 += t3 * weights[t2];
 	}
 	output[t0] = t1 / (float)width;
 }

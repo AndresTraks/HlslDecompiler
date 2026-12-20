@@ -35,8 +35,8 @@ float4 main(PS_IN i) : COLOR
 		float3 t12 = normalize(t11);
 		float t13 = pow(saturate(dot(t9, normalize(t12 + t10))), specularPower) + saturate(dot(t9, t12));
 		float t14 = dot(t11, t11) + 1;
-		t7.xyz = t7.xyz + t13 * lightColors[t7.w] / t14;
-		t7.w = t7.w + 1;
+		t7.xyz += t13 * lightColors[t7.w] / t14;
+		t7.w++;
 	}
 	float t15 = 1 - saturate(dot(t9, t10));
 	float t16 = t15 * t15;

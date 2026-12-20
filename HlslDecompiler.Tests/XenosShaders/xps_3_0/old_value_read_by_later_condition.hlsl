@@ -27,7 +27,7 @@ float4 main(PS_IN i) : COLOR
 		if (t3 > 0) {
 			t4 = pow(saturate(dot(t2, t1)), power);
 		}
-		t0 = t0 + float4(t4 * tint.x, 1, t4 * tint.yz);
+		t0 += float4(t4 * tint.x, 1, t4 * tint.yz);
 	}
 	return float4(t0.xzw + t1, 1);
 }

@@ -14,7 +14,7 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 	}
 	if (texcoord.y >= 0) {
 		float2 t3 = tex2Dlod(sampler0, texcoord + 1).xy;
-		t2 = t2 + t3;
+		t2 += t3;
 	} else {
 		t1 = float4(1, 0, 3, 4);
 	}

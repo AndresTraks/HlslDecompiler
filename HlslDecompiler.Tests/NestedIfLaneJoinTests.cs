@@ -98,7 +98,7 @@ public class NestedIfLaneJoinTests
             	for (int i = 0; i < 255 && texcoord.w != 0; i++) {
             		if (texcoord.w != 0) {
             			if (texcoord.y != 0) {
-            				t0 = t0 - 0.5;
+            				t0 -= 0.5;
             			}
             		}
             	}

@@ -17,8 +17,8 @@ void main(triangle GS_IN i[3], inout TriangleStream<GS_OUT> stream)
 {
 	GS_OUT o;
 
-	for (int t0 = 0; t0 < 6; t0 = t0 + 1) {
-		for (int t1 = 0; t1 < 3; t1 = t1 + 1) {
+	for (int t0 = 0; t0 < 6; t0++) {
+		for (int t1 = 0; t1 < 3; t1++) {
 			o.sv_position = mul(i[t1].texcoord, faceViewProjection[t0]);
 			o.texcoord = i[t1].texcoord.xyz;
 			o.sv_rendertargetarrayindex = t0;

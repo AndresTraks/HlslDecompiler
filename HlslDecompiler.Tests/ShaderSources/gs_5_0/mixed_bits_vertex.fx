@@ -16,7 +16,7 @@ void main(triangle GS_IN i[3], uint sv_primitiveid : SV_PrimitiveID, inout Trian
 	GS_OUT o;
 
 	float t0 = (float)sv_primitiveid;
-	for (int t1 = 0; t1 < 3; t1 = t1 + 1) {
+	for (int t1 = 0; t1 < 3; t1++) {
 		o.sv_position = i[t1].position;
 		o.id = i[t1].position.x > 0 ? asuint(i[t1].position.y) : t1 + sv_primitiveid;
 		o.f = i[t1].position.z > 0 ? asfloat(sv_primitiveid) : t0;

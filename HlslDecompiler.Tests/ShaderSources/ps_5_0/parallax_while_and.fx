@@ -25,7 +25,7 @@ float4 main(PS_IN i) : SV_Target
 	float t4 = 1 / trunc(lerp((float)maxSteps, (float)minSteps, abs(t2.z)));
 	float2 t5 = t3 * t4;
 	while (t0.x < 1 && t0.x < t0.y) {
-		t1 = t1 - t5;
+		t1 -= t5;
 		t0 = float2(t0.x + t4, height.SampleLevel(s, t1, 0).x);
 	}
 	float t6 = height.SampleLevel(s, t1 + t5, 0).x;

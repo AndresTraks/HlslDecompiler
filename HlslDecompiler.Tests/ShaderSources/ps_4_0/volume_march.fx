@@ -15,7 +15,7 @@ float4 main(PS_IN i) : SV_Target
 	float3 t1 = 0;
 	float3 t2 = i.texcoord[0];
 	float t3 = 0;
-	for (int t4 = 0; t4 < 32; t4 = t4 + 1) {
+	for (int t4 = 0; t4 < 32; t4++) {
 		float t5 = volume.SampleLevel(samp, t2, 0).x;
 		float t6 = t5 * march.y;
 		float t7 = t6 * (1 - t3);
@@ -27,7 +27,7 @@ float4 main(PS_IN i) : SV_Target
 			break;
 		}
 		t1 = t8;
-		t2 = t2 + t0 * march.x;
+		t2 += t0 * march.x;
 		t3 = t9;
 	}
 	return float4(t1, t3);

@@ -13,7 +13,7 @@ float4 main(VS_IN i) : POSITION
 	float t1 = dot(transpose(m)[3], i.position);
 	[branch]
 	if (b) {
-		t0 = t0 + i.normal.zyx;
+		t0 += i.normal.zyx;
 	}
 	return float4(t0.zyx, t1);
 }

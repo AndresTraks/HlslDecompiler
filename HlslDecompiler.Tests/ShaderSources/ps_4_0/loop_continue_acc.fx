@@ -12,13 +12,13 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 		float3 t3 = source.SampleLevel(samp, (float)t0 * weights.zw + texcoord, 0).xyz;
 		float3 t4 = t3 * weights.x + t1;
 		if (t3.x < weights.y) {
-			t0 = t0 + 1;
+			t0++;
 			t1 = t4;
 			continue;
 		}
-		t0 = t0 + 1;
+		t0++;
 		t1 = t4;
-		t2 = t2 + 1;
+		t2++;
 	}
 	return float4(t1 / max(t2, 1), t2);
 }

@@ -4387,6 +4387,51 @@ public sealed class NodeCompiler
     /// <summary>
     /// The assigned value, without a half cast where the variable is declared half.
     /// </summary>
+    /// <summary>
+    /// `t0 += x` for `t0 = t0 + x`, and `-=` for a subtraction from it: an
+    /// accumulator reads as one. Each lane adds to its own old value; the operator
+    /// and what it adds are returned. Not where the value is reinterpreted (an
+    /// integer sum into a float variable), which the plain assignment casts.
+    /// </summary>
+    private (string Operator, List<HlslTreeNode> Operands)? CompoundAssignment(List<TempAssignmentNode> lanes)
+    {
+        TempVariableNode variable = lanes[0].TempVariable;
+        if (variable.IsBool || variable.IsDouble)
+        {
+            return null;
+        }
+        string op = null;
+        var operands = new List<HlslTreeNode>();
+        foreach (TempAssignmentNode lane in lanes)
+        {
+            HlslTreeNode value = AssignedValue(lane);
+            bool IsOwn(HlslTreeNode node) => node is TempVariableNode read
+                && read.DeclarationIndex == lane.TempVariable.DeclarationIndex
+                && read.ComponentIndex == lane.TempVariable.ComponentIndex;
+            (string laneOp, HlslTreeNode operand) = value switch
+            {
+                AddOperation add when IsOwn(add.Inputs[0]) && !IsOwn(add.Inputs[1]) => ("+", add.Inputs[1]),
+                AddOperation add when IsOwn(add.Inputs[1]) && !IsOwn(add.Inputs[0]) => ("+", add.Inputs[0]),
+                SubtractOperation subtract when IsOwn(subtract.Inputs[0]) && !IsOwn(subtract.Inputs[1]) => ("-", subtract.Inputs[1]),
+                _ => (null, null),
+            };
+            if (laneOp == null || op != null && op != laneOp
+                || variable.IsInteger != IsIntegerValued(value)
+                || variable.IsInteger && IsFloatValued(value))
+            {
+                return null;
+            }
+            op = laneOp;
+            operands.Add(operand);
+        }
+        // `t0 -= 0.5`, not `t0 += -0.5`.
+        if (op == "+" && operands.All(operand => operand is ConstantNode { IntegerValue: null, Value: < 0 }))
+        {
+            return ("-", [.. operands.Select(operand => (HlslTreeNode)new ConstantNode(-((ConstantNode)operand).Value))]);
+        }
+        return (op, operands);
+    }
+
     private static HlslTreeNode AssignedValue(TempAssignmentNode assignment)
     {
         return assignment.TempVariable.IsHalf
@@ -5232,6 +5277,14 @@ public sealed class NodeCompiler
             string compiled;
             try
             {
+                if (tempAssignment.IsReassignment
+                    && CompoundAssignment(components.Cast<TempAssignmentNode>().ToList()) is var (op, operands))
+                {
+                    string operand = Compile(operands);
+                    return operands.Count == 1 && operand == "1"
+                        ? $"{variableCompiled}{op}{op};"
+                        : $"{variableCompiled} {op}= {operand};";
+                }
                 compiled = Compile(components.Select(a => AssignedValue((TempAssignmentNode)a)));
             }
             finally

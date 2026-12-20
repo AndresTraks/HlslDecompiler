@@ -31,8 +31,8 @@ void main(CS_IN i)
 	InterlockedAdd(hist[i.sv_groupindex], g0[i.sv_groupindex]);
 	if (i.sv_groupindex == 0) {
 		float t1 = 0;
-		for (uint t2 = 1; t2 < 256; t2 = t2 + 1) {
-			t1 = t1 + (float)(g0[t2]) * (float)t2;
+		for (uint t2 = 1; t2 < 256; t2++) {
+			t1 += (float)(g0[t2]) * (float)t2;
 		}
 		exposure[0] = lerp(exposure[0], exp2(0.00393700786 * (t1 / max(256 - (float)(g0[0]), 1) - 1) / invRange + minLog), adapt);
 	}

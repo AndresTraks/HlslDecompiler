@@ -61,13 +61,13 @@ public class LoopCarriedOneSidedIfTests
             	float t3 = step(0, texcoord.z);
             	float t4 = t3 * step(0, texcoord.y);
             	if (t4 != 0) {
-            		t0 = t0 + 1;
+            		t0++;
             	}
             	for (int i = 0; i < 255 && t4 != 0; i++) {
             		if (t4 != 0) {
-            			t0 = t0 - 0.5;
-            			t2 = t2 + t1.z * dot(float3(0.25, 0.5, 0.75), t1.xyw);
-            			t1 = t1 + float4(0.25, 0.5, 1, 0.75);
+            			t0 -= 0.5;
+            			t2 += t1.z * dot(float3(0.25, 0.5, 0.75), t1.xyw);
+            			t1 += float4(0.25, 0.5, 1, 0.75);
             			t4 = -t0 >= 0 ? 0 : 1;
             		}
             	}
@@ -116,7 +116,7 @@ public class LoopCarriedOneSidedIfTests
             	float2 t2 = texcoord.xz;
             	for (int i = 0; i < 255 && t0 != 0; i++) {
             		if (t0 != 0) {
-            			t2 = t2 + float2(-0.5, 1);
+            			t2 += float2(-0.5, 1);
             			t0 = -t2.x >= 0 ? 0 : 1;
             		}
             	}
@@ -160,11 +160,11 @@ public class LoopCarriedOneSidedIfTests
             	float t0 = step(0, texcoord.y) * step(0, texcoord.z);
             	float t1 = texcoord.x;
             	if (t0 != 0) {
-            		t1 = t1 + 1;
+            		t1++;
             	}
             	for (int i = 0; i < 255 && t0 != 0; i++) {
             		if (t0 != 0) {
-            			t1 = t1 - 0.5;
+            			t1 -= 0.5;
             			t0 = -t1 >= 0 ? 0 : 1;
             		}
             	}

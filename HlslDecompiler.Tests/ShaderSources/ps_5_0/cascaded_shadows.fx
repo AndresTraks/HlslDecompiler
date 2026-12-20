@@ -23,7 +23,7 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	uint t0 = 3;
-	for (uint t1 = 0; t1 < 4; t1 = t1 + 1) {
+	for (uint t1 = 0; t1 < 4; t1++) {
 		if (i.depth < cascadeSplits[t1]) {
 			t0 = t1;
 			break;

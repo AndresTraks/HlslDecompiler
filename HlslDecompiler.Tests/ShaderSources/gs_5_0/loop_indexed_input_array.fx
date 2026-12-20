@@ -15,9 +15,9 @@ void main(triangle GS_IN i[3], inout TriangleStream<GS_OUT> stream)
 {
 	GS_OUT o;
 
-	for (int t0 = 0; t0 < 3; t0 = t0 + 1) {
+	for (int t0 = 0; t0 < 3; t0++) {
 		float t1 = (float)t0;
-		for (int t2 = 0; t2 < 2; t2 = t2 + 1) {
+		for (int t2 = 0; t2 < 2; t2++) {
 			o.sv_position = t1 + i[t2].sv_position;
 			o.color = float4(i[2 - t2].color.x, i[2 - t2].color.y, i[2 - t2].color.z, i[2 - t2].color.w);
 			stream.Append(o);

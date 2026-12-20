@@ -31,11 +31,11 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 				break;
 		}
 		if ((t0 & 1) != 0) {
-			t0 = t0 + 1;
+			t0++;
 			t1 = t2;
 			continue;
 		}
-		t0 = t0 + 1;
+		t0++;
 		t1 = t2;
 	}
 	outbuf[sv_dispatchthreadid.x] = t1;

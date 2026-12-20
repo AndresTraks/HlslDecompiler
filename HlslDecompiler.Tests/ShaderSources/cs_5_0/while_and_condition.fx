@@ -12,7 +12,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	uint t0 = 977 * sv_dispatchthreadid.x + n;
 	uint t1 = 0;
 	while (t0 != 0 && t1 < 10) {
-		t1 = t1 + t0 % d;
+		t1 += t0 % d;
 		t0 = t0 / d;
 	}
 	o[sv_dispatchthreadid.x] = t1;

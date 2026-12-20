@@ -8,7 +8,7 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 		if (t0 >= count) {
 			break;
 		}
-		t0 = t0 + 1;
+		t0++;
 		t1 = 0.5 * t1 + texcoord;
 	}
 	return t1;

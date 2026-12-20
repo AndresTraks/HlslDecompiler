@@ -14,13 +14,13 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	int t3 = t1 + t2;
 	int t4;
 	InterlockedXor(ivals[t0], 170, t4);
-	t3 = t3 + t4;
+	t3 += t4;
 	int t5;
 	InterlockedMax(ivals[t0], 7, t5);
-	t3 = t3 + t5;
+	t3 += t5;
 	int t6;
 	InterlockedMin(ivals[t0], 3, t6);
-	t3 = t3 + t6;
+	t3 += t6;
 	int t7;
 	InterlockedExchange(ivals[t0], 9, t7);
 	int t8;

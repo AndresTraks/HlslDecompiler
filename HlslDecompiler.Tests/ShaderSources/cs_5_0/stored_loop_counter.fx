@@ -20,7 +20,7 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	uint t0 = sv_groupindex;
 	while (t0 < itemCount) {
 		if (scores[t0] < threshold) {
-			t0 = t0 + 64;
+			t0 += 64;
 			continue;
 		}
 		int t1;
@@ -28,7 +28,7 @@ void main(uint sv_groupindex : SV_GroupIndex)
 		if ((uint)t1 < 64) {
 			g1[t1] = t0;
 		}
-		t0 = t0 + 64;
+		t0 += 64;
 	}
 	GroupMemoryBarrierWithGroupSync();
 	survivors[sv_groupindex] = g1[sv_groupindex];

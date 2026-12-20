@@ -10,7 +10,7 @@ float4 main(float4 texcoord : TEXCOORD) : SV_Target
 			continue;
 		}
 		t1 = t3 + 1;
-		t2 = t2 + texcoord.z;
+		t2 += texcoord.z;
 	}
 	return t2;
 }

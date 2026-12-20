@@ -183,7 +183,7 @@ public class TempDeclarationOrderTests
                 	float t2 = 0;
                 	o.position.xyz = float3(t3 * t4 + i.position.x, t3 * dot(t0, i.normal.yx) + i.position.y, 0);
                 	for (int i_ = 0; i_ < 9; i_++) {
-                		t2 = t2 - 1;
+                		t2--;
                 	}
                 	o.position.w = 1;
                 	o.color = float4(t1, t2 - 1);

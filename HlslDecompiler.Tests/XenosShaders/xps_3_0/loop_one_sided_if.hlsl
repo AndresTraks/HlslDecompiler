@@ -17,13 +17,13 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 		float t9 = t5 == 0 ? 0 : 1.0;
 		if (t8 != 0) {
 			if (t9 != 0) {
-				t7 = t7 - 0.5;
+				t7 -= 0.5;
 				t5 = -t7 >= 0 ? 0 : 1;
-				t6 = t6 + t0 * dot(float3(0.75, 0.25, 0.5), float3(t3, t1, t2));
-				t0 = t0 + 1;
-				t1 = t1 + 0.25;
-				t2 = t2 + 0.5;
-				t3 = t3 + 0.75;
+				t6 += t0 * dot(float3(0.75, 0.25, 0.5), float3(t3, t1, t2));
+				t0++;
+				t1 += 0.25;
+				t2 += 0.5;
+				t3 += 0.75;
 			}
 			t4 = t5 == 0 ? 0 : 1.0;
 		}

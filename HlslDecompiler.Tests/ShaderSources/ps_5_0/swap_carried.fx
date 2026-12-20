@@ -5,7 +5,7 @@ float4 main() : SV_Target
 {
 	float4 t0 = v;
 	float4 t1 = v.wzyx;
-	for (int t2 = 0; t2 < n; t2 = t2 + 1) {
+	for (int t2 = 0; t2 < n; t2++) {
 		float t3 = t0.w + 0.25;
 		float t4 = t0.z + 0.25;
 		float t5 = t0.y + 0.25;

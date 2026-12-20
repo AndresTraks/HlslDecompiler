@@ -10,11 +10,11 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 			break;
 		}
 		if (threshold < texcoord.x) {
-			t1 = t1 + texcoord;
+			t1 += texcoord;
 		} else {
 			t1 = 0.5 * t1;
 		}
-		t0 = t0 + 1;
+		t0++;
 	}
 	return t1;
 }

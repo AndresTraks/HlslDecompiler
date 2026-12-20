@@ -20,13 +20,13 @@ float4 main(PS_IN i) : SV_Target
 	float t4 = heightMap.SampleGrad(samp, i.texcoord, t1, t2).x;
 	float t5 = 1;
 	float2 t6 = i.texcoord;
-	for (int t7 = 0; t7 < 16; t7 = t7 + 1) {
+	for (int t7 = 0; t7 < 16; t7++) {
 		if (t4 >= t5) {
 			break;
 		}
-		t6 = t6 - t0;
+		t6 -= t0;
 		t4 = heightMap.SampleGrad(samp, t6, t1, t2).x;
-		t5 = t5 - t3;
+		t5 -= t3;
 	}
 	return albedoMap.Sample(samp, t6) * saturate(t5);
 }

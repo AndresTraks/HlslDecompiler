@@ -8,8 +8,8 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 	float t1 = 0;
 	for (int i = 0; i < count; i++) {
 		float4 t2 = tex2Dlod(t, float4(t1 * step.xy + texcoord, 0, 0));
-		t0 = t0 + t2;
-		t1 = t1 + 1;
+		t0 += t2;
+		t1++;
 	}
 	return t0 / count;
 }

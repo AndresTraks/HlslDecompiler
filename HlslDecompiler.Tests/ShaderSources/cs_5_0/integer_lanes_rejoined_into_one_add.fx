@@ -18,12 +18,12 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	float3 t5 = 0;
 	float3 t6 = 0;
 	uint t7 = 2;
-	for (uint t8 = 4; t8 < t2.x; t8 = t8 + 2) {
+	for (uint t8 = 4; t8 < t2.x; t8 += 2) {
 		float3 t9 = Points[t8 + 1];
 		float3 t10 = Points[t8 + 2];
-		t5 = t9 * Weights[t7 * 2 + t3] + t10 * Weights[(t7 + 1) % t0 * 2 + t2.y] + t5;
-		t6 = t9 * Weights[(t4.x + t7) % t0 * 2 + t3] + t10 * Weights[(t7 + 1 + t0 - 1) % t0 * 2 + t2.y] + t6;
-		t7 = t7 + 1;
+		t5 += t9 * Weights[t7 * 2 + t3] + t10 * Weights[(t7 + 1) % t0 * 2 + t2.y];
+		t6 += t9 * Weights[(t4.x + t7) % t0 * 2 + t3] + t10 * Weights[(t7 + 1 + t0 - 1) % t0 * 2 + t2.y];
+		t7++;
 	}
 	Out[sv_dispatchthreadid.x] = t6 * (float)(t4.y % t1) + t5;
 }

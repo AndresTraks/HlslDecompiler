@@ -10,7 +10,7 @@ float4 main(float4 position : POSITION) : POSITION
 		t0 = position;
 		[loop]
 		for (int i = 0; i < n; i++) {
-			t0 = t0 + k[i];
+			t0 += k[i];
 		}
 	} else {
 		t0 = position;

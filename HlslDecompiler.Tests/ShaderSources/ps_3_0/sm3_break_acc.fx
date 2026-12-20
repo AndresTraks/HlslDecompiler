@@ -13,7 +13,7 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 			break;
 		}
 		t0 = t3;
-		t1 = t1 + k.zw;
+		t1 += k.zw;
 	}
 	return float4(t0, 1);
 }

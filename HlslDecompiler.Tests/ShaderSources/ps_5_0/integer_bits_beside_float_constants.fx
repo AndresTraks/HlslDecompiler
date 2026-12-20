@@ -20,8 +20,8 @@ float4 main() : SV_Target
 			break;
 	}
 	float t2 = t1.x;
-	for (uint t3 = 0; t3 < 3; t3 = t3 + 1) {
-		t2 = t2 + 0.0009765625 * scale;
+	for (uint t3 = 0; t3 < 3; t3++) {
+		t2 += 0.0009765625 * scale;
 	}
 	return float4(selected > 10 ? t0 + float2(0.100000001, 0) : t0 + float2(0, 0.100000001), t2, t1.y);
 }

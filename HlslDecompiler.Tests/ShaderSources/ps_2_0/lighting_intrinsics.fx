@@ -14,9 +14,8 @@ float4 main(PS_IN i) : COLOR
 	float3 t1 = cross(t0, i.texcoord1);
 	float t2 = sign(dot(eyeDir, t0));
 	float t3 = dot(lightDir, t0);
-	float3 t4 = normalize(lightDir + eyeDir);
-	float t5 = dot(t0, t4);
-	float2 t6 = lit(t3, t5, shininess).yz;
-	float t7 = t6.y * t6.y;
-	return t2 * t7 + float4(1, t6.x * (dot(t1, t1) / length(t1)), t6.y, 1);
+	float t4 = dot(t0, normalize(lightDir + eyeDir));
+	float2 t5 = lit(t3, t4, shininess).yz;
+	float t6 = t5.y * t5.y;
+	return t2 * t6 + float4(1, t5.x * (dot(t1, t1) / length(t1)), t5.y, 1);
 }

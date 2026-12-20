@@ -388,6 +388,7 @@ public class XenosTests
             + "literal is written at float precision (0.00999999978), and the distance's lane order (zxy) differs.",
         ["xvs_3_0/outputs"] = "the outputs are declared in another order than the source's, which changes XNA's code.",
         ["xvs_3_0/skin"] = "XNA unrolls the loop.",
+        ["xvs_3_0/tex"] = "the fetch is read in place, in the add's operand order: XNA swapped the source's.",
         ["xvs_3_0/texcoord_transform"] = "mul is written out as transposed dots.",
     };
 

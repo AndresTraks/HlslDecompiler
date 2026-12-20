@@ -6,9 +6,8 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 	float t0 = 0;
 	float4 t1 = 0;
 	while (t0 < params.x) {
-		float4 t2 = tex2Dlod(s0, float4(t0 * params.zw + texcoord, 0, 0));
+		t1 += tex2Dlod(s0, float4(t0 * params.zw + texcoord, 0, 0));
 		t0 += params.y;
-		t1 += t2;
 	}
 	return t1;
 }

@@ -7,8 +7,7 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 	float4 t0 = 0;
 	float t1 = 0;
 	for (int i = 0; i < count; i++) {
-		float4 t2 = tex2Dlod(t, float4(t1 * step.xy + texcoord, 0, 0));
-		t0 += t2;
+		t0 += tex2Dlod(t, float4(t1 * step.xy + texcoord, 0, 0));
 		t1++;
 	}
 	return t0 / count;

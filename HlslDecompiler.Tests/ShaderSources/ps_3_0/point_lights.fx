@@ -19,28 +19,27 @@ struct PS_IN
 
 float4 main(PS_IN i) : COLOR
 {
-	float3 t0 = normalize(i.texcoord1);
-	float t1 = dot(i.texcoord2, t0);
-	float3 t2 = t0 * -t1 + i.texcoord2;
-	float3 t3 = normalize(t2);
-	float4 t4 = tex2D(diffuseMap, i.texcoord3 * uvScale);
-	float3 t5 = tex2D(normalMap, i.texcoord3 * uvScale).xyz;
-	float3 t6 = 2 * t5 - 1;
-	float4 t7 = float4(0.100000001, 0.100000001, 0.100000001, 0);
-	float4 t8 = t4 * i.color;
-	float3 t9 = normalize(t3 * t6.x + t6.y * cross(t0, t3) + t0 * t6.z);
-	float3 t10 = normalize(cameraPosition - i.texcoord);
+	float3 t0 = 2 * tex2D(normalMap, i.texcoord3 * uvScale).xyz - 1;
+	float3 t1 = normalize(i.texcoord1);
+	float t2 = dot(i.texcoord2, t1);
+	float3 t3 = t1 * -t2 + i.texcoord2;
+	float3 t4 = normalize(t3);
+	float4 t5 = float4(0.100000001, 0.100000001, 0.100000001, 0);
+	float4 t6 = tex2D(diffuseMap, i.texcoord3 * uvScale) * i.color;
+	float3 t7 = normalize(t0.x * t4 + t0.y * cross(t1, t4) + t0.z * t1);
+	float3 t8 = normalize(cameraPosition - i.texcoord);
+	[loop]
 	for (int i_ = 0; i_ < lightCount; i_++) {
-		float3 t11 = lightPositions[t7.w] - i.texcoord;
-		float3 t12 = normalize(t11);
-		float t13 = pow(saturate(dot(t9, normalize(t12 + t10))), specularPower) + saturate(dot(t9, t12));
-		float t14 = dot(t11, t11) + 1;
-		t7.xyz += t13 * lightColors[t7.w] / t14;
-		t7.w++;
+		float3 t9 = lightPositions[t5.w] - i.texcoord;
+		float3 t10 = normalize(t9);
+		float t11 = pow(saturate(dot(t7, normalize(t10 + t8))), specularPower) + saturate(dot(t7, t10));
+		float t12 = dot(t9, t9) + 1;
+		t5.xyz += t11 * lightColors[t5.w] / t12;
+		t5.w++;
 	}
-	float t15 = 1 - saturate(dot(t9, t10));
-	float t16 = t15 * t15;
-	float t17 = t16 * t16;
-	float3 t18 = texCUBE(envMap, reflect(-t10, t9)).xyz;
-	return float4(t7.xyz * t8.xyz + t17 * t18, t8.w);
+	float t13 = 1 - saturate(dot(t7, t8));
+	float t14 = t13 * t13;
+	float t15 = t14 * t14;
+	float3 t16 = texCUBE(envMap, reflect(-t8, t7)).xyz;
+	return float4(t5.xyz * t6.xyz + t15 * t16, t6.w);
 }

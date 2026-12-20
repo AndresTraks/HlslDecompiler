@@ -6227,14 +6227,21 @@ public class HlslAstWriter : HlslWriter
     // Length at which a single write is worth naming anyway.
     private const int SingleWriteBudget = 28;
 
+    // Length of a D3D9 statement below which nothing in it is named for length.
+    // Not later models': a store's target is not in the measured text, and a
+    // load named is ordered among the stores.
+    private const int StatementBudget = 64;
+
     // Write count, bumped to 2 for a single write of long text.
-    private static int WorthNaming(
+    private int WorthNaming(
         HlslTreeNode node,
         Dictionary<HlslTreeNode, int> writes,
-        Dictionary<HlslTreeNode, int> text)
+        Dictionary<HlslTreeNode, int> text,
+        int statementLength)
     {
         int written = writes.GetValueOrDefault(node);
         return written == 1 && text.GetValueOrDefault(node) >= SingleWriteBudget
+            && (statementLength >= StatementBudget || !_registers.IsShaderModel3OrEarlier)
             ? 2
             : written;
     }
@@ -6269,6 +6276,7 @@ public class HlslAstWriter : HlslWriter
                 text[node] = Math.Max(text.GetValueOrDefault(node), written.Length);
             }
         }
+        int statementLength = measurement.Recording.Count == 0 ? 0 : measurement.Recording.Max(r => r.Text.Length);
         HlslTreeNode chosen = readers
             .Where(node => CostsAnInstruction(node)
                 && !roots.Contains(node)
@@ -6278,7 +6286,7 @@ public class HlslAstWriter : HlslWriter
             .Where(node => !node.Outputs.Any(reader => reader is TempAssignmentNode
                 || reader is ConvertOperation { TargetType: "half" } cast
                     && cast.Outputs.Any(output => output is TempAssignmentNode)))
-            .Select(node => (Node: node, Read: WorthNaming(node, writes, text)))
+            .Select(node => (Node: node, Read: WorthNaming(node, writes, text, statementLength)))
             .Where(node => node.Read > 1)
             .OrderByDescending(node => node.Read)
             .Select(node => node.Node)

@@ -59,7 +59,7 @@ public class EffectTests
 
     // Arithmetic split between preshader and shader reads back as one expression.
     [TestCase("ast", "o.position = mul(i.position, mul(world, viewProjection));")]
-    [TestCase("ast", "return (2 * scale + 1) * tint + t0 * tint;")]
+    [TestCase("ast", "return tex2D(diffuseSampler, texcoord) * tint + (2 * scale + 1) * tint;")]
     public void PreshadedArithmeticReadsAsWritten(string writer, string line)
     {
         using var reader = new EffectReader(File.OpenRead(Path.Combine(Root, "fx_2_0", "preshader.fxc")));

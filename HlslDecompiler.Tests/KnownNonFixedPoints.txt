@@ -23,6 +23,7 @@ reworded cs_5_0/loop_flag_declared_before
 reordered cs_5_0/old_value_beside_new
 reworded ps_3_0/if_else_in_loop
 reworded ps_3_0/if_nested
+reworded ps_3_0/if_reassign
 reworded ps_3_0/loop_counter_reuse
 reworded ps_3_0/point_lights
 reworded ps_3_0/temp_assignment

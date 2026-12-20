@@ -12,6 +12,6 @@ struct PS_IN
 
 float4 main(PS_IN i) : COLOR
 {
-	float3 t0 = tex2D(diffuseMap, i.texcoord).xyz;
-	return float4(lerp(i.texcoord1 * lightColor * t0, fogColor, saturate((i.texcoord2 - fogParams.x) * fogParams.y) * fogParams.z), tex2D(diffuseMap, i.texcoord).w);
+	float4 t0 = tex2D(diffuseMap, i.texcoord);
+	return float4(lerp(i.texcoord1 * lightColor * t0.xyz, fogColor, saturate((i.texcoord2 - fogParams.x) * fogParams.y) * fogParams.z), t0.w);
 }

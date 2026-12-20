@@ -30,13 +30,13 @@ float4 main(PS_IN i) : SV_Target
 	float3 t4 = cameraPosition - i.position;
 	float t5 = saturate((length(t4) - fogRange.x) / (fogRange.y - fogRange.x));
 	float3 t6 = normalize(t4) - lightDirection;
-	float3 t7 = albedoMap.Sample(linearSampler, i.texcoord).xyz;
+	float4 t7 = albedoMap.Sample(linearSampler, i.texcoord);
 	float3 t8 = normalMap.Sample(linearSampler, i.texcoord).xyz;
 	float3 t9 = 2 * t8 - 1;
 	float3 t10 = t3 * t9.x + t9.y * cross(t0, t3) + t0 * t9.z;
 	float3 t11 = normalize(t10);
 	float t12 = saturate(dot(t11, -lightDirection)) * lightIntensity;
 	float t13 = (flags & 1 ? 1.0 : 0) * pow(saturate(dot(t11, normalize(t6))), 32);
-	float3 t14 = t7 * t12 + t13;
-	return float4(flags & 2 ? lerp(t14, fogColor.xyz, t5) : t14, albedoMap.Sample(linearSampler, i.texcoord).w);
+	float3 t14 = t7.xyz * t12 + t13;
+	return float4(flags & 2 ? lerp(t14, fogColor.xyz, t5) : t14, t7.w);
 }

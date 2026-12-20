@@ -4129,6 +4129,20 @@ public class HlslAstWriter : HlslWriter
                     }
                 }
             }
+            // A root among the lanes (a sample's lane written as it is) is the
+            // variable's lane in its statement.
+            for (int i = 0; i < candidate.Length; i++)
+            {
+                if (candidate[i] is TextureLoadOutputNode && roots.Contains(candidate[i]))
+                {
+                    HlslTreeNode lane = candidate[i];
+                    for (int g = 0; g < registerGroups.Count; g++)
+                    {
+                        registerGroups[g] = [.. registerGroups[g].Select(root => ReferenceEquals(root, lane) ? variables[i] : root)];
+                    }
+                    roots.Remove(lane);
+                }
+            }
             foreach ((HlslTreeNode node, HlslTreeNode lane) in aliases)
             {
                 TempVariableNode variable = variables[Array.IndexOf(candidate, lane)];
@@ -4338,7 +4352,10 @@ public class HlslAstWriter : HlslWriter
                 || sibling.GetType() != candidate[0].GetType()
                 || indices.Contains(component.ComponentIndex)
                 || !readers.Contains(sibling)
-                || roots.Contains(sibling)
+                // A sample's lane a statement writes as it is goes in too: the
+                // statement reads the name (`float4(lerp(t4, l, s), t4.w)`, not a
+                // second `tex2D(scene, uv).w`).
+                || roots.Contains(sibling) && sibling is not TextureLoadOutputNode
                 || within.Contains(sibling)
                 || candidate.Any(c => Reachable([sibling]).Contains(c))
                 || !_templateMatcher.CanGroupComponents(sibling, candidate[0], false))

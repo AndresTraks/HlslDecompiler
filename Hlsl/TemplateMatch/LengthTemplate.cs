@@ -6,9 +6,15 @@ public class LengthTemplate : IGroupTemplate
 {
     public IGroupContext Match(HlslTreeNode node)
     {
-        if (node is SquareRootOperation sqrt && sqrt.Value is DotProductOperation dot)
+        if (node is SquareRootOperation sqrt)
         {
-            if (NodeGrouper.AreNodesEquivalent(dot.X, dot.Y))
+            // An rsq can carry its abs in the source modifier, so `rsqrt(dot(v, v))`
+            // reaches here as sqrt(abs(dot)). A dot of a vector with itself is never
+            // negative, so the abs says nothing.
+            HlslTreeNode value = sqrt.Value is AbsoluteOperation { Value: DotProductOperation absDot }
+                ? absDot
+                : sqrt.Value;
+            if (value is DotProductOperation dot && NodeGrouper.AreNodesEquivalent(dot.X, dot.Y))
             {
                 return new LengthContext(new GroupNode(new List<HlslTreeNode>(dot.X.Inputs).ToArray()))
                 {

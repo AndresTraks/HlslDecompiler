@@ -3313,7 +3313,8 @@ public class HlslAstWriter : HlslWriter
         IList<HlslTreeNode[]> registerGroups)
     {
         // Roots are reduced and nothing is named yet: the point to recover idioms.
-        IdiomRecovery.Recover(registerGroups, _grouper.MatrixMultiplicationGrouper);
+        IdiomRecovery.Recover(registerGroups, _grouper.MatrixMultiplicationGrouper,
+            _registers.IsShaderModel3OrEarlier);
         ReadEarlierNames(registerGroups);
 
         var roots = HlslTreeNode.NewNodeSet();

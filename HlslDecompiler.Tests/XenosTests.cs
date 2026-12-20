@@ -339,8 +339,8 @@ public class XenosTests
         ["xps_3_0/branch"] = "the else arm folds into rotated lanes (t0.wxyz), which XNA compiles to another shader.",
         ["xps_3_0/clip_complex"] = "clip of a difference is written as clip of a negated 0/1 comparison.",
         ["xps_3_0/cross"] = "cross is written out as its products.",
-        ["xps_3_0/dots"] = "length, distance and normalize are written out, and the lane order of the distance's "
-            + "difference (zxy or yzx) changes across a round trip.",
+        ["xps_3_0/dots"] = "normalize is written per component beside each dot rather than as a vector add, the dots' "
+            + "operands are in another order, and the distance's lane order (zxy) differs.",
         ["xps_3_0/else_jump_on_body_predicate"] = "the if and its else are predicated selects and jumps that "
             + "XNA lays out differently from the decompilation's ifs.",
         ["xps_3_0/if_else_chain"] = "the else-if is written as an if in the else, testing the opposite comparison "
@@ -359,9 +359,9 @@ public class XenosTests
         ["xps_3_0/modf"] = "modf and fmod are written out.",
         ["xps_3_0/nested"] = "the zero is written (0 < -abs(x)) ? 1 : 0, and the sum is kept in reversed lanes (wzyx).",
         ["xps_3_0/nested_if_overwrites_branch_value"] = "the branch's 0/1 flag is tested negated twice.",
-        ["xps_3_0/normalize_reflect"] = "normalize is written out as rsqrt of a dot.",
-        ["xps_3_0/old_value_read_by_later_condition"] = "the dots' lane order changes across a round trip, "
-            + "and an unbound constant beside a bound one is placed beside it by XNA, not first.",
+        ["xps_3_0/normalize_reflect"] = "the saturate is named as a temporary instead of inlined into pow.",
+        ["xps_3_0/old_value_read_by_later_condition"] = "normalize is written as normalize (the source spells it as "
+            + "rsqrt of a dot), the dot's lane order differs, and the constants are declared in another order.",
         ["xps_3_0/read_after_reassignment"] = "the branch's 0/1 flag is tested negated twice.",
         ["xps_3_0/read_after_reassignment_folded"] = "the branch's 0/1 flag is tested negated twice.",
         ["xps_3_0/struct_constants"] = "XNA unrolls the loop.",
@@ -384,7 +384,8 @@ public class XenosTests
         ["xvs_3_0/manyin"] = "the sum's terms are reordered.",
         ["xvs_3_0/matrix_array_loop"] = "the loop's mul is written as transposed dots over rotated lanes, with the "
             + "matrix index in a float lane.",
-        ["xvs_3_0/normal_fog"] = "normalize and distance are written out.",
+        ["xvs_3_0/normal_fog"] = "the constants have no register bindings and are declared in another order, the "
+            + "literal is written at float precision (0.00999999978), and the distance's lane order (zxy) differs.",
         ["xvs_3_0/outputs"] = "the outputs are declared in another order than the source's, which changes XNA's code.",
         ["xvs_3_0/skin"] = "XNA unrolls the loop.",
         ["xvs_3_0/texcoord_transform"] = "mul is written out as transposed dots.",

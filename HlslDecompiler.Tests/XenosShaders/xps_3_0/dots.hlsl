@@ -3,7 +3,5 @@ float3 n;
 
 float4 main(float4 texcoord : TEXCOORD) : COLOR
 {
-	float t0 = abs(dot(texcoord, texcoord));
-	float2 t1 = texcoord.xy * rsqrt(t0);
-	return float4(t1.x + dot(k, texcoord), t1.y + dot(n, texcoord.xyz), sqrt(abs(dot(texcoord.xy, texcoord.xy))) + texcoord.z * rsqrt(t0), sqrt(abs(dot(texcoord.xyz - n, texcoord.xyz - n))) + texcoord.w * rsqrt(t0));
+	return float4(dot(k, texcoord) + normalize(texcoord).x, dot(n, texcoord.xyz) + normalize(texcoord).y, length(texcoord.xy) + normalize(texcoord).z, distance(texcoord.zxy, n.zxy) + normalize(texcoord).w);
 }

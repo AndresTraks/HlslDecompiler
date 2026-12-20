@@ -19,10 +19,8 @@ VS_OUT main(VS_IN i)
 {
 	VS_OUT o;
 
-	float3 t0 = mul(i.normal, (float3x3)w);
-	float3 t1 = mul(i.position, w) - eye;
-	o.texcoord = t0 * rsqrt(abs(dot(t0.zxy, t0.zxy)));
-	o.fog = saturate(0.00999999978 * sqrt(abs(dot(t1, t1))));
+	o.texcoord = normalize(mul(i.normal, (float3x3)w));
+	o.fog = saturate(0.00999999978 * distance(mul(i.position, w).zxy, eye.zxy));
 	o.position = mul(i.position, wvp);
 
 	return o;

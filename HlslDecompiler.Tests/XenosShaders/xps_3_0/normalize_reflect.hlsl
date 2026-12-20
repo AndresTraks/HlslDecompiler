@@ -8,7 +8,7 @@ struct PS_IN
 
 float4 main(PS_IN i) : COLOR
 {
-	float3 t0 = i.texcoord1 * rsqrt(abs(dot(i.texcoord1, i.texcoord1))) + l;
-	float t1 = saturate(dot(i.texcoord.zxy * rsqrt(abs(dot(i.texcoord, i.texcoord))), t0.zxy * rsqrt(abs(dot(t0.zxy, t0.zxy)))));
+	float3 t0 = normalize(normalize(i.texcoord1) + l);
+	float t1 = saturate(dot(normalize(i.texcoord), t0));
 	return pow(t1, 16);
 }

@@ -16,7 +16,8 @@ public static class IdiomRecovery
     /// Patches the groups too: Replace relinks a node's readers, and a root has none.
     /// </summary>
     public static void Recover(
-        IList<HlslTreeNode[]> groups, MatrixMultiplicationGrouper matrices)
+        IList<HlslTreeNode[]> groups, MatrixMultiplicationGrouper matrices,
+        bool isShaderModel3OrEarlier)
     {
         // First: it patches the groups itself, before the components are indexed.
         RejoinSignedLanes(groups);
@@ -43,7 +44,7 @@ public static class IdiomRecovery
         RecoverMatrixMultiplications(all, groups, matrices, replaced);
         foreach (LengthOperation length in all.OfType<LengthOperation>().ToList())
         {
-            RecoverNormalize(length, componentOf, replaced);
+            RecoverNormalize(length, componentOf, replaced, isShaderModel3OrEarlier);
         }
         RecoverLit(all, replaced);
         foreach (HlslTreeNode[] group in groups)
@@ -451,7 +452,8 @@ public static class IdiomRecovery
     private static void RecoverNormalize(
         LengthOperation length,
         Dictionary<HlslTreeNode, int> componentOf,
-        Dictionary<HlslTreeNode, HlslTreeNode> replaced)
+        Dictionary<HlslTreeNode, HlslTreeNode> replaced,
+        bool isShaderModel3OrEarlier)
     {
         if (length.X is not GroupNode vector || vector.Inputs.Count < 2)
         {
@@ -531,7 +533,19 @@ public static class IdiomRecovery
         foreach (DivisionOperation division in divisions.Where(component.ContainsKey))
         {
             int index = component[division];
-            normalized[index] ??= new NormalizeOutputNode(ordered, index);
+            if (normalized[index] == null)
+            {
+                // Stamped like the division it replaces, so shader model 3 groups the
+                // normalize's lanes and their vector input together (a swizzled dot
+                // included), as fxc's rsq and mul make. Shader model 4 groups lanes by
+                // where they are used, keeping `normalize(v).xy` when only xy are read.
+                normalized[index] = new NormalizeOutputNode(ordered, index);
+                if (isShaderModel3OrEarlier)
+                {
+                    normalized[index].SourceInstruction = division.SourceInstruction;
+                    normalized[index].SourceComponent = division.SourceComponent;
+                }
+            }
             division.Replace(normalized[index]);
             replaced[division] = normalized[index];
         }

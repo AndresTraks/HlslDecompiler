@@ -14,6 +14,9 @@ public class HlslAstWriter : HlslWriter
     private ISet<HlslTreeNode> _doubleValues = new HashSet<HlslTreeNode>();
     private TemplateMatcher _templateMatcher;
     private int _loopDepth;
+    // The function's own statements, outside any branch or loop: a name hoisted
+    // in one is in scope for every later statement.
+    private HashSet<IStatement> _topLevelStatements = [];
     // Ifs the statement being written is in.
     private int _branchDepth;
     private readonly HashSet<HlslTreeNode> _declaredVariables = HlslTreeNode.NewNodeSet();
@@ -236,6 +239,7 @@ public class HlslAstWriter : HlslWriter
 
         WriteColorIndexVariables(statements);
         _linkageReturnRegister = returnRegister;
+        _topLevelStatements = [.. statements];
         WriteStatements(statements);
         _linkageReturnRegister = null;
     }
@@ -1447,7 +1451,7 @@ public class HlslAstWriter : HlslWriter
                     return true;
                 })
                 .ToDictionary();
-        return GroupAssignments(tempComponents);
+        return GroupAssignments(tempComponents, _topLevelStatements.Contains(statement));
     }
 
     private void WriteAssignmentStatement(AssignmentStatement assignmentStatement)
@@ -2874,7 +2878,8 @@ public class HlslAstWriter : HlslWriter
             && assignment.TempVariable.Outputs.Any(reader => reader is PhiNode);
     }
 
-    private List<HlslTreeNode[]> GroupAssignments(IDictionary<RegisterComponentKey, HlslTreeNode> outputs)
+    private List<HlslTreeNode[]> GroupAssignments(IDictionary<RegisterComponentKey, HlslTreeNode> outputs,
+        bool atTopLevel = false)
     {
         int firstFresh = _compiler.NextTempVariableIndex;
         var nodeGrouper = new NodeGrouper(_registers);
@@ -2894,7 +2899,7 @@ public class HlslAstWriter : HlslWriter
         WidenWithSiblingRows(registerGroups);
 
         // After reducing: naming hides a subexpression from the templates.
-        groups.AddRange(HoistSharedSubexpressions(registerGroups));
+        groups.AddRange(HoistSharedSubexpressions(registerGroups, atTopLevel));
 
         foreach (var registerGroup in registerGroups)
         {
@@ -3310,7 +3315,7 @@ public class HlslAstWriter : HlslWriter
     private const int SharedSubexpressionThreshold = 8;
 
     private List<HlslTreeNode[]> HoistSharedSubexpressions(
-        IList<HlslTreeNode[]> registerGroups)
+        IList<HlslTreeNode[]> registerGroups, bool atTopLevel = false)
     {
         // Roots are reduced and nothing is named yet: the point to recover idioms.
         IdiomRecovery.Recover(registerGroups, _grouper.MatrixMultiplicationGrouper,
@@ -3402,6 +3407,17 @@ public class HlslAstWriter : HlslWriter
         // From the first number before the fold, which may drop the variable holding it.
         int? firstNumber = FirstNumber(resourceInfo);
         bool folded = FoldLaneAliases(resourceInfo, registerGroups);
+        if (atTopLevel && FoldStatementAliases(resourceInfo, registerGroups) is int freed)
+        {
+            // Its number, if nothing left holds one up to the names', is theirs.
+            if (firstNumber is int names && freed < names
+                && !registerGroups.SelectMany(g => g).OfType<TempAssignmentNode>().Any(assignment =>
+                    assignment.TempVariable.DeclarationIndex is int index && index >= freed && index < names))
+            {
+                firstNumber = freed;
+                folded = true;
+            }
+        }
         if (MergeVectorReads(resourceInfo, _lastRecording) | folded)
         {
             CloseUpNumbering(resourceInfo, firstNumber);
@@ -3634,6 +3650,63 @@ public class HlslAstWriter : HlslWriter
             folded = true;
         }
         return folded;
+    }
+
+    /// <summary>
+    /// Drops a register's variable whose every lane is a name hoisted for its
+    /// statement: `float3 t0 = t2.xyz;` beside `float4 t2 = t1 / t1.w;`, which a
+    /// reader needed whole. Its readers, later statements' too, read the name's
+    /// lanes, which rejoin: `float4(t0, t2.w)` is `t2`. Only at the function's top
+    /// level, where the name is in scope for all of them, and for a variable
+    /// written only here, by no loop.
+    /// </summary>
+    private static int? FoldStatementAliases(List<HlslTreeNode[]> assignments, IList<HlslTreeNode[]> registerGroups)
+    {
+        int? freed = null;
+        var assigned = HlslTreeNode.NewNodeSet();
+        foreach (TempAssignmentNode assignment in assignments.SelectMany(g => g).OfType<TempAssignmentNode>())
+        {
+            assigned.Add(assignment.TempVariable);
+        }
+        for (int g = registerGroups.Count - 1; g >= 0; g--)
+        {
+            HlslTreeNode[] group = registerGroups[g];
+            if (group.Length == 0
+                || !group.All(node => node is TempAssignmentNode { IsReassignment: false, Value: TempVariableNode lane } assignment
+                    && assigned.Contains(lane)
+                    && lane.StructuredElementOf == null
+                    && lane.TypeName == assignment.TempVariable.TypeName
+                    && assignment.TempVariable.WritingInstructions.Count == 1
+                    && assignment.OldValueReaders.Count == 0
+                    && !assignment.TempVariable.Outputs.Any(reader => reader is PhiNode)))
+            {
+                continue;
+            }
+            foreach (TempAssignmentNode assignment in group.Cast<TempAssignmentNode>())
+            {
+                TempVariableNode alias = assignment.TempVariable;
+                HlslTreeNode lane = assignment.Value;
+                lane.Outputs.Remove(assignment);
+                foreach (HlslTreeNode reader in alias.Outputs.ToList())
+                {
+                    for (int i = 0; i < reader.Inputs.Count; i++)
+                    {
+                        if (ReferenceEquals(reader.Inputs[i], alias))
+                        {
+                            reader.Inputs[i] = lane;
+                            lane.Outputs.Add(reader);
+                        }
+                    }
+                }
+                alias.Outputs.Clear();
+                if (alias.DeclarationIndex is int index)
+                {
+                    freed = Math.Min(freed ?? index, index);
+                }
+            }
+            registerGroups.RemoveAt(g);
+        }
+        return freed;
     }
 
     /// <summary>

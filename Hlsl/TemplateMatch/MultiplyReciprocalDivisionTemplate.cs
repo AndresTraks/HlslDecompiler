@@ -4,6 +4,9 @@ namespace HlslDecompiler.Hlsl.TemplateMatch;
 
 // a * (1 / b) or a * rcp(b) is a / b (SM3 has no divide). An rcp only when every
 // reader multiplies by it; one also read as a value would stay beside the divide.
+// A mad's factor is multiplied too: its lanes become multiplies one at a time, and
+// asked of the first lanes, the others are mads still (`float4(x * t22, ...,
+// z / t21)` for one blend).
 public class MultiplyReciprocalDivisionTemplate : NodeTemplate<MultiplyOperation>
 {
     public override bool Match(HlslTreeNode node)
@@ -20,7 +23,8 @@ public class MultiplyReciprocalDivisionTemplate : NodeTemplate<MultiplyOperation
             // divide, and a * (1 / b) rounds differently.
             DivisionOperation division => ConstantMatcher.IsOne(division.Dividend)
                 && !division.IsDivideInstruction,
-            ReciprocalOperation => node.Outputs.All(reader => reader is MultiplyOperation),
+            ReciprocalOperation => node.Outputs.All(reader => reader is MultiplyOperation
+                || reader is MultiplyAddOperation mad && !ReferenceEquals(mad.Addend, node)),
             _ => false,
         };
     }

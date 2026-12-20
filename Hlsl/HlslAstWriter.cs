@@ -4563,6 +4563,7 @@ public class HlslAstWriter : HlslWriter
                 || sibling.GetType() != candidate[0].GetType()
                 || indices.Contains(component.ComponentIndex)
                 || !readers.Contains(sibling)
+                    && !(sibling is TextureLoadOutputNode && WrittenToAnOutputHere(sibling))
                 // A sample's lane a statement writes as it is goes in too: the
                 // statement reads the name (`float4(lerp(t4, l, s), t4.w)`, not a
                 // second `tex2D(scene, uv).w`).
@@ -4579,6 +4580,21 @@ public class HlslAstWriter : HlslWriter
         return components.Count == candidate.Length
             ? candidate
             : [.. components.OrderBy(c => ((IHasComponentIndex)c).ComponentIndex)];
+    }
+
+    /// <summary>
+    /// Whether this statement writes the node to an output register as it is: a
+    /// sample's alpha named for a clip takes the lanes the statement returns, so
+    /// `o.sv_target = t0;`, not `float4(color.Sample(s, uv).xyz, t0)`. Not
+    /// reduced here: reducing the mov drops it as a reader, and the name with it.
+    /// </summary>
+    private bool WrittenToAnOutputHere(HlslTreeNode node)
+    {
+        return _currentStatement is AssignmentStatement statement
+            && statement.Outputs.Any(output => output.Key.RegisterKey.IsOutput
+                && ReferenceEquals(output.Value is MoveOperation move ? move.Value : output.Value, node)
+                && !(statement.Inputs.TryGetValue(output.Key, out HlslTreeNode input)
+                    && ReferenceEquals(input, output.Value)));
     }
 
     /// <summary>

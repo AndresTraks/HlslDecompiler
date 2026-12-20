@@ -53,11 +53,6 @@ public class RoundTripCostTests
             + "are written one per channel, where the original moved whole pairs. "
             + "What the fixture is for costs nothing: the value written on one "
             + "side only, and read in the other if's else, survives the join."),
-        ["cs_5_0/row_blur_clamp"] = (38,
-            "One instruction, a mov: the two apron columns `id.x - 4` and "
-            + "`id.x + 64` are named in the other order, so fxc pairs them the "
-            + "other way round in its iadd and moves the second load's coordinate "
-            + "into place."),
         ["ps_5_0/edge_select_compare"] = (47,
             "Five instructions, the lane-split class: the original pairs the luma "
             + "neighbours' min, max and differences in two-lane instructions "

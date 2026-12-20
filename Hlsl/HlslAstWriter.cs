@@ -2907,6 +2907,7 @@ public class HlslAstWriter : HlslWriter
         registerGroups = TempAssignmentOrder.Sort(registerGroups);
 
         WidenWithSiblingRows(registerGroups);
+        NameSiblingLanes(registerGroups);
 
         // After reducing: naming hides a subexpression from the templates.
         groups.AddRange(HoistSharedSubexpressions(registerGroups, atTopLevel));
@@ -4452,6 +4453,55 @@ public class HlslAstWriter : HlslWriter
                 widened.Add(new TempAssignmentNode(lane, row));
             }
             registerGroups[g] = [.. widened];
+        }
+    }
+
+    /// <summary>
+    /// Names the other lanes of an instruction a register is assigned one lane of,
+    /// where only later statements of this block read them, beside it in lane
+    /// order: `iadd r1.xy, id.xx, l(-4, 64)` with r1.y the register's and r1.x the
+    /// next store's coordinate is `int t1 = id.x - 4; int t2 = id.x + 64;`. Named
+    /// by the store, after, fxc pairs the iadd the other way round and moves a
+    /// lane into place.
+    /// </summary>
+    private void NameSiblingLanes(List<HlslTreeNode[]> registerGroups)
+    {
+        if (_currentStatement == null
+            || FindPlace(_functionStatements, _currentStatement) is not (IList<IStatement> body, int index)
+            || index + 1 >= body.Count)
+        {
+            return;
+        }
+        HashSet<HlslTreeNode> inScope = null;
+        HashSet<HlslTreeNode> here = null;
+        for (int g = registerGroups.Count - 1; g >= 0; g--)
+        {
+            if (registerGroups[g] is not [TempAssignmentNode { IsReassignment: false, Value: AddOperation or SubtractOperation } assignment]
+                || assignment.Value is not HlslTreeNode value || value.SourceInstruction == 0)
+            {
+                continue;
+            }
+            inScope ??= ValuesOf(body.Skip(index + 1));
+            here ??= ValuesOf([_currentStatement]);
+            List<HlslTreeNode> siblings = [.. inScope
+                .Where(node => node is AddOperation or SubtractOperation
+                    && !ReferenceEquals(node, value)
+                    && HlslTreeNode.IsSameInstruction(node, value)
+                    && node.SourceComponent != value.SourceComponent
+                    && !here.Contains(node)
+                    && node.Outputs.Count != 0
+                    && node.Outputs.All(inScope.Contains)
+                    && !node.Outputs.Any(reader => reader is TempAssignmentNode))
+                .OrderBy(node => node.SourceComponent)];
+            if (siblings.Count != 1 || IsAssignedElsewhere([assignment]))
+            {
+                continue;
+            }
+            HlslTreeNode sibling = siblings[0];
+            TempVariableNode lane = CreateTempVariables([sibling])[0];
+            Rewire(sibling, lane);
+            HlslTreeNode[] named = [new TempAssignmentNode(lane, sibling)];
+            registerGroups.Insert(sibling.SourceComponent < value.SourceComponent ? g : g + 1, named);
         }
     }
 

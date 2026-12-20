@@ -3681,18 +3681,25 @@ public class HlslAstWriter : HlslWriter
         for (int g = registerGroups.Count - 1; g >= 0; g--)
         {
             HlslTreeNode[] group = registerGroups[g];
-            if (group.Length == 0
-                || !group.All(node => node is TempAssignmentNode { IsReassignment: false, Value: TempVariableNode lane } assignment
-                    && assigned.Contains(lane)
-                    && lane.StructuredElementOf == null
-                    && lane.TypeName == assignment.TempVariable.TypeName
-                    && assignment.TempVariable.WritingInstructions.Count == 1
-                    && assignment.OldValueReaders.Count == 0
-                    && !assignment.TempVariable.Outputs.Any(reader => reader is PhiNode)))
+            HlslTreeNode[] aliases = [.. group.Where(node => node is TempAssignmentNode { IsReassignment: false, Value: TempVariableNode lane } assignment
+                && assigned.Contains(lane)
+                && lane.StructuredElementOf == null
+                && lane.TypeName == assignment.TempVariable.TypeName
+                && assignment.TempVariable.WritingInstructions.Count == 1
+                && assignment.OldValueReaders.Count == 0
+                && !assignment.TempVariable.Outputs.Any(reader => reader is PhiNode))];
+            // Some of a register's lanes only where other instructions wrote the rest
+            // (a projection's depth beside the uv made from it): its readers read the
+            // name, so nothing reads those lanes of the register.
+            if (aliases.Length == 0
+                || aliases.Length != group.Length
+                    && group.Except(aliases).Any(node => node is not TempAssignmentNode other
+                        || aliases.Any(alias => ((TempAssignmentNode)alias).TempVariable.WritingInstructions
+                            .Overlaps(other.TempVariable.WritingInstructions))))
             {
                 continue;
             }
-            foreach (TempAssignmentNode assignment in group.Cast<TempAssignmentNode>())
+            foreach (TempAssignmentNode assignment in aliases.Cast<TempAssignmentNode>())
             {
                 TempVariableNode alias = assignment.TempVariable;
                 HlslTreeNode lane = assignment.Value;
@@ -3714,7 +3721,14 @@ public class HlslAstWriter : HlslWriter
                     freed = Math.Min(freed ?? index, index);
                 }
             }
-            registerGroups.RemoveAt(g);
+            if (aliases.Length == group.Length)
+            {
+                registerGroups.RemoveAt(g);
+            }
+            else
+            {
+                registerGroups[g] = [.. group.Except(aliases)];
+            }
         }
         return freed;
     }
@@ -3866,7 +3880,9 @@ public class HlslAstWriter : HlslWriter
             return null;
         }
         HlslTreeNode w = lanes[3];
-        List<DivisionOperation> divides = [.. lanes.Take(3)
+        // w / w too, where the instruction divided all four (`div r0, r0, r0.www`):
+        // the quotient is the whole projection's, `float4 t1 = t0 / t0.w`.
+        List<DivisionOperation> divides = [.. lanes
             .SelectMany(row => row.Outputs.OfType<DivisionOperation>()
                 .Where(divide => ReferenceEquals(divide.Dividend, row) && ReferenceEquals(divide.Divisor, w)))
             .Distinct()];
@@ -3891,7 +3907,9 @@ public class HlslAstWriter : HlslWriter
             || DividedByW(lanes) is not List<DivisionOperation> divides
             || divides.Any(divide => !reachable.Contains(divide) || roots.Contains(divide)
                 || named.Contains(divide) || !IsNameable(divide)
-                || divide.Outputs.Any(reader => reader is TempAssignmentNode)))
+                // A statement's own assignment of a lane (the depth a later
+                // statement compares) is no name: it reads the quotient's lane.
+                || divide.Outputs.Any(reader => reader is TempAssignmentNode && !roots.Contains(reader))))
         {
             return null;
         }

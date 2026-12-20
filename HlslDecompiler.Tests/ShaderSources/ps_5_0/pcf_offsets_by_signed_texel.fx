@@ -18,18 +18,18 @@ struct PS_IN
 float main(PS_IN i) : SV_Target
 {
 	float4 t0 = mul(float4(i.position, 1), lightViewProj);
-	float2 t1 = float2(0.5, -0.5) * (t0.xy / t0.w) + 0.5;
-	float t2 = t0.z / t0.w;
-	if (any(t1 < 0) || any(t1 > 1)) return 1;
-	float t3 = t2 - bias;
-	float t4 = shadowMap.SampleCmpLevelZero(cmp, t1 + shadowTexel, t3).x;
-	float t5 = shadowMap.SampleCmpLevelZero(cmp, t1 - shadowTexel, t3).x;
-	float t6 = shadowMap.SampleCmpLevelZero(cmp, t1, t3).x;
-	float t7 = shadowMap.SampleCmpLevelZero(cmp, t1.xy + float2(-1, 0) * shadowTexel.xy, t3).x;
-	float t8 = shadowMap.SampleCmpLevelZero(cmp, t1.xy + float2(-1, 1) * shadowTexel.xy, t3).x;
-	float t9 = shadowMap.SampleCmpLevelZero(cmp, t1.xy + float2(0, -1) * shadowTexel.xy, t3).x;
-	float t10 = shadowMap.SampleCmpLevelZero(cmp, t1.xy + float2(0, 1) * shadowTexel.xy, t3).x;
-	float t11 = shadowMap.SampleCmpLevelZero(cmp, t1.xy + float2(1, -1) * shadowTexel.xy, t3).x;
-	float t12 = shadowMap.SampleCmpLevelZero(cmp, t1.xy + float2(1, 0) * shadowTexel.xy, t3).x;
+	float3 t1 = t0.xyz / t0.w;
+	float2 t2 = float2(0.5, -0.5) * t1.xy + 0.5;
+	if (any(t2 < 0) || any(t2 > 1)) return 1;
+	float t3 = t1.z - bias;
+	float t4 = shadowMap.SampleCmpLevelZero(cmp, t2 + shadowTexel, t3).x;
+	float t5 = shadowMap.SampleCmpLevelZero(cmp, t2 - shadowTexel, t3).x;
+	float t6 = shadowMap.SampleCmpLevelZero(cmp, t2, t3).x;
+	float t7 = shadowMap.SampleCmpLevelZero(cmp, t2.xy + float2(-1, 0) * shadowTexel.xy, t3).x;
+	float t8 = shadowMap.SampleCmpLevelZero(cmp, t2.xy + float2(-1, 1) * shadowTexel.xy, t3).x;
+	float t9 = shadowMap.SampleCmpLevelZero(cmp, t2.xy + float2(0, -1) * shadowTexel.xy, t3).x;
+	float t10 = shadowMap.SampleCmpLevelZero(cmp, t2.xy + float2(0, 1) * shadowTexel.xy, t3).x;
+	float t11 = shadowMap.SampleCmpLevelZero(cmp, t2.xy + float2(1, -1) * shadowTexel.xy, t3).x;
+	float t12 = shadowMap.SampleCmpLevelZero(cmp, t2.xy + float2(1, 0) * shadowTexel.xy, t3).x;
 	return 0.111111112 * (t5 + t9 + t11 + t7 + t6 + t12 + t8 + t10 + t4);
 }

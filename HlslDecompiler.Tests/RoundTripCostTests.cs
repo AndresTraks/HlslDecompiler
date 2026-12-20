@@ -29,11 +29,6 @@ public class RoundTripCostTests
         ["ps_5_0/fxaa_corner_offsets"] = (66,
             "One instruction. fxc schedules the five lumas and their min and max "
             + "chain apart from the original, and samples the centre last."),
-        ["ps_5_0/pcf_offsets_by_signed_texel"] = (43,
-            "One div. The original divides the projected xyz by w once and then "
-            + "scales xy into a uv; written as the uv and the depth, each over w, fxc "
-            + "divides them apart. The fixture is for the kernel's offsets, which "
-            + "cost a mov a lane (46) before they were written as one mad."),
         ["ps_5_0/unset_local_written_in_loop_branches"] = (20,
             "One mov, and it is fxc's register choice. The original keeps the "
             + "flag beside the value and sets both in one `mov r1.xy, l(30, NaN)`; "

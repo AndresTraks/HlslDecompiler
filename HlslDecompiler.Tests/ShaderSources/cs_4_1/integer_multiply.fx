@@ -10,8 +10,8 @@ RWStructuredBuffer<uint> data : register(u0);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	uint t0 = sv_dispatchthreadid.x * stride;
-	uint2 t1 = uint2(t0, t0 + stride);
-	if (t1.y < n) {
-		data[t1.y] = data[t1.x] + data[t1.y];
+	uint t1 = t0 + stride;
+	if (t1 < n) {
+		data[t1] = data[t0] + data[t1];
 	}
 }

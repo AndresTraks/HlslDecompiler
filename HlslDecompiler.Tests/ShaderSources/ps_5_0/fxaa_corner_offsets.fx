@@ -14,21 +14,21 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
-	float3 t6 = src.Sample(s, i.texcoord + rcpFrame).xyz;
-	float3 t7 = src.Sample(s, i.texcoord - rcpFrame).xyz;
-	float3 t8 = src.Sample(s, i.texcoord.xy + float2(-1, 1) * rcpFrame.xy).xyz;
-	float3 t9 = src.Sample(s, i.texcoord.xy + float2(1, -1) * rcpFrame.xy).xyz;
 	float3 t0 = src.Sample(s, i.texcoord).xyz;
-	float t5 = dot(t0, float3(0.298999995, 0.587000012, 0.114000000));
-	float t3 = dot(t7, float3(0.298999995, 0.587000012, 0.114000000));
-	float t4 = dot(t9, float3(0.298999995, 0.587000012, 0.114000000));
-	float t2 = dot(t8, float3(0.298999995, 0.587000012, 0.114000000));
-	float t1 = dot(t6, float3(0.298999995, 0.587000012, 0.114000000));
-	float t10 = max(t5, max(max(t1, t2), max(t3, t4)));
-	float t11 = min(t5, min(min(t1, t2), min(t3, t4)));
+	float t1 = dot(t0, float3(0.298999995, 0.587000012, 0.114000000));
+	float3 t2 = src.Sample(s, i.texcoord + rcpFrame).xyz;
+	float t3 = dot(t2, float3(0.298999995, 0.587000012, 0.114000000));
+	float3 t4 = src.Sample(s, i.texcoord - rcpFrame).xyz;
+	float t5 = dot(t4, float3(0.298999995, 0.587000012, 0.114000000));
+	float3 t6 = src.Sample(s, i.texcoord.xy + float2(-1, 1) * rcpFrame.xy).xyz;
+	float t7 = dot(t6, float3(0.298999995, 0.587000012, 0.114000000));
+	float3 t8 = src.Sample(s, i.texcoord.xy + float2(1, -1) * rcpFrame.xy).xyz;
+	float t9 = dot(t8, float3(0.298999995, 0.587000012, 0.114000000));
+	float t10 = max(t1, max(max(t3, t7), max(t5, t9)));
+	float t11 = min(t1, min(min(t3, t7), min(t5, t9)));
 	if (t10 - t11 < max(0.125 * t10, 0.0311999992)) return float4(t0, 1);
-	float t12 = 1 / (max(0.03125 * (t3 + t4 + t2 + t1), 0.0078125) + min(abs(t2 + t3 - (t1 + t4)), abs(t3 + t4 - (t1 + t2))));
-	float2 t13 = clamp(t12 * float2(-(t3 + t4 - (t1 + t2)), t2 + t3 - (t1 + t4)), -8, 8) * rcpFrame;
+	float t12 = 1 / (max(0.03125 * (t5 + t9 + t7 + t3), 0.0078125) + min(abs(t5 + t7 - (t3 + t9)), abs(t5 + t9 - (t3 + t7))));
+	float2 t13 = clamp(t12 * float2(-(t5 + t9 - (t3 + t7)), t5 + t7 - (t3 + t9)), -8, 8) * rcpFrame;
 	float4 t14 = float4(-0.166666672, -0.166666672, 0.166666672, 0.166666672) * t13.xyxy + i.texcoord.xyxy;
 	float3 t15 = src.Sample(s, t14.xy).xyz + src.Sample(s, t14.zw).xyz;
 	float3 t16 = float3(0.5, 0.5, -0.5) * t13.xyx + i.texcoord.xyx;

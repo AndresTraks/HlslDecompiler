@@ -90,9 +90,9 @@ public class BranchNameScopeTests
 
                 float4 main(PS_IN i) : COLOR
                 {
-                	float3 t1 = tex2D(s0, i.texcoord10.xy).xyz;
-                	float3 t0 = float3(0.5, 0.25, 0.75) * t1;
-                	float3 t2 = t0 * i.color.xyz;
+                	float3 t0 = tex2D(s0, i.texcoord10.xy).xyz;
+                	float3 t1 = float3(0.5, 0.25, 0.75) * t0;
+                	float3 t2 = t1 * i.color.xyz;
                 	if (-0.75 < 0) {
                 		float t3 = tex2D(s1, i.texcoord10.xy).x;
                 		return float4(-t3 >= 0 ? t2 : lerp(t2, float3(0.800000012, 0.300000012, 0.100000001), 0.75 * t3), 0.5 * tex2D(s0, i.texcoord10.xy).w * i.texcoord10.w * i.color.w);

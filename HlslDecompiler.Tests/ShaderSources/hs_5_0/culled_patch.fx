@@ -30,21 +30,21 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch)
 {
 	HS_CONST o;
 
-	float3 t1 = patch[0].position + patch[1].position + patch[2].position;
-	float3 t0 = 0.333333343 * t1;
-	bool t2 = dot(frustum[0], float4(t0, 1)) > -2 && dot(frustum[1], float4(t0, 1)) > -2 && dot(frustum[2], float4(t0, 1)) > -2 && dot(frustum[3], float4(t0, 1)) > -2;
+	float3 t0 = patch[0].position + patch[1].position + patch[2].position;
+	float3 t1 = 0.333333343 * t0;
+	bool t2 = dot(frustum[0], float4(t1, 1)) > -2 && dot(frustum[1], float4(t1, 1)) > -2 && dot(frustum[2], float4(t1, 1)) > -2 && dot(frustum[3], float4(t1, 1)) > -2;
 	if (!t2) {
 		o.edges[0] = 0;
-		o.centre = t0;
+		o.centre = t1;
 		o.edges[1] = 0;
 		o.edges[2] = 0;
 		o.inside = 0;
 
 		return o;
 	}
-	float t3 = detail / max(distance(t0, eye), 0.00100000005);
+	float t3 = detail / max(distance(t1, eye), 0.00100000005);
 	o.edges[0] = t3;
-	o.centre = t0;
+	o.centre = t1;
 	o.edges[1] = t3;
 	o.edges[2] = t3;
 	o.inside = t3;

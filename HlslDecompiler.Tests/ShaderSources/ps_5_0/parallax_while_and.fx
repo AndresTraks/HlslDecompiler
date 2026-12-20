@@ -18,17 +18,17 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
+	float2 t0 = float2(0, height.SampleLevel(s, i.texcoord, 0).x);
+	float2 t1 = i.texcoord;
 	float3 t2 = normalize(i.view);
-	float2 t1 = t2.xy / t2.z * scale;
-	float t0 = 1 / trunc(lerp((float)maxSteps, (float)minSteps, abs(t2.z)));
-	float2 t3 = t0 * t1;
-	float2 t4 = float2(0, height.SampleLevel(s, i.texcoord, 0).x);
-	float2 t5 = i.texcoord;
-	while (t4.x < 1 && t4.x < t4.y) {
-		t5 = t5 - t3;
-		t4 = float2(t0 + t4.x, height.SampleLevel(s, t5, 0).x);
+	float2 t3 = t2.xy / t2.z * scale;
+	float t4 = 1 / trunc(lerp((float)maxSteps, (float)minSteps, abs(t2.z)));
+	float2 t5 = t3 * t4;
+	while (t0.x < 1 && t0.x < t0.y) {
+		t1 = t1 - t5;
+		t0 = float2(t0.x + t4, height.SampleLevel(s, t1, 0).x);
 	}
-	float t6 = height.SampleLevel(s, t3 + t5, 0).x;
-	float t7 = (t4.y - t4.x) / (t4.y - t4.x - (t6 - t4.x + t0));
-	return albedo.Sample(s, t3 * t7 + t5);
+	float t6 = height.SampleLevel(s, t1 + t5, 0).x;
+	float t7 = (t0.y - t0.x) / (t0.y - t0.x - (t6 - t0.x + t4));
+	return albedo.Sample(s, t5 * t7 + t1);
 }

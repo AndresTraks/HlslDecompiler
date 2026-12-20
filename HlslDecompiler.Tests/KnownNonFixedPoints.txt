@@ -7,8 +7,6 @@
 
 reordered hs_5_0/output_patch_loop
 reordered ps_4_0/switch_mixed_join
-reordered ps_5_0/light_list
-reordered ps_5_0/parallax_while_and
 reordered ps_5_0/decal_clip_lanes
 reworded cs_4_0/particle_update
 reworded cs_5_0/fog_volume
@@ -34,7 +32,6 @@ reworded ps_3_0/loop_counter_reuse
 reworded ps_3_0/point_lights
 reworded ps_3_0/temp_assignment
 reworded ps_3_0/tex1d
-reworded ps_4_0/ambient_occlusion
 reworded ps_4_0/bool_lanes_to_float
 reworded ps_4_0/branch_flag
 reworded ps_4_0/dxbc_continue

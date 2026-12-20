@@ -2978,6 +2978,7 @@ public class HlslAstWriter : HlslWriter
 
         // After reducing: naming hides a subexpression from the templates.
         groups.AddRange(HoistSharedSubexpressions(registerGroups, atTopLevel));
+        int hoistedCount = groups.Count;
 
         foreach (var registerGroup in registerGroups)
         {
@@ -3000,11 +3001,110 @@ public class HlslAstWriter : HlslWriter
             groups.AddRange(HoistStaleReads(componentGroups));
             groups.AddRange(componentGroups);
         }
-        List<HlslTreeNode[]> ordered = TempAssignmentOrder.Sort(groups);
+        List<HlslTreeNode[]> ordered = TempAssignmentOrder.Sort(InInstructionOrder(groups, hoistedCount));
         OrderLoopEntryValues(ordered, firstFresh);
         OrderReassignments(ordered, firstFresh);
         List<HlslTreeNode[]> cyclic = HoistCyclicReads(ordered);
-        return cyclic.Count == 0 ? ordered : [.. cyclic, .. ordered];
+        List<HlslTreeNode[]> result = cyclic.Count == 0 ? ordered : [.. cyclic, .. ordered];
+        NumberInWritingOrder(result, firstFresh);
+        return result;
+    }
+
+    /// <summary>
+    /// The variables declared here, numbered in the order they are written: hoists
+    /// are numbered before the registers' values, and placed among them since.
+    /// </summary>
+    private static void NumberInWritingOrder(List<HlslTreeNode[]> groups, int firstFresh)
+    {
+        // By number: a vector's lanes are variables of one number.
+        var lanes = new Dictionary<int, List<TempVariableNode>>();
+        var written = new List<int>();
+        foreach (TempAssignmentNode assignment in groups.SelectMany(group => group).OfType<TempAssignmentNode>())
+        {
+            if (assignment.TempVariable.DeclarationIndex is int index && index >= firstFresh)
+            {
+                if (!lanes.TryGetValue(index, out List<TempVariableNode> variables))
+                {
+                    lanes[index] = variables = [];
+                    written.Add(index);
+                }
+                variables.Add(assignment.TempVariable);
+            }
+        }
+        List<int> numbers = [.. written.Order()];
+        if (numbers.SequenceEqual(written))
+        {
+            return;
+        }
+        // Every lane of a number, also ones read but not written here.
+        var renamed = new Dictionary<int, int>();
+        for (int i = 0; i < written.Count; i++)
+        {
+            renamed[written[i]] = numbers[i];
+        }
+        foreach (TempVariableNode variable in lanes.Values.SelectMany(variables => variables))
+        {
+            variable.DeclarationIndex = renamed[variable.DeclarationIndex.Value];
+        }
+    }
+
+    /// <summary>
+    /// The hoisted names, the first of the groups, each put before the first
+    /// register's value computed after it, ahead of sorting by dependency: they
+    /// would otherwise all go first, ahead of unrelated values the original
+    /// computed before them (`albedo.Sample` and then the normal map it
+    /// normalizes), and fxc keeps the order it is given. The registers keep theirs.
+    /// </summary>
+    private static List<HlslTreeNode[]> InInstructionOrder(List<HlslTreeNode[]> groups, int hoistedCount)
+    {
+        var memo = new Dictionary<HlslTreeNode, int>(ReferenceEqualityComparer.Instance);
+        int Computes(HlslTreeNode node, int depth)
+        {
+            if (node.SourceInstruction != 0 || depth > 8 || node is TempVariableNode)
+            {
+                return node.SourceInstruction;
+            }
+            if (memo.TryGetValue(node, out int known))
+            {
+                return known;
+            }
+            int last = 0;
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                last = Math.Max(last, Computes(input, depth + 1));
+            }
+            memo[node] = last;
+            return last;
+        }
+        int Key(HlslTreeNode[] group)
+        {
+            int first = int.MaxValue;
+            foreach (HlslTreeNode node in group)
+            {
+                HlslTreeNode value = node is TempAssignmentNode assignment ? assignment.Value : node;
+                int computed = Computes(value, 0);
+                if (computed != 0)
+                {
+                    first = Math.Min(first, computed);
+                }
+            }
+            return first;
+        }
+        var hoisted = new Queue<(HlslTreeNode[] Group, int Key)>(groups.Take(hoistedCount)
+            .Select(group => (group, Key(group))));
+        var ordered = new List<HlslTreeNode[]>(groups.Count);
+        foreach (HlslTreeNode[] group in groups.Skip(hoistedCount))
+        {
+            int key = Key(group);
+            // In their own order: one hoist may read another.
+            while (hoisted.Count > 0 && hoisted.Peek().Key < key)
+            {
+                ordered.Add(hoisted.Dequeue().Group);
+            }
+            ordered.Add(group);
+        }
+        ordered.AddRange(hoisted.Select(entry => entry.Group));
+        return ordered;
     }
 
     /// <summary>

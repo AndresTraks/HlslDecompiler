@@ -55,26 +55,26 @@ public class LoopCarriedOneSidedIfTests
         SelfUpdatingBranchJoinTests.AssertDecompiles(shader, """
             float4 main(float4 texcoord : TEXCOORD) : COLOR
             {
-            	float t1 = texcoord.x;
-            	float4 t2 = texcoord;
-            	float t3 = 0;
-            	float t0 = step(0, texcoord.z);
-            	float t4 = t0 * step(0, texcoord.y);
+            	float t0 = texcoord.x;
+            	float4 t1 = texcoord;
+            	float t2 = 0;
+            	float t3 = step(0, texcoord.z);
+            	float t4 = t3 * step(0, texcoord.y);
             	if (t4 != 0) {
-            		t1 = t1 + 1;
+            		t0 = t0 + 1;
             	}
             	for (int i = 0; i < 255 && t4 != 0; i++) {
             		if (t4 != 0) {
-            			t1 = t1 - 0.5;
-            			t3 = t3 + t2.z * dot(float3(0.25, 0.5, 0.75), t2.xyw);
-            			t2 = t2 + float4(0.25, 0.5, 1, 0.75);
-            			t4 = -t1 >= 0 ? 0 : 1;
+            			t0 = t0 - 0.5;
+            			t2 = t2 + t1.z * dot(float3(0.25, 0.5, 0.75), t1.xyw);
+            			t1 = t1 + float4(0.25, 0.5, 1, 0.75);
+            			t4 = -t0 >= 0 ? 0 : 1;
             		}
             	}
-            	if (t0 != 0) {
-            		t1 = 0.5;
+            	if (t3 != 0) {
+            		t0 = 0.5;
             	}
-            	return t1 + t3;
+            	return t0 + t2;
             }
 
             """);

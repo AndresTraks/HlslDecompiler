@@ -16,9 +16,9 @@ Texture2D posTex;
 
 float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
-	float3 t0 = normal.Sample(pt, texcoord).xyz;
-	float3 t1 = albedo.Sample(pt, texcoord).xyz;
-	float3 t2 = normalize(t0);
+	float3 t0 = albedo.Sample(pt, texcoord).xyz;
+	float3 t1 = normal.Sample(pt, texcoord).xyz;
+	float3 t2 = normalize(t1);
 	float3 t3 = posTex.Sample(pt, texcoord).xyz;
 	float3 t4 = 0;
 	[loop]
@@ -29,5 +29,5 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 		float t9 = saturate(1 - t7 / lights[t5].radius);
 		t4 = t4 + t8 * lights[t5].colour * t9;
 	}
-	return float4(t1 * t4, 1);
+	return float4(t0 * t4, 1);
 }

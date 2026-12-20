@@ -26,9 +26,6 @@ public class RoundTripCostTests
     internal static readonly Dictionary<string, (int Cost, string Reason)> KnownRegressions = new()
     {
         // The decompiler's doing.
-        ["ps_5_0/fxaa_corner_offsets"] = (66,
-            "One instruction. fxc schedules the five lumas and their min and max "
-            + "chain apart from the original, and samples the centre last."),
         ["ps_5_0/unset_local_written_in_loop_branches"] = (20,
             "One mov, and it is fxc's register choice. The original keeps the "
             + "flag beside the value and sets both in one `mov r1.xy, l(30, NaN)`; "

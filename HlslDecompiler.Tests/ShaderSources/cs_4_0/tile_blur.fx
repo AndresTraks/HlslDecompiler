@@ -15,9 +15,9 @@ struct CS_IN
 [numthreads(8, 8, 1)]
 void main(CS_IN i)
 {
-	uint2 t1 = i.sv_groupid.xy * 8 + i.sv_groupthreadid.xy;
-	uint t0 = t1.y * width + t1.x;
-	float4 t2 = input[t0];
+	uint2 t0 = i.sv_groupid.xy * 8 + i.sv_groupthreadid.xy;
+	uint t1 = t0.y * width + t0.x;
+	float4 t2 = input[t1];
 	g0[i.sv_groupindex] = t2;
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupthreadid.x != 0) {
@@ -26,5 +26,5 @@ void main(CS_IN i)
 	if (i.sv_groupthreadid.x < 7) {
 		t2 = t2 + g0[i.sv_groupindex + 1];
 	}
-	output[t0] = 0.333333343 * t2;
+	output[t1] = 0.333333343 * t2;
 }

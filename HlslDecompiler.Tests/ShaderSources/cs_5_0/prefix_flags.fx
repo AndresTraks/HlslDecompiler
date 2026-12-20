@@ -20,9 +20,9 @@ struct CS_IN
 void main(CS_IN i)
 {
 	uint t0 = i.sv_dispatchthreadid.x * stride;
-	int t2 = input.Load(t0);
-	int t1 = input.Load2(t0).y;
-	int t3 = t1 & 1 ? 1 : 0;
+	int t1 = input.Load(t0);
+	int t2 = input.Load2(t0).y;
+	int t3 = t2 & 1 ? 1 : 0;
 	g0[i.sv_groupindex] = t3;
 	GroupMemoryBarrierWithGroupSync();
 	int t4 = i.sv_groupindex >= 1 ? g0[i.sv_groupindex - 1] : 0;
@@ -60,8 +60,8 @@ void main(CS_IN i)
 	g0[i.sv_groupindex] = t3;
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_dispatchthreadid.x < elementCount) {
-		output.Store2(t0, uint2(asuint(asfloat(t2) * scale), t3 + (i.sv_groupindex >= 64 ? g0[i.sv_groupindex - 64] : 0)));
-		if ((t1 & 2) != 0) {
+		output.Store2(t0, uint2(asuint(asfloat(t1) * scale), t3 + (i.sv_groupindex >= 64 ? g0[i.sv_groupindex - 64] : 0)));
+		if ((t2 & 2) != 0) {
 			output.InterlockedAdd(elementCount * stride, 1);
 		}
 	}

@@ -245,6 +245,7 @@ public class DecompileTests
     [TestCase("vs_3_0", "unrolled_bone_matrices")]
     [TestCase("ps_2_0", "unrolled_tap_sum")]
     [TestCase("ps_3_0", "unrolled_two_accumulators")]
+    [TestCase("ps_3_0", "unrolled_loop_to_uniform")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

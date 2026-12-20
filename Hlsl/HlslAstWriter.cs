@@ -3621,7 +3621,11 @@ public class HlslAstWriter : HlslWriter
         List<HlslTreeNode> Iterations,
         List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> Leaves,
         List<int> Varying,
-        List<HlslTreeNode> Rest);
+        List<HlslTreeNode> Rest)
+    {
+        // The uniform a guarded sum's loop runs up to, or null for a fixed count.
+        public RegisterInputNode Bound { get; init; }
+    }
 
     /// <summary>
     /// Writes a sum fxc unrolled from a loop over constant arrays as the loop again:
@@ -3659,6 +3663,7 @@ public class HlslAstWriter : HlslWriter
             UnrolledSum first = sums[0];
             Dictionary<object, int> firstStarts = IterationStarts(first);
             List<UnrolledSum> lanes = [.. sums.Where(lane => lane.Iterations.Count == first.Iterations.Count
+                && Equals(lane.Bound?.RegisterComponentKey, first.Bound?.RegisterComponentKey)
                 && IterationStarts(lane) is var starts
                 && starts.Keys.Any(firstStarts.ContainsKey)
                 && starts.All(start => !firstStarts.TryGetValue(start.Key, out int other) || other == start.Value))];
@@ -3693,7 +3698,8 @@ public class HlslAstWriter : HlslWriter
                 {
                     continue;
                 }
-                if (node is AddOperation && !inChain && TryUnrolledSum(node) is UnrolledSum sum)
+                if ((node is AddOperation && !inChain ? TryUnrolledSum(node)
+                    : node is CompareOperation ? TryGuardedSum(node) : null) is UnrolledSum sum)
                 {
                     sums.Add((sum, depth));
                     // What fxc added beside the iterations can hold another sum
@@ -3785,23 +3791,7 @@ public class HlslAstWriter : HlslWriter
         {
             return null;
         }
-        // An array read in turn makes it a loop (also through an index read in
-        // turn, `bones[idx[i]]`); components alone are a dot or a matrix product
-        // (a preshader's `mul(p, mul(world, viewProjection))`).
-        bool readsAnArray = IterationNodes(members[0], ordered[0]).Any(node => node is RelativeAddressNode);
-        foreach (int p in varying)
-        {
-            RegisterComponentKey[] keys = [.. ordered.Select(l => ((RegisterInputNode)l[p].Leaf).RegisterComponentKey)];
-            if (IsArrayElementPerIteration(keys))
-            {
-                readsAnArray = true;
-            }
-            else if (!IsComponentPerIteration(keys))
-            {
-                return null;
-            }
-        }
-        if (!readsAnArray)
+        if (!ReadsAnArrayInTurn(members[0], ordered, varying))
         {
             return null;
         }
@@ -3809,6 +3799,167 @@ public class HlslAstWriter : HlslWriter
         iterations.UnionWith(members);
         return new UnrolledSum(top, chain, members, ordered, varying,
             [.. terms.Where(t => !iterations.Contains(t))]);
+    }
+
+    // Whether the iterations read an array in turn, which makes them a loop (also
+    // through an index read in turn, `bones[idx[i]]`), and otherwise only a
+    // register's components in turn. Components alone are a dot or a matrix
+    // product (a preshader's `mul(p, mul(world, viewProjection))`).
+    private bool ReadsAnArrayInTurn(HlslTreeNode first,
+        List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves, List<int> varying)
+    {
+        bool readsAnArray = IterationNodes(first, leaves[0]).Any(node => node is RelativeAddressNode);
+        foreach (int p in varying)
+        {
+            RegisterComponentKey[] keys = [.. leaves.Select(l => ((RegisterInputNode)l[p].Leaf).RegisterComponentKey)];
+            if (IsArrayElementPerIteration(keys))
+            {
+                readsAnArray = true;
+            }
+            else if (!IsComponentPerIteration(keys))
+            {
+                return false;
+            }
+        }
+        return readsAnArray;
+    }
+
+    /// <summary>
+    /// A loop up to a uniform (`for (int i = 0; i &lt; lightCount; i++)`) over a
+    /// constant array, which a pixel shader cannot index: fxc unrolls it to the
+    /// array's length and keeps each iteration's sum only while the counter is
+    /// under the bound, `skip ? previous : term + previous`. The skips are break
+    /// flags it carries in float lanes; rather than read them, each is evaluated
+    /// for whole bounds and must skip iteration k exactly when k &gt;= bound.
+    /// </summary>
+    private UnrolledSum TryGuardedSum(HlslTreeNode top)
+    {
+        var chain = new List<HlslTreeNode>();
+        var terms = new List<HlslTreeNode>();
+        var skips = new List<(HlslTreeNode Condition, bool WhenGreaterEqual)>();
+        HlslTreeNode node = top;
+        while (node is CompareOperation select
+            && (ReferenceEquals(node, top) || node.Outputs.All(chain.Contains)))
+        {
+            HlslTreeNode previous;
+            HlslTreeNode taken;
+            bool whenGreaterEqual;
+            if (select.LessValue is AddOperation lessAdd && TermBeside(lessAdd, select.GreaterEqualValue) is not null)
+            {
+                (previous, taken, whenGreaterEqual) = (select.GreaterEqualValue, lessAdd, true);
+            }
+            else if (select.GreaterEqualValue is AddOperation geAdd && TermBeside(geAdd, select.LessValue) is not null)
+            {
+                (previous, taken, whenGreaterEqual) = (select.LessValue, geAdd, false);
+            }
+            else
+            {
+                break;
+            }
+            // The sum so far is read by the select and the add only.
+            HlslTreeNode added = TermBeside((AddOperation)taken, previous);
+            HlslTreeNode sumSoFar = taken.Inputs.First(input => !ReferenceEquals(input, added));
+            chain.Add(select);
+            chain.Add(taken);
+            terms.Add(added);
+            skips.Add((select.Value, whenGreaterEqual));
+            if (!ReferenceEquals(sumSoFar, previous))
+            {
+                // The first: the value it starts from, read twice as equal constants.
+                node = previous;
+                break;
+            }
+            node = previous;
+        }
+        if (terms.Count < RerollMinimumCount)
+        {
+            return null;
+        }
+        // Bottom up: iteration 0 first.
+        terms.Reverse();
+        skips.Reverse();
+        if (!terms.Skip(1).All(term => MatchIteration(terms[0], term, []))
+            || PairLeaves(terms) is not var (leaves, varying)
+            || !ReadsAnArrayInTurn(terms[0], leaves, varying))
+        {
+            return null;
+        }
+        // The skips read one uniform, the bound, and constants.
+        var bounds = new List<RegisterInputNode>();
+        foreach (HlslTreeNode leaf in skips.SelectMany(skip => Reachable([skip.Condition])).Where(n => n.Inputs.Count == 0))
+        {
+            if (leaf is RegisterInputNode { RegisterComponentKey.RegisterKey: D3D9RegisterKey { Type: RegisterType.Const } } read)
+            {
+                if (!bounds.Any(bound => bound.RegisterComponentKey.Equals(read.RegisterComponentKey)))
+                {
+                    bounds.Add(read);
+                }
+            }
+            else if (leaf is not ConstantNode)
+            {
+                return null;
+            }
+        }
+        if (bounds.Count != 1)
+        {
+            return null;
+        }
+        RegisterComponentKey boundKey = bounds[0].RegisterComponentKey;
+        for (int bound = -1; bound <= terms.Count + 1; bound++)
+        {
+            var values = new Dictionary<HlslTreeNode, float?>(ReferenceEqualityComparer.Instance);
+            for (int k = 0; k < terms.Count; k++)
+            {
+                if (Evaluate(skips[k].Condition, boundKey, bound, values) is not float condition
+                    || (skips[k].WhenGreaterEqual ? condition >= 0 : condition < 0) != (k >= bound))
+                {
+                    return null;
+                }
+            }
+        }
+        return new UnrolledSum(top, chain, terms, leaves, varying, [node]) { Bound = bounds[0] };
+    }
+
+    // The other addend of an add reading the previous sum (or a constant equal to it).
+    private static HlslTreeNode TermBeside(AddOperation add, HlslTreeNode previous)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            if (SameValue(add.Inputs[i], previous))
+            {
+                return add.Inputs[1 - i];
+            }
+        }
+        return null;
+    }
+
+    // A skip condition's value with the bound uniform set, or null where it reads
+    // anything this does not compute.
+    private static float? Evaluate(HlslTreeNode node, RegisterComponentKey bound, float value,
+        Dictionary<HlslTreeNode, float?> values)
+    {
+        if (values.TryGetValue(node, out float? known))
+        {
+            return known;
+        }
+        float? Input(int i) => Evaluate(node.Inputs[i], bound, value, values);
+        float? result = node switch
+        {
+            ConstantNode constant => constant.IntegerValue is null ? constant.Value : null,
+            RegisterInputNode read when read.RegisterComponentKey.Equals(bound) => value,
+            MoveOperation => Input(0),
+            NegateOperation => -Input(0),
+            AbsoluteOperation => Input(0) is float a ? Math.Abs(a) : null,
+            AddOperation => Input(0) + Input(1),
+            SubtractOperation => Input(0) - Input(1),
+            MultiplyOperation => Input(0) * Input(1),
+            MinimumOperation => Input(0) is float a && Input(1) is float b ? Math.Min(a, b) : null,
+            MaximumOperation => Input(0) is float a && Input(1) is float b ? Math.Max(a, b) : null,
+            CompareOperation => Input(0) is float c ? (c >= 0 ? Input(1) : Input(2)) : null,
+            _ => null,
+        };
+        values[node] = result;
+        return result;
     }
 
     // Where a register read sits in counter order: by register, then component.
@@ -4103,7 +4254,7 @@ public class HlslAstWriter : HlslWriter
         List<UnrolledSum> lanes = [.. variables.SelectMany(variable => variable)];
         TempVariableNode[] laneVariables = [.. variables.SelectMany(variable =>
             CreateTempVariables([.. variable.Select(lane => lane.Top)]))];
-        var loop = new RerolledLoop(lanes[0].Iterations.Count);
+        var loop = new RerolledLoop(lanes[0].Iterations.Count) { Bound = lanes[0].Bound };
         var counter = new LoopCounterNode();
         // The term is the first iteration's operations copied, over reads indexed by
         // the counter; shared between lanes as the originals were.

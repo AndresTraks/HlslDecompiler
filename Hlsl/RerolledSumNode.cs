@@ -15,6 +15,12 @@ public class RerolledLoop
     public int Count { get; }
 
     /// <summary>
+    /// The uniform the loop runs up to, below Count, where fxc guarded each
+    /// iteration; null for a loop of Count.
+    /// </summary>
+    public HlslTreeNode Bound { get; init; }
+
+    /// <summary>
     /// Named when the loop is written, so counters go in writing order.
     /// </summary>
     public string Counter { get; set; }

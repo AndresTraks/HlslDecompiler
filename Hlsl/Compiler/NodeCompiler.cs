@@ -4544,9 +4544,14 @@ public sealed class NodeCompiler
             names.Add(name);
         }
         string counter = loop.Counter;
-        // fxc unrolled it, and would not every loop.
-        text.Append("[unroll]\r\n");
-        text.Append($"for (int {counter} = 0; {counter} < {loop.Count}; {counter}++) {{\r\n");
+        // fxc unrolled it, and would not every loop. One up to a uniform over an
+        // array it unrolls to the array's length unasked.
+        if (loop.Bound == null)
+        {
+            text.Append("[unroll]\r\n");
+        }
+        string bound = loop.Bound == null ? loop.Count.ToString() : Compile(loop.Bound);
+        text.Append($"for (int {counter} = 0; {counter} < {bound}; {counter}++) {{\r\n");
         foreach (string line in lines.SelectMany(line => line.Split("\r\n")))
         {
             text.Append($"\t{line}\r\n");

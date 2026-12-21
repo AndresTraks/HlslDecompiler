@@ -4181,6 +4181,18 @@ public sealed class NodeCompiler
                     ? $"{variable}.{component}"
                     : $"D3DCOLORtoUBYTE4({lane.Groups[1].Value}).{component}";
             }
+            // A rerolled loop's `blendindices[i]`: the lanes z, y, x, w in turn.
+            if (IsColorScale(multiply.Inputs[i], rows)
+                && multiply.Inputs[1 - i] is VectorComponentNode { Vector: GroupNode lanes } select
+                && lanes.Inputs.All(input => input is RegisterInputNode)
+                && System.Text.RegularExpressions.Regex.Match(
+                    Compile(lanes.Inputs[0]), @"^(.+)\.z$") is { Success: true } input)
+            {
+                string counter = CompileAsInteger([select.Index]);
+                return ColorIndexVariables.TryGetValue(input.Groups[1].Value, out string variable)
+                    ? $"{variable}[{counter}]"
+                    : $"D3DCOLORtoUBYTE4({input.Groups[1].Value})[{counter}]";
+            }
         }
         return null;
     }

@@ -3842,12 +3842,23 @@ public class HlslAstWriter : HlslWriter
             {
                 readsAnArray = true;
             }
-            else if (!IsComponentPerIteration(keys))
+            else if (!IsComponentPerIteration(keys)
+                && !IsColorIndexPerIteration(keys, [.. leaves.Select(l => l[p].Leaf)]))
             {
                 return false;
             }
         }
         return readsAnArray;
+    }
+
+    // `bones[blendindices[i]]`: D3DCOLORtoUBYTE4 reads a color's bgra, so the
+    // indices in turn are the input's z, y, x, w, each only scaled to an address.
+    private static bool IsColorIndexPerIteration(RegisterComponentKey[] keys, List<HlslTreeNode> reads)
+    {
+        RegisterComponentKey[] lanes = [.. keys.Select(key => new RegisterComponentKey(key.RegisterKey,
+            key.ComponentIndex switch { 0 => 2, 2 => 0, int c => c }))];
+        return lanes[0].ComponentIndex == 0 && IsComponentPerIteration(lanes)
+            && reads.All(read => read.Outputs.Count != 0 && read.Outputs.All(NodeCompiler.IsColorIndex));
     }
 
     /// <summary>
@@ -3989,10 +4000,14 @@ public class HlslAstWriter : HlslWriter
     }
 
     // Where a register read sits in counter order: by register, then component.
+    // A color index counts in its bgra order: `blendindices.x` is the input's z.
     private static int Position(HlslTreeNode leaf)
     {
         RegisterComponentKey key = ((RegisterInputNode)leaf).RegisterComponentKey;
-        return key.RegisterKey.Number * 4 + key.ComponentIndex;
+        int component = leaf.Outputs.Count != 0 && leaf.Outputs.All(NodeCompiler.IsColorIndex)
+            ? key.ComponentIndex switch { 0 => 2, 2 => 0, int c => c }
+            : key.ComponentIndex;
+        return key.RegisterKey.Number * 4 + component;
     }
 
     // `a[i].x`: one constant array's elements in turn, the same component of each,
@@ -4307,7 +4322,9 @@ public class HlslAstWriter : HlslWriter
                     continue;
                 }
                 RegisterComponentKey[] keys = [.. lane.Leaves.Select(l => ((RegisterInputNode)l[p].Leaf).RegisterComponentKey)];
-                copies[leaf] = IsComponentPerIteration(keys)
+                copies[leaf] = IsColorIndexPerIteration(keys, [.. lane.Leaves.Select(l => l[p].Leaf)])
+                    ? new VectorComponentNode(new GroupNode([.. lane.Leaves.Select(l => l[p].Leaf)]), counter)
+                    : IsComponentPerIteration(keys)
                     ? new VectorComponentNode(new GroupNode(ComponentsInTurn(lane.Leaves.Select(l => l[p].Leaf))), counter)
                     : new RelativeAddressNode(leaf.RegisterComponentKey, counter) { IndexCountsElements = true };
             }

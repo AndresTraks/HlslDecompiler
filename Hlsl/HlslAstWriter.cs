@@ -4405,6 +4405,20 @@ public class HlslAstWriter : HlslWriter
                     && _templateMatcher.CanGroupComponents(leaf, node, allowMatrixColumn: true)))];
         shared.AddRange(siblings);
         var invariants = new List<HlslTreeNode>();
+        // A projection divided by its w is named first, whole, as outside a loop:
+        // `float4 t1 = mul(p, invProj);`, then `t1.xyz / t1.w`, not the mul twice.
+        List<MatrixMultiplyOutputNode[]> projections = [.. shared
+            .OfType<DivisionOperation>()
+            .Select(divide => divide.Divisor is MatrixMultiplyOutputNode { RowCount: 4, ComponentIndex: 3 } w
+                && w.Lanes() is MatrixMultiplyOutputNode[] all && DividedByW(all) != null ? all : null)
+            .Where(all => all != null && !all.Any(shared.Contains))
+            .DistinctBy(all => (HlslTreeNode)all[3], ReferenceEqualityComparer.Instance)];
+        foreach (MatrixMultiplyOutputNode[] projection in projections)
+        {
+            TempVariableNode[] named = CreateTempVariables(projection);
+            groups.Add([.. projection.Select((lane, i) => (HlslTreeNode)NameSubexpression(lane, named[i]))]);
+            invariants.AddRange(named);
+        }
         while (shared.Count != 0)
         {
             HlslTreeNode first = shared[0];

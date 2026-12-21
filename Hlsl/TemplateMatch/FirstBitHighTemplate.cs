@@ -63,6 +63,22 @@ public class FirstBitHighTemplate : NodeTemplate<MoveConditionalOperation>
             };
         }
 
+        // Converted and scaled before the select: fxc folds the scale into the
+        // converted -1 (`x ? (float)(31 - instruction) * 0.03125 : 134217728`).
+        if (select.Source1 is MultiplyOperation scaledUnsigned
+            && Scaled(scaledUnsigned, out ConvertOperation scaledConvert, out float unsignedScale)
+            && select.Source2 is ConstantNode unsignedNone && unsignedNone.Value == 4294967296f * unsignedScale
+            && Position(scaledConvert.Value) is FirstBitHighOperation { IsUnsigned: true } scaledHigh
+            && TestsNonZero(select.Condition, scaledHigh.Value))
+        {
+            return new MultiplyOperation(
+                new ConvertOperation(new FirstBitHighOperation(scaledHigh.Value, isUnsigned: true), scaledConvert.TargetType)
+                {
+                    SourceUnsigned = true,
+                },
+                new ConstantNode(unsignedScale));
+        }
+
         // Unsigned: `x ? 31 - instruction : -1`.
         if (ConstantMatcher.IsNegativeOne(select.Source2)
             && Position(select.Source1) is FirstBitHighOperation { IsUnsigned: true } unsignedHigh
@@ -82,6 +98,18 @@ public class FirstBitHighTemplate : NodeTemplate<MoveConditionalOperation>
             condition = test.Left;
         }
         return NodeGrouper.AreNodesEquivalent(condition, value);
+    }
+
+    /// <summary>A conversion times a constant, either way round.</summary>
+    private static bool Scaled(MultiplyOperation multiply, out ConvertOperation convert, out float scale)
+    {
+        (convert, scale) = (multiply.Factor1, multiply.Factor2) switch
+        {
+            (ConvertOperation { SourceUnsigned: true } c, ConstantNode k) => (c, k.Value),
+            (ConstantNode k, ConvertOperation { SourceUnsigned: true } c) => (c, k.Value),
+            _ => (null, 0),
+        };
+        return convert != null;
     }
 
     /// <summary>`31 - instruction`: the function's answer.</summary>

@@ -19,9 +19,10 @@ VS_OUT main(VS_IN i)
 	VS_OUT o;
 
 	float3 t0 = light.xyz - i.position.xyz;
-	float t1 = length(t0) * length(t0);
-	float t2 = 1 / dot(attenuation, float3(t1 * length(t0), t1, length(t0)));
-	o.color = float4(t2 * sign(dot(normalize(t0), i.normal.xyz)), pow(saturate(t2), light.w), length(t0), 1);
+	float t1 = length(t0);
+	float t2 = t1 * t1;
+	float t3 = 1 / dot(attenuation, float3(t1 * t2, t2, t1));
+	o.color = float4(t3 * sign(dot(t0 / t1, i.normal.xyz)), pow(saturate(t3), light.w), t1, 1);
 	o.position = mul(i.position, worldViewProj);
 
 	return o;

@@ -5159,6 +5159,7 @@ public class HlslAstWriter : HlslWriter
                 : TextRepeats(recording, grouped, roots)
                     ?? RootOfSeveralRegisters(registerGroups, recording)
                     ?? RootReadAgain(registerGroups, recording, named.Concat(assignments).ToList())
+                    ?? LaneWrittenInsideOthers(registerGroups, recording)
                     ?? DroppedHalfCast(readers, roots, named.Concat(assignments), recording)
                     ?? SplitRead(readers, grouped, roots, measurement)
                     ?? SharedRoots(registerGroups, readers, recording, groupMatches)
@@ -6018,6 +6019,35 @@ public class HlslAstWriter : HlslWriter
             if (!isHull && group.Length > 1 && IsReadALaneAtATime(group, recording, named))
             {
                 return [group];
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// A lane of a register, an instruction's value, that the statement writes
+    /// out again inside its other lanes: `float t0 = i.idx == 3 ? 7 :
+    /// i.texcoord.y;` once, then `asuint(t0) >> 30` and `asint(t0) ^ ...`, not
+    /// the select three times. Lanes are named only for length, as text repeats.
+    /// </summary>
+    private static List<HlslTreeNode[]> LaneWrittenInsideOthers(
+        IList<HlslTreeNode[]> registerGroups,
+        List<(HlslTreeNode[] Nodes, string Text)> recording)
+    {
+        foreach (HlslTreeNode lane in registerGroups.SelectMany(group => group)
+            .Distinct(ReferenceEqualityComparer.Instance).Cast<HlslTreeNode>())
+        {
+            if (lane is not Operation || !IsNameable(lane)
+                || lane.Outputs.Any(reader => reader is TempAssignmentNode))
+            {
+                continue;
+            }
+            List<string> writes = [.. recording
+                .Where(r => r.Nodes.Length == 1 && ReferenceEquals(r.Nodes[0], lane))
+                .Select(r => r.Text)];
+            if (writes.Count > 1 && (writes.Count - 1) * writes.Min(text => text.Length) >= RepeatedTextBudget)
+            {
+                return [[lane]];
             }
         }
         return null;

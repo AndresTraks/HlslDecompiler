@@ -4196,9 +4196,19 @@ public class HlslAstWriter : HlslWriter
         return true;
     }
 
+    // A statement may still hold a value from before the templates (a return's
+    // `mad(x, rcp(a), c)` that became `x / a + c`): it is live as it is now.
     private HashSet<HlslTreeNode> LiveValues(IList<HlslTreeNode[]> registerGroups)
     {
-        HashSet<HlslTreeNode> live = ValuesOf(_functionStatements);
+        var roots = new List<HlslTreeNode>();
+        new StatementVisitor([.. _functionStatements]).Visit(statement =>
+        {
+            roots.AddRange(statement.Outputs.Values);
+            roots.AddRange(statement.Inputs.Values);
+            roots.AddRange(statement.HeldNodes);
+        });
+        HashSet<HlslTreeNode> live = HlslTreeNode.NewNodeSet();
+        live.UnionWith(Reachable(roots.Where(root => root != null).Select(_templateMatcher.Current)));
         live.UnionWith(Reachable(registerGroups.SelectMany(g => g)));
         return live;
     }
@@ -4319,20 +4329,26 @@ public class HlslAstWriter : HlslWriter
             terms[c] = Copy(lane.Iterations[0]);
         }
         // What every iteration reads alike and fxc computed once (a normalized
-        // view vector) is named before the loop, not computed in it.
+        // view vector, a world position's dots) is named before the loop, not
+        // computed in it.
         var groups = new List<HlslTreeNode[]>();
         List<HlslTreeNode> shared = [.. lanes
             .SelectMany(lane => lane.Leaves[0].Select(pair => pair.Leaf))
-            .Where(CostsAnInstruction)
+            .Where(leaf => CostsAnInstruction(leaf) || leaf is DotProductOperation)
             .Distinct(ReferenceEqualityComparer.Instance)
             .Cast<HlslTreeNode>()];
         var invariants = new List<HlslTreeNode>();
         while (shared.Count != 0)
         {
             HlslTreeNode first = shared[0];
+            // Dots are one instruction each: those that are one vector's lanes
+            // (a `mul` by a matrix's rows) are one variable.
             List<HlslTreeNode> instruction = [.. shared
-                .Where(leaf => ReferenceEquals(leaf, first) || HlslTreeNode.IsSameInstruction(leaf, first))
-                .OrderBy(leaf => leaf.SourceComponent)];
+                .Where(leaf => ReferenceEquals(leaf, first) || HlslTreeNode.IsSameInstruction(leaf, first)
+                    || first is DotProductOperation && leaf is DotProductOperation
+                        && _templateMatcher.CanGroupComponents(first, leaf, allowMatrixColumn: true))
+                .OrderBy(leaf => leaf.SourceInstruction).ThenBy(leaf => leaf.SourceComponent)
+                .Take(4)];
             shared.RemoveAll(instruction.Contains);
             TempVariableNode[] named = CreateTempVariables(instruction);
             groups.Add([.. instruction.Select((leaf, i) => (HlslTreeNode)NameSubexpression(leaf, named[i]))]);

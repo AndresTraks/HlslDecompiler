@@ -176,6 +176,8 @@ public class TemplateMatcher
             NodeStage("Comparisons and selects",
                 new SetComparisonConstantTemplate(),
                 new SetComparisonSelectedTemplate(),
+                new SelectConstantConditionTemplate(),
+                new ConstantFieldIndexTemplate(),
                 new SetComparisonTestedTemplate(),
                 new CompareConstantTemplate(),
                 new CompareNegativeWithZeroTemplate(),

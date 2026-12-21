@@ -27,20 +27,16 @@ HS_CONST constants(InputPatch<HS_IN, 4> patch)
 {
 	HS_CONST o;
 
-	int t0 = 0 < 2 ? 1 : 0;
-	int t1 = 1 < 2 ? 1 : 0;
-	int t2 = 2 < 2 ? 1 : 0;
-	int t3 = 3 < 2 ? 1 : 0;
 	o.edges[0] = factor;
 	o.edges[1] = factor;
 	o.edges[2] = factor;
 	o.edges[3] = factor;
 	o.inside[0] = factor;
 	o.inside[1] = factor;
-	o.cornertangent[0] = (t0 == 0 ? patch[0].texcoord : patch[0].tangent);
-	o.cornertangent[1] = (t1 == 0 ? patch[1].texcoord : patch[1].tangent);
-	o.corneruv[0] = (t2 == 0 ? patch[0].texcoord : patch[0].tangent);
-	o.corneruv[1] = (t3 == 0 ? patch[1].texcoord : patch[1].tangent);
+	o.cornertangent[0] = patch[0].tangent;
+	o.cornertangent[1] = patch[1].tangent;
+	o.corneruv[0] = patch[0].texcoord;
+	o.corneruv[1] = patch[1].texcoord;
 
 	return o;
 }

@@ -15,6 +15,15 @@ public class LoopStatement : IStatement
     // Only `loop aL, iN` has a counter register the body can index constants by.
     public bool HasLoopCounter { get; set; }
 
+    /// <summary>
+    /// Whether the counter the header declares runs 0, 1, 2...: a rep's, or a
+    /// `loop aL` whose defi starts it at 0 and steps by 1.
+    /// </summary>
+    public bool CountsFromZeroByOne { get; set; }
+
+    /// <summary>The body reads the header's counter as a value (LoopCounterNode).</summary>
+    public bool ReadsCounter { get; set; }
+
     /// <summary>Written [loop]: see <see cref="DirectXShaderModel.D3D9Instruction.HasFlowAttribute"/>.</summary>
     public bool HasLoopAttribute { get; init; }
     public IList<IStatement> Body { get; } = [];

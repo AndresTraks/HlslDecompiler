@@ -2106,8 +2106,9 @@ public class HlslAstWriter : HlslWriter
                 body = [.. loop.Body.Where(statement => !exitTest.Contains(statement))];
             }
             WriteLine($"for (int {variableName} = 0; {condition}; {variableName}++) {{");
-            // In the `loop aL, iN` form, aL in the body is this variable.
-            if (loop.HasLoopCounter)
+            // In the `loop aL, iN` form, aL in the body is this variable; so is a
+            // float stepped beside it (LoopRecovery.TryRecoverCounterTwin).
+            if (loop.HasLoopCounter || loop.ReadsCounter)
             {
                 loopVariableName = variableName;
             }

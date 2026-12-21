@@ -1499,6 +1499,7 @@ public class InstructionParser
         {
             HasLoopCounter = hasLoopCounter,
             HasLoopAttribute = instruction is D3D9Instruction { HasFlowAttribute: true },
+            CountsFromZeroByOne = !hasLoopCounter || (countRegister != null && countRegister[1] == 0 && countRegister[2] == 1),
         };
         if (repeatCount == null)
         {

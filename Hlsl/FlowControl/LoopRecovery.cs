@@ -20,6 +20,7 @@ public static class LoopRecovery
                     Recover(loop.Body);
                     TryRecoverForLoop(statements, i, loop);
                     TryRecoverRepeatCounter(statements, i, loop);
+                    TryRecoverCounterTwin(statements, i, loop);
                     break;
                 case IfStatement ifStatement:
                     Recover(ifStatement.TrueBody);
@@ -219,6 +220,84 @@ public static class LoopRecovery
 
     // The count fxc gives the rep it makes of a while loop.
     private const uint WhileRepeatCount = 255;
+
+    /// <summary>
+    /// A float stepped beside a rep's or loop's counter, from 0 by 1 at the end of
+    /// the body, is the counter converted: fxc keeps `(i + 0.5) / 4` as a float of
+    /// its own, there being no reading aL or a rep's count as a number. Read as
+    /// `(float)i`, it is one variable fewer and costs fxc the same.
+    /// </summary>
+    private static void TryRecoverCounterTwin(IList<IStatement> statements, int index, LoopStatement loop)
+    {
+        if (loop.IsCountedLoop || !loop.CountsFromZeroByOne
+            || !(loop.RepeatCount is uint count && count != WhileRepeatCount || loop.RepeatCountNode != null)
+            || loop.Body.Count == 0 || index < 1
+            || ContainsContinue(loop.Body)
+            || loop.Body[^1] is not AssignmentStatement lastStatement
+            || statements[index - 1] is not AssignmentStatement initializerStatement)
+        {
+            return;
+        }
+        foreach (var output in lastStatement.Outputs)
+        {
+            if (output.Value is not TempAssignmentNode { Value: AddOperation step } increment
+                || !step.Inputs.Any(input => ReferenceEquals(input, increment.TempVariable))
+                || !step.Inputs.Any(input => input is ConstantNode { Value: 1 })
+                || increment.TempVariable.IsInteger || increment.TempVariable.IsCounter
+                || !initializerStatement.Outputs.TryGetValue(output.Key, out HlslTreeNode initialValue)
+                || initialValue is not TempAssignmentNode { IsReassignment: false } initializer
+                || (initializer.Value is MoveOperation move ? move.Value : initializer.Value) is not ConstantNode { Value: 0 }
+                || !ReferenceEquals(initializer.TempVariable, increment.TempVariable)
+                || IsWrittenElsewhere(loop.Body, increment)
+                || IsSteppedValueRead(loop.Body, -1, increment)
+                || IsUsedAfter(statements, index, increment.TempVariable)
+                || IsReadInInnerLoop(loop.Body, increment.TempVariable))
+            {
+                continue;
+            }
+            TempVariableNode twin = increment.TempVariable;
+            // Not the header's phis: nothing after the loop reads the register.
+            HlslTreeNode[] readers = [.. twin.Outputs.Where(reader => !ReferenceEquals(reader, step)
+                && !ReferenceEquals(reader, increment) && !ReferenceEquals(reader, initializer)
+                && reader is not PhiNode)];
+            if (readers.Length == 0 || readers.Any(reader => reader is TempAssignmentNode))
+            {
+                continue;
+            }
+            foreach (HlslTreeNode reader in readers)
+            {
+                for (int i = 0; i < reader.Inputs.Count; i++)
+                {
+                    if (ReferenceEquals(reader.Inputs[i], twin))
+                    {
+                        var counter = new ConvertOperation(new LoopCounterNode(), "float") { SourceUnsigned = false };
+                        reader.Inputs[i] = counter;
+                        counter.Outputs.Add(reader);
+                        twin.Outputs.Remove(reader);
+                    }
+                }
+            }
+            loop.ReadsCounter = true;
+            initializerStatement.Outputs.Remove(output.Key);
+            lastStatement.Outputs.Remove(output.Key);
+            return;
+        }
+    }
+
+    // Whether a loop inside the body reads the variable: its counter there is the
+    // inner loop's.
+    private static bool IsReadInInnerLoop(IList<IStatement> body, TempVariableNode variable)
+    {
+        bool read = false;
+        new StatementVisitor(body).Visit(statement =>
+        {
+            if (statement is LoopStatement inner)
+            {
+                read |= IsUsedAfter([inner], -1, variable);
+            }
+        });
+        return read;
+    }
 
     // Whether the body assigns the variable other than by the step.
     private static bool IsWrittenElsewhere(IList<IStatement> body, TempAssignmentNode step)

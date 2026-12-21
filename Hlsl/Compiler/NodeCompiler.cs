@@ -3479,7 +3479,7 @@ public sealed class NodeCompiler
                     }
                     bool isSingleTerm = value[0] is RegisterInputNode
                         || value[0] is ConstantNode
-                        || value[0] is TempVariableNode
+                        || value[0] is TempVariableNode or LoopCounterNode
                         || value[0] is ConvertOperation
                         // Calls (and negation) need no extra brackets.
                         || value[0] is ConsumerOperation

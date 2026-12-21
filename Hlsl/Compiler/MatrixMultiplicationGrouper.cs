@@ -542,9 +542,10 @@ public class MatrixMultiplicationGrouper
     }
 
     /// <summary>
-    /// Dots with lines across the registers of one structured element's matrix,
+    /// Dots with lines of one structured element's matrix: across the registers,
     /// component k of each, read a dword at a time from loads fxc split by
-    /// register: `mul(inst[i].m, p)`, not dots of `transpose(inst[i].m)[k]` lanes.
+    /// register, or along register k: `mul(inst[i].m, p)`, not dots of
+    /// `transpose(inst[i].m)[k]` lanes.
     /// </summary>
     private MatrixMultiplicationContext TryGetStructuredLaneMultiplicationGroup(IList<HlslTreeNode> components)
     {
@@ -563,15 +564,16 @@ public class MatrixMultiplicationGrouper
             }
             first ??= line;
         }
-        // The whole line, a component of every register.
+        // The whole line: a component of every register, or a whole register.
         ShaderTypeInfo type = first.Type;
         int registers = type.ParameterClass == ParameterClass.MatrixRows ? type.Rows : type.Columns;
         int perRegister = type.ParameterClass == ParameterClass.MatrixRows ? type.Columns : type.Rows;
-        if (first.Row.Count != registers || components.Count > perRegister)
+        if (first.Row.Count != (first.Across ? registers : perRegister)
+            || components.Count > (first.Across ? perRegister : registers))
         {
             return null;
         }
-        return new MatrixMultiplicationContext([.. first.Vector], null, true, components.Count, first.Row.Count)
+        return new MatrixMultiplicationContext([.. first.Vector], null, first.Across, components.Count, first.Row.Count)
         {
             StructuredBufferName = _registers.GetRegisterName(first.Resource),
             StructuredElement = first.Head.Address,
@@ -581,11 +583,11 @@ public class MatrixMultiplicationGrouper
     }
 
     // A dot of a vector with a line of a structured element's matrix: component
-    // Index across the registers.
+    // Index across the registers, or register Index along one.
     private sealed record StructuredLine(IList<HlslTreeNode> Row, IList<HlslTreeNode> Vector,
-        LoadStructuredNode Head, RegisterKey Resource, string Path, ShaderTypeInfo Type, int Index)
+        LoadStructuredNode Head, RegisterKey Resource, string Path, ShaderTypeInfo Type, bool Across, int Index)
     {
-        public bool SameMatrix(StructuredLine other) => Row.Count == other.Row.Count && Path == other.Path && Resource.Equals(other.Resource)
+        public bool SameMatrix(StructuredLine other) => Across == other.Across && Row.Count == other.Row.Count && Path == other.Path && Resource.Equals(other.Resource)
             && (ReferenceEquals(Head.Address, other.Head.Address)
                 || NodeGrouper.AreNodesEquivalent(Head.Address, other.Head.Address))
             && NodeGrouper.AreNodesEquivalent(Vector, other.Vector);
@@ -610,15 +612,21 @@ public class MatrixMultiplicationGrouper
             }
             var head = lanes[0].Value;
             bool across = lanes.Select((lane, k) => lane.Value.Register == k && lane.Value.Component == head.Component).All(x => x);
-            // Along a register is a load's own lanes, which TryGetStructuredRow
-            // takes, and the writer names such a load where another reader shares it.
-            if (!across)
+            bool along = lanes.Select((lane, k) => lane.Value.Component == k && lane.Value.Register == head.Register).All(x => x);
+            // Along a register only where no other instruction reads the lanes: a
+            // load another reader shares (a cross product, a normal's dot) is named
+            // for both, and taken into a mul alone fxc loads it again. Readers the
+            // templates left behind (instruction 0) are not reads.
+            bool ReadElsewhere(HlslTreeNode reader) =>
+                reader.SourceInstruction != 0 && reader.SourceInstruction != dot.SourceInstruction;
+            if (!across && !(along && row.All(lane => lane.Outputs.All(reader => !ReadElsewhere(reader)
+                && (reader is not GroupNode || reader.Outputs.All(user => !ReadElsewhere(user)))))))
             {
                 continue;
             }
             var load = (LoadStructuredNode)row[0];
             return new StructuredLine(row, vector, load, ((RegisterInputNode)load.Value).RegisterComponentKey.RegisterKey,
-                head.Path, head.Type, head.Component);
+                head.Path, head.Type, across, across ? head.Component : head.Register);
         }
         return null;
     }

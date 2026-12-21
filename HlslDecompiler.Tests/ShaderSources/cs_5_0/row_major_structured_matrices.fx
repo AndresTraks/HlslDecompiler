@@ -9,9 +9,9 @@ RWStructuredBuffer<float4> result : register(u1);
 [numthreads(4, 1, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
-	float2 t0 = float2(transpose(columns[sv_dispatchthreadid.x])[1].y, transpose(columns[sv_dispatchthreadid.x])[2].y);
-	float3 t1 = float3(rows[sv_dispatchthreadid.x][0].y, rows[sv_dispatchthreadid.x][0].x, rows[sv_dispatchthreadid.x][1].x);
-	float3 t2 = float3(transpose(columns[sv_dispatchthreadid.x])[0].x, transpose(columns[sv_dispatchthreadid.x])[0].y, transpose(columns[sv_dispatchthreadid.x])[1].x);
+	float2 t0 = columns[sv_dispatchthreadid.x]._m11_m12;
+	float3 t1 = rows[sv_dispatchthreadid.x]._m01_m00_m10;
+	float3 t2 = columns[sv_dispatchthreadid.x]._m00_m10_m01;
 	float t3 = rows[sv_dispatchthreadid.x][0].z;
 	float t4 = transpose(columns[sv_dispatchthreadid.x])[2].x;
 	stored[sv_dispatchthreadid.x]._m00_m01_m02_m10 = float4(t1.yx + t2.xz, t3 + t4, t1.z + t2.y);

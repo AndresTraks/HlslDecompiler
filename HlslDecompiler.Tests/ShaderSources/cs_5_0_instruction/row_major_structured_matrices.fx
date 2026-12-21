@@ -13,10 +13,10 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	float4 r1;
 	float4 r2;
 	float4 r3;
-	r0.xyz = asint(float3(transpose(columns[sv_dispatchthreadid.x])[1].y, transpose(columns[sv_dispatchthreadid.x])[2].x, transpose(columns[sv_dispatchthreadid.x])[2].y));
+	r0.xyz = asint(columns[sv_dispatchthreadid.x]._m11_m02_m12);
 	r1.w = asfloat(r0.y);
-	r1.xyz = float3(transpose(columns[sv_dispatchthreadid.x])[0].x, transpose(columns[sv_dispatchthreadid.x])[0].y, transpose(columns[sv_dispatchthreadid.x])[1].x);
-	r2 = float4(rows[sv_dispatchthreadid.x][0].y, rows[sv_dispatchthreadid.x][0].x, rows[sv_dispatchthreadid.x][0].z, rows[sv_dispatchthreadid.x][1].x);
+	r1.xyz = columns[sv_dispatchthreadid.x]._m00_m10_m01;
+	r2 = rows[sv_dispatchthreadid.x]._m01_m00_m02_m10;
 	r3 = r1.xzwy + r2.yxzw;
 	r2.z = r1.z * r2.w;
 	stored[sv_dispatchthreadid.x]._m00_m01_m02_m10 = r3;

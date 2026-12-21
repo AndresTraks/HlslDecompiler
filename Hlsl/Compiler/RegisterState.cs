@@ -909,6 +909,12 @@ public sealed class RegisterState
             ((byteOffset / 4 + c) / floatsPerRow, (byteOffset / 4 + c) % floatsPerRow))];
         if (reached.Any(r => r.Row != reached[0].Row))
         {
+            // Elements of a matrix the element is, one swizzle across its rows
+            // or columns: `pairs[i]._m00_m10_m01`.
+            if (StructuredMatrixElementType(resourceKey) is ShaderTypeInfo matrixType && reached.Count <= 4)
+            {
+                return $"{element}." + string.Concat(components.Select(c => MatrixElementName(matrixType, byteOffset / 4 + c)));
+            }
             // The element's own scalar type: a float constructor would convert a uint matrix.
             string scalar = resource.ElementType.ParameterType.ToString().ToLowerInvariant();
             return $"{scalar}{reached.Count}({string.Join(", ", reached.Select(r => $"{matrix}[{r.Row}].{"xyzw"[r.Lane]}"))})";

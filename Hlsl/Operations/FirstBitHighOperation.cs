@@ -8,6 +8,9 @@ public class FirstBitHighOperation : ConsumerOperation
     {
         AddInput(value);
         IsUnsigned = isUnsigned;
+        // An integer, as the parser marks the instruction; a template builds this
+        // anew, and an integer load read by it would be taken for a float's bits.
+        ConsumesInteger = true;
     }
 
     /// <summary>

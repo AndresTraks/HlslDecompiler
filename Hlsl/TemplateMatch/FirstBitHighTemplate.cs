@@ -65,6 +65,7 @@ public class FirstBitHighTemplate : NodeTemplate<MoveConditionalOperation>
 
         // Converted and scaled before the select: fxc folds the scale into the
         // converted -1 (`x ? (float)(31 - instruction) * 0.03125 : 134217728`).
+        // Signed, a scale by lane (`float2(0.03125, 3) * (float)firstbithigh(v)`).
         if (select.Source1 is MultiplyOperation scaledUnsigned
             && Scaled(scaledUnsigned, out ConvertOperation scaledConvert, out float unsignedScale)
             && select.Source2 is ConstantNode unsignedNone && unsignedNone.Value == 4294967296f * unsignedScale
@@ -77,6 +78,22 @@ public class FirstBitHighTemplate : NodeTemplate<MoveConditionalOperation>
                     SourceUnsigned = true,
                 },
                 new ConstantNode(unsignedScale));
+        }
+        if (select.Source2 is MultiplyOperation scaledSigned
+            && Scaled(scaledSigned, out ConvertOperation signedConvert, out float signedScale)
+            && select.Source1 is ConstantNode signedNone && signedNone.Value == 4294967296f * signedScale
+            && Position(signedConvert.Value) is FirstBitHighOperation signedScaledHigh
+            && select.Condition is ComparisonNode { Comparison: IfComparison.EQ } scaledTest
+            && ConstantMatcher.IsNegativeOne(scaledTest.Right)
+            && ReferenceEquals(Instruction(scaledTest.Left), signedScaledHigh))
+        {
+            return new MultiplyOperation(
+                new ConvertOperation(
+                    new FirstBitHighOperation(signedScaledHigh.Value, signedScaledHigh.IsUnsigned), signedConvert.TargetType)
+                {
+                    SourceUnsigned = true,
+                },
+                new ConstantNode(signedScale));
         }
 
         // Unsigned: `x ? 31 - instruction : -1`.

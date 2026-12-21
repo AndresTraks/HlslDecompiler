@@ -66,5 +66,4 @@ reworded cs_5_0/carry_of_unsigned_add
 reworded ps_5_0/call_switch_case_returning_early
 reworded ps_5_0/pcf_offsets_by_signed_texel
 reordered ps_5_0/fxaa_corner_offsets
-reworded ps_5_0/ssao_unrolled_kernel
 reworded cs_5_0/prefix_sum_offset_doubled

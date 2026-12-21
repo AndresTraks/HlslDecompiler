@@ -3625,7 +3625,8 @@ public class HlslAstWriter : HlslWriter
             return body;
         }
         List<int> order = [.. pattern.Matches(body).Select(match => int.Parse(match.Groups[1].Value)).Distinct()];
-        List<int> sorted = [.. order.Order()];
+        // Contiguous: a name taken but never written leaves no gap.
+        List<int> sorted = [.. Enumerable.Range(order.Count == 0 ? 0 : order.Min(), order.Count)];
         if (order.SequenceEqual(sorted))
         {
             return body;
@@ -3664,10 +3665,6 @@ public class HlslAstWriter : HlslWriter
     private List<HlslTreeNode[]> RerollSums(IList<HlslTreeNode[]> registerGroups)
     {
         var assignments = new List<HlslTreeNode[]>();
-        if (!_registers.IsShaderModel3OrEarlier)
-        {
-            return assignments;
-        }
         // By the group they were found under, and how deep in another sum: lanes
         // of one variable.
         var origins = new Dictionary<UnrolledSum, (int Group, int Depth)>(ReferenceEqualityComparer.Instance);
@@ -3758,9 +3755,9 @@ public class HlslAstWriter : HlslWriter
             {
                 starts[key.RegisterKey] = key.ComponentIndex;
             }
-            else if (_registers.FindConstant(key.RegisterKey) is D3D9ConstantDeclaration declaration)
+            else if (ConstantArrayElement(key) is var (declaration, element, _))
             {
-                starts[declaration] = (key.RegisterKey.Number - declaration.RegisterIndex) / declaration.RegistersPerElement;
+                starts[declaration] = element;
             }
         }
         return starts;
@@ -3849,6 +3846,15 @@ public class HlslAstWriter : HlslWriter
             }
         }
         return readsAnArray;
+    }
+
+    // Worth a name before the loop: a call, or arithmetic beyond a sign on a read.
+    private static bool IsLoopInvariantWork(HlslTreeNode leaf)
+    {
+        return CostsAnInstruction(leaf)
+            || leaf is Operation && IsNameable(leaf)
+                && !(leaf is NegateOperation or AbsoluteOperation or MoveOperation
+                    && leaf.Inputs[0] is RegisterInputNode or ConstantNode);
     }
 
     // `bones[blendindices[i]]`: D3DCOLORtoUBYTE4 reads a color's bgra, so the
@@ -4007,31 +4013,62 @@ public class HlslAstWriter : HlslWriter
         int component = leaf.Outputs.Count != 0 && leaf.Outputs.All(NodeCompiler.IsColorIndex)
             ? key.ComponentIndex switch { 0 => 2, 2 => 0, int c => c }
             : key.ComponentIndex;
-        return key.RegisterKey.Number * 4 + component;
+        // A constant buffer's register is its offset, the number its slot.
+        int register = key.RegisterKey is D3D10RegisterKey { ConstantBufferOffset: int offset }
+            ? key.RegisterKey.Number * 65536 + offset
+            : key.RegisterKey.Number;
+        return register * 4 + component;
     }
 
     // `a[i].x`: one constant array's elements in turn, the same component of each,
     // a struct's or a matrix's registers apart.
     private bool IsArrayElementPerIteration(RegisterComponentKey[] keys)
     {
-        if (keys[0].RegisterKey is not D3D9RegisterKey { Type: RegisterType.Const } first
-            || _registers.FindConstant(first) is not D3D9ConstantDeclaration declaration
+        if (ConstantArrayElement(keys[0]) is not var (declaration, _, firstRegister)
             || declaration.TypeInfo.NumElements < keys.Length)
         {
             return false;
         }
-        int stride = declaration.RegistersPerElement;
+        int stride = Math.Max(declaration.RegistersPerElement, 1);
         for (int k = 0; k < keys.Length; k++)
         {
-            if (keys[k].RegisterKey is not D3D9RegisterKey { Type: RegisterType.Const } key
-                || key.Number != first.Number + k * stride
+            if (ConstantArrayElement(keys[k]) is not var (other, _, register)
+                || register != firstRegister + k * stride
                 || keys[k].ComponentIndex != keys[0].ComponentIndex
-                || !ReferenceEquals(_registers.FindConstant(key), declaration))
+                || !ReferenceEquals(other, declaration))
             {
                 return false;
             }
         }
         return true;
+    }
+
+    // The constant array a register is in, its element and register: an SM3
+    // constant register, or a register of a constant buffer.
+    private (ConstantDeclaration Declaration, int Element, int Register)? ConstantArrayElement(RegisterComponentKey key)
+    {
+        if (key.RegisterKey is D3D9RegisterKey { Type: RegisterType.Const } d3d9
+            && _registers.FindConstant(d3d9) is D3D9ConstantDeclaration d3d9Declaration)
+        {
+            return (d3d9Declaration,
+                (d3d9.Number - d3d9Declaration.RegisterIndex) / Math.Max(d3d9Declaration.RegistersPerElement, 1),
+                d3d9.Number);
+        }
+        if (key.RegisterKey is D3D10RegisterKey { OperandType: OperandType.ConstantBuffer, ConstantBufferOffset: int offset } d3d10
+            && _registers.FindConstantOfComponent(key) is ConstantDeclaration d3d10Declaration
+            && d3d10Declaration.TypeInfo.NumElements > 1)
+        {
+            return (d3d10Declaration,
+                _registers.GetConstantBufferElementOffset(d3d10, d3d10Declaration) / Math.Max(d3d10Declaration.RegistersPerElement, 1),
+                offset);
+        }
+        return null;
+    }
+
+    private static bool IsConstantRegister(RegisterComponentKey key)
+    {
+        return key.RegisterKey is D3D9RegisterKey { Type: RegisterType.Const }
+            or D3D10RegisterKey { OperandType: OperandType.ConstantBuffer };
     }
 
     // `w[i]`: one register's components in turn.
@@ -4104,8 +4141,8 @@ public class HlslAstWriter : HlslWriter
         {
             // Elements of a constant array, or components of one register.
             if (!(ra.RegisterComponentKey.ComponentIndex == rb.RegisterComponentKey.ComponentIndex
-                    && ra.RegisterComponentKey.RegisterKey is D3D9RegisterKey { Type: RegisterType.Const }
-                    && rb.RegisterComponentKey.RegisterKey is D3D9RegisterKey { Type: RegisterType.Const })
+                    && IsConstantRegister(ra.RegisterComponentKey)
+                    && IsConstantRegister(rb.RegisterComponentKey))
                 && !ra.RegisterComponentKey.RegisterKey.Equals(rb.RegisterComponentKey.RegisterKey))
             {
                 return false;
@@ -4169,6 +4206,12 @@ public class HlslAstWriter : HlslWriter
         }
         foreach (System.Reflection.PropertyInfo property in properties)
         {
+            // A D3D10 sample's component is the lane it was written to; the texture
+            // operand, an input, carries the channel.
+            if (a is TextureLoadOutputNode { Texture: not null } && property.Name == nameof(TextureLoadOutputNode.ComponentIndex))
+            {
+                continue;
+            }
             object x = property.GetValue(a);
             object y = property.GetValue(b);
             if (x is int[] xs && y is int[] ys ? !xs.SequenceEqual(ys) : !Equals(x, y))
@@ -4346,23 +4389,30 @@ public class HlslAstWriter : HlslWriter
             terms[c] = Copy(lane.Iterations[0]);
         }
         // What every iteration reads alike and fxc computed once (a normalized
-        // view vector, a world position's dots) is named before the loop, not
-        // computed in it.
+        // view vector, a world position) is named before the loop, not computed
+        // in it.
         var groups = new List<HlslTreeNode[]>();
         List<HlslTreeNode> shared = [.. lanes
             .SelectMany(lane => lane.Leaves[0].Select(pair => pair.Leaf))
-            .Where(leaf => CostsAnInstruction(leaf) || leaf is DotProductOperation)
+            .Where(IsLoopInvariantWork)
             .Distinct(ReferenceEqualityComparer.Instance)
             .Cast<HlslTreeNode>()];
+        // A dot inside another invariant that is a lane of invariant dots (`t2.z -
+        // bias` beside the t2.xy a sample reads) is named with them, as one product.
+        List<HlslTreeNode> siblings = [.. Reachable(shared)
+            .Where(node => node is DotProductOperation && !shared.Contains(node)
+                && shared.Any(leaf => leaf is DotProductOperation
+                    && _templateMatcher.CanGroupComponents(leaf, node, allowMatrixColumn: true)))];
+        shared.AddRange(siblings);
         var invariants = new List<HlslTreeNode>();
         while (shared.Count != 0)
         {
             HlslTreeNode first = shared[0];
-            // Dots are one instruction each: those that are one vector's lanes
-            // (a `mul` by a matrix's rows) are one variable.
+            // Lanes of one vector are one variable, also where each was its own
+            // instruction (a `mul` by a matrix's rows, a cross product).
             List<HlslTreeNode> instruction = [.. shared
                 .Where(leaf => ReferenceEquals(leaf, first) || HlslTreeNode.IsSameInstruction(leaf, first)
-                    || first is DotProductOperation && leaf is DotProductOperation
+                    || Operation.IsSameKind(first, leaf)
                         && _templateMatcher.CanGroupComponents(first, leaf, allowMatrixColumn: true))
                 .OrderBy(leaf => leaf.SourceInstruction).ThenBy(leaf => leaf.SourceComponent)
                 .Take(4)];

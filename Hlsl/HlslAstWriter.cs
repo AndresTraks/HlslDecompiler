@@ -6633,8 +6633,8 @@ public class HlslAstWriter : HlslWriter
     }
 
     /// <summary>
-    /// Names a resource load or sample whose lanes are written in more than one
-    /// place, as the one read it was: `float4 t1 = gAlbedo.Load(t0);` for an
+    /// Names a resource load, sample or attribute evaluation whose lanes are
+    /// written in more than one place, as the one read it was: `float4 t1 = gAlbedo.Load(t0);` for an
     /// albedo whose alpha scales the specular and whose rgb is returned, not
     /// `gAlbedo.Load(t0).w` and `gAlbedo.Load(t0).xyz`. fxc loads once either
     /// way; this is for the reader.
@@ -6646,13 +6646,18 @@ public class HlslAstWriter : HlslWriter
         HashSet<HlslTreeNode> roots)
     {
         foreach (IGrouping<int, HlslTreeNode> instruction in readers
-            .Where(node => node is ResourceLoadNode or TextureLoadOutputNode
+            .Where(node => (node is ResourceLoadNode or TextureLoadOutputNode
+                    || node is EvaluateAttributeOperation { Value: RegisterInputNode })
                 && node.SourceInstruction != 0 && !roots.Contains(node) && !grouped.Contains(node)
                 && !node.Outputs.Any(reader => reader is TempAssignmentNode))
             .GroupBy(node => node.SourceInstruction))
         {
-            HlslTreeNode[] lanes = [.. instruction.OrderBy(node => ((IHasComponentIndex)node).ComponentIndex)];
-            if (lanes.Select(node => ((IHasComponentIndex)node).ComponentIndex).Distinct().Count() != lanes.Length
+            // An attribute evaluation's lane is the input's component it reads.
+            static int Lane(HlslTreeNode node) => node is EvaluateAttributeOperation evaluate
+                ? ((RegisterInputNode)evaluate.Value).RegisterComponentKey.ComponentIndex
+                : ((IHasComponentIndex)node).ComponentIndex;
+            HlslTreeNode[] lanes = [.. instruction.OrderBy(Lane)];
+            if (lanes.Select(Lane).Distinct().Count() != lanes.Length
                 || lanes.Select(node => node.GetType()).Distinct().Count() != 1)
             {
                 continue;

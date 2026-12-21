@@ -652,10 +652,29 @@ public abstract class HlslWriter
     {
         WriteLine(signature);
         WriteLine("{");
+        TextWriter outer = internalWriter;
+        var body = new StringWriter { NewLine = outer.NewLine };
+        internalWriter = body;
         indent = "\t";
-        writeBody();
-        indent = "";
+        try
+        {
+            writeBody();
+        }
+        finally
+        {
+            indent = "";
+            internalWriter = outer;
+        }
+        internalWriter.Write(FinishFunctionBody(signature, body.ToString()));
         WriteLine("}");
+    }
+
+    /// <summary>
+    /// A function's body once written, for a last pass over its text.
+    /// </summary>
+    protected virtual string FinishFunctionBody(string signature, string body)
+    {
+        return body;
     }
 
     private void EnterPhase(HullFunction function, HullPhase phase)

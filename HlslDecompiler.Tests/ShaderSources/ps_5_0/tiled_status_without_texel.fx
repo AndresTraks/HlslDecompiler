@@ -16,9 +16,9 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
+	uint t0;
+	float t1 = elements.Load(i.index, t0).a;
 	uint t2;
-	float t0 = elements.Load(i.index, t2).a;
-	uint t3;
-	float t1 = tex.Sample(samp, i.texcoord, int2(0, 0), 0.5, t3).x;
-	return float4(CheckAccessFullyMapped(t3) ? 1.0 : 0, (float)t2, 0, 1);
+	float t3 = tex.Sample(samp, i.texcoord, int2(0, 0), 0.5, t2).x;
+	return float4(CheckAccessFullyMapped(t2) ? 1.0 : 0, (float)t0, 0, 1);
 }

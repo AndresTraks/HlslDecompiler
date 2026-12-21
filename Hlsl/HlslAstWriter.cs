@@ -3609,6 +3609,32 @@ public class HlslAstWriter : HlslWriter
         return named;
     }
 
+    /// <summary>
+    /// Temporaries numbered in the order the body first writes them, keeping the
+    /// numbers it uses. A name made when its statement is written, after the
+    /// others were numbered, would otherwise come out of turn: a rerolled loop's
+    /// body after a value read below the loop, a tiled access's status declared
+    /// before the texel.
+    /// </summary>
+    protected override string FinishFunctionBody(string signature, string body)
+    {
+        var pattern = new System.Text.RegularExpressions.Regex(
+            $@"(?<![\w.]){System.Text.RegularExpressions.Regex.Escape(_registers.TemporaryPrefix)}(\d+)\b");
+        if (pattern.IsMatch(signature))
+        {
+            return body;
+        }
+        List<int> order = [.. pattern.Matches(body).Select(match => int.Parse(match.Groups[1].Value)).Distinct()];
+        List<int> sorted = [.. order.Order()];
+        if (order.SequenceEqual(sorted))
+        {
+            return body;
+        }
+        Dictionary<int, int> renumbered = order.Zip(sorted).ToDictionary(pair => pair.First, pair => pair.Second);
+        return pattern.Replace(body, match =>
+            _registers.TemporaryPrefix + renumbered[int.Parse(match.Groups[1].Value)]);
+    }
+
     // Iterations an unrolled sum needs before it is written as a loop again.
     private const int RerollMinimumCount = 3;
 

@@ -176,17 +176,17 @@ public class TempDeclarationOrderTests
                 {
                 	VS_OUT o;
 
-                	float t3 = i.normal.w == 1 ? 1.0 : 0;
-                	float2 t0 = float2(cos(i.normal.z), sin(i.normal.z));
-                	float t4 = t0.x * i.normal.x - t0.y * i.normal.y;
-                	float3 t1 = lerp(i.position.xyz, float3(t4, dot(t0, i.normal.yx), 0), t3);
-                	float t2 = 0;
-                	o.position.xyz = float3(t3 * t4 + i.position.x, t3 * dot(t0, i.normal.yx) + i.position.y, 0);
+                	float t0 = i.normal.w == 1 ? 1.0 : 0;
+                	float2 t1 = float2(cos(i.normal.z), sin(i.normal.z));
+                	float t2 = t1.x * i.normal.x - t1.y * i.normal.y;
+                	float3 t3 = lerp(i.position.xyz, float3(t2, dot(t1, i.normal.yx), 0), t0);
+                	float t4 = 0;
+                	o.position.xyz = float3(t0 * t2 + i.position.x, t0 * dot(t1, i.normal.yx) + i.position.y, 0);
                 	for (int i_ = 0; i_ < 9; i_++) {
-                		t2--;
+                		t4--;
                 	}
                 	o.position.w = 1;
-                	o.color = float4(t1, t2 - 1);
+                	o.color = float4(t3, t4 - 1);
 
                 	return o;
                 }

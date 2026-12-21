@@ -58,7 +58,8 @@ public class LinearInterpolateTemplate : NodeTemplate<AddOperation>
             : null;
     }
 
-    // `x * -y + to` where from is `x * y`: the `to`.
+    // `x * -y + to` where from is `x * y`: the `to`. A literal y is negated
+    // already (`-2 * x + to` beside `2 * x`).
     private static HlslTreeNode ToBesideNegatedProduct(HlslTreeNode difference, HlslTreeNode from)
     {
         if (difference is not AddOperation sum || from is not MultiplyOperation product)
@@ -80,7 +81,14 @@ public class LinearInterpolateTemplate : NodeTemplate<AddOperation>
         }
         HlslTreeNode a = negatedProduct.Factor1, b = negatedProduct.Factor2;
         HlslTreeNode x = product.Factor1, y = product.Factor2;
-        return a is NegateOperation na && (ReferenceEquals(na.Value, x) && ReferenceEquals(b, y)
+        // A literal factor is negated by folding: `-2 * x` beside `2 * x`.
+        static bool IsNegatedLiteral(HlslTreeNode negated, HlslTreeNode literal)
+            => negated is ConstantNode n && literal is ConstantNode l && n.Value == -l.Value && l.Value != 0;
+        return IsNegatedLiteral(a, x) && ReferenceEquals(b, y)
+            || IsNegatedLiteral(b, y) && ReferenceEquals(a, x)
+            || IsNegatedLiteral(a, y) && ReferenceEquals(b, x)
+            || IsNegatedLiteral(b, x) && ReferenceEquals(a, y)
+            || a is NegateOperation na && (ReferenceEquals(na.Value, x) && ReferenceEquals(b, y)
                 || ReferenceEquals(na.Value, y) && ReferenceEquals(b, x))
             || b is NegateOperation nb && (ReferenceEquals(nb.Value, y) && ReferenceEquals(a, x)
                 || ReferenceEquals(nb.Value, x) && ReferenceEquals(a, y));

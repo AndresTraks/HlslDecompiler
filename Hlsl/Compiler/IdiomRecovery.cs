@@ -264,6 +264,34 @@ public static class IdiomRecovery
     }
 
     /// <summary>
+    /// Lines of a structured element's matrix, each read once, by a product with a
+    /// lane of something else, the products a run of one write: `float4(mul(m,
+    /// p), 1) * tint`, where fxc's `mul r0, r0, tint` is the register and the dots
+    /// only feed it. Else the writer names the matrix's loads apart, and the dots
+    /// no longer read them. A register's rows group as they are written.
+    /// </summary>
+    private static bool IsScaledRunOfOneRegister(HlslTreeNode[] components, IList<HlslTreeNode[]> groups,
+        MatrixMultiplicationGrouper matrices)
+    {
+        if (!components.All(c => c is DotProductOperation dot && matrices.IsStructuredLine(dot)))
+        {
+            return false;
+        }
+        var products = new HlslTreeNode[components.Length];
+        for (int i = 0; i < components.Length; i++)
+        {
+            if (components[i] is not DotProductOperation
+                || components[i].Outputs.Distinct(ReferenceEqualityComparer.Instance).ToList() is not [MultiplyOperation product]
+                || ReferenceEquals(product.Factor1, product.Factor2))
+            {
+                return false;
+            }
+            products[i] = product;
+        }
+        return IsRunOfOneRegister(products, groups);
+    }
+
+    /// <summary>
     /// A projection divided by its own w, fxc's `div r0.xyz, r0.xyz, r0.www` after
     /// four dp4s: the multiply is read through the divides, never as a register of
     /// its own. The writer names the divide of one instruction after it.
@@ -292,7 +320,8 @@ public static class IdiomRecovery
     {
         if (components == null
             || components.Distinct(ReferenceEqualityComparer.Instance).Count() != components.Length
-            || !IsRunOfOneRegister(components, groups) && !IsDividedByItsW(components))
+            || !IsRunOfOneRegister(components, groups) && !IsDividedByItsW(components)
+                && !IsScaledRunOfOneRegister(components, groups, matrices))
         {
             return false;
         }

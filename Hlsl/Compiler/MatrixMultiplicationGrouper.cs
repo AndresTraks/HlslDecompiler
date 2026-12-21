@@ -113,7 +113,8 @@ public class MatrixMultiplicationGrouper
         {
             return structured;
         }
-        MatrixMultiplicationContext textureBuffer = TryGetTextureBufferMultiplicationGroup(components);
+        MatrixMultiplicationContext textureBuffer = TryGetTextureBufferMultiplicationGroup(components)
+            ?? TryGetStructuredLaneMultiplicationGroup(components);
         if (textureBuffer != null)
         {
             return textureBuffer;
@@ -540,6 +541,121 @@ public class MatrixMultiplicationGrouper
         };
     }
 
+    /// <summary>
+    /// Dots with lines across the registers of one structured element's matrix,
+    /// component k of each, read a dword at a time from loads fxc split by
+    /// register: `mul(inst[i].m, p)`, not dots of `transpose(inst[i].m)[k]` lanes.
+    /// </summary>
+    private MatrixMultiplicationContext TryGetStructuredLaneMultiplicationGroup(IList<HlslTreeNode> components)
+    {
+        if (components.Count < 2 || components.Any(c => c is not DotProductOperation))
+        {
+            return null;
+        }
+        StructuredLine first = null;
+        for (int i = 0; i < components.Count; i++)
+        {
+            if (StructuredLineOf((DotProductOperation)components[i]) is not StructuredLine line
+                || line.Index != i
+                || first != null && !first.SameMatrix(line))
+            {
+                return null;
+            }
+            first ??= line;
+        }
+        // The whole line, a component of every register.
+        ShaderTypeInfo type = first.Type;
+        int registers = type.ParameterClass == ParameterClass.MatrixRows ? type.Rows : type.Columns;
+        int perRegister = type.ParameterClass == ParameterClass.MatrixRows ? type.Columns : type.Rows;
+        if (first.Row.Count != registers || components.Count > perRegister)
+        {
+            return null;
+        }
+        return new MatrixMultiplicationContext([.. first.Vector], null, true, components.Count, first.Row.Count)
+        {
+            StructuredBufferName = _registers.GetRegisterName(first.Resource),
+            StructuredElement = first.Head.Address,
+            StructuredMemberPath = first.Path,
+            MatrixTypeInfo = type,
+        };
+    }
+
+    // A dot of a vector with a line of a structured element's matrix: component
+    // Index across the registers.
+    private sealed record StructuredLine(IList<HlslTreeNode> Row, IList<HlslTreeNode> Vector,
+        LoadStructuredNode Head, RegisterKey Resource, string Path, ShaderTypeInfo Type, int Index)
+    {
+        public bool SameMatrix(StructuredLine other) => Row.Count == other.Row.Count && Path == other.Path && Resource.Equals(other.Resource)
+            && (ReferenceEquals(Head.Address, other.Head.Address)
+                || NodeGrouper.AreNodesEquivalent(Head.Address, other.Head.Address))
+            && NodeGrouper.AreNodesEquivalent(Vector, other.Vector);
+    }
+
+    public bool IsStructuredLine(DotProductOperation dot) => StructuredLineOf(dot) != null;
+
+    private StructuredLine StructuredLineOf(DotProductOperation dot)
+    {
+        foreach ((IList<HlslTreeNode> row, IList<HlslTreeNode> vector) in
+            new[] { (dot.X.Inputs, dot.Y.Inputs), (dot.Y.Inputs, dot.X.Inputs) })
+        {
+            if (row.Count < 2)
+            {
+                continue;
+            }
+            var lanes = row.Select(StructuredMatrixLane).ToArray();
+            if (lanes.Any(lane => lane == null)
+                || row.Any(c => !ReferenceEquals(c, row[0]) && !SharesStructuredMatrixLine(row[0], c)))
+            {
+                continue;
+            }
+            var head = lanes[0].Value;
+            bool across = lanes.Select((lane, k) => lane.Value.Register == k && lane.Value.Component == head.Component).All(x => x);
+            // Along a register is a load's own lanes, which TryGetStructuredRow
+            // takes, and the writer names such a load where another reader shares it.
+            if (!across)
+            {
+                continue;
+            }
+            var load = (LoadStructuredNode)row[0];
+            return new StructuredLine(row, vector, load, ((RegisterInputNode)load.Value).RegisterComponentKey.RegisterKey,
+                head.Path, head.Type, head.Component);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The matrix lane a structured load reads: its member, register and component.
+    /// </summary>
+    public (string Path, ShaderTypeInfo Type, int Register, int Component)? StructuredMatrixLane(HlslTreeNode node)
+    {
+        if (node is not LoadStructuredNode { IsRaw: false, IsGroupShared: false } load
+            || load.Value is not RegisterInputNode resource)
+        {
+            return null;
+        }
+        return _registers.FindStructuredMatrixLane(resource.RegisterComponentKey.RegisterKey,
+            load.ElementByteOffset + 4 * resource.RegisterComponentKey.ComponentIndex);
+    }
+
+    /// <summary>
+    /// Two lanes of one structured element's matrix in one register or at one
+    /// component across registers: `inst[i].m` read a dword at a time.
+    /// </summary>
+    public bool SharesStructuredMatrixLine(HlslTreeNode node1, HlslTreeNode node2)
+    {
+        if (StructuredMatrixLane(node1) is not var (path1, _, register1, component1)
+            || StructuredMatrixLane(node2) is not var (path2, _, register2, component2))
+        {
+            return false;
+        }
+        var load1 = (LoadStructuredNode)node1;
+        var load2 = (LoadStructuredNode)node2;
+        return path1 == path2 && (register1 == register2 || component1 == component2)
+            && ((RegisterInputNode)load1.Value).RegisterComponentKey.RegisterKey
+                .Equals(((RegisterInputNode)load2.Value).RegisterComponentKey.RegisterKey)
+            && (ReferenceEquals(load1.Address, load2.Address) || NodeGrouper.AreNodesEquivalent(load1.Address, load2.Address));
+    }
+
     // The tbuffer's matrix array a load reads, at the buffer's start.
     private D3D10ConstantDeclaration TextureBufferMatrixArray(ResourceLoadNode load)
     {
@@ -777,6 +893,10 @@ public class MatrixMultiplicationGrouper
     /// </summary>
     public bool AreRowsOfOneMatrix(DotProductOperation a, DotProductOperation b)
     {
+        if (StructuredLineOf(a) is StructuredLine lineA1 && StructuredLineOf(b) is StructuredLine lineB1)
+        {
+            return lineA1.SameMatrix(lineB1);
+        }
         IList<HlslTreeNode> rowA = TryGetMatrixRow(a, a, 0);
         IList<HlslTreeNode> rowB = TryGetMatrixRow(b, b, 0);
         if (rowA == null || rowB == null)
@@ -811,6 +931,10 @@ public class MatrixMultiplicationGrouper
         if (BlendLineOf(dot) is BlendLine line)
         {
             return line.Index;
+        }
+        if (StructuredLineOf(dot) is StructuredLine structuredLine)
+        {
+            return structuredLine.Index;
         }
         IList<HlslTreeNode> row = TryGetMatrixRow(dot, dot, 0);
         if (row == null)

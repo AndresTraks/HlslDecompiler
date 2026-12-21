@@ -604,6 +604,70 @@ public sealed class RegisterState
     }
 
     /// <summary>
+    /// The vector a structured float dword is a lane of: its member's path, and
+    /// for a matrix the register (a column, or a row if row major). Null in an
+    /// array, a double, or with no reflection.
+    /// </summary>
+    public (string Path, int Register)? FindStructuredMemberLine(RegisterKey resourceKey, int byteOffset)
+    {
+        ShaderTypeInfo element = FindStructuredElementType(resourceKey);
+        if (element == null)
+        {
+            return null;
+        }
+        (ShaderTypeInfo type, string path, int offset) = (element, "", 0);
+        if (element.MemberInfo is { Count: > 0 } members)
+        {
+            if (FindStructuredMember(members, byteOffset, 0) is not var (member, memberPath, memberOffset))
+            {
+                return null;
+            }
+            (type, path, offset) = (member.TypeInfo, memberPath, memberOffset);
+        }
+        if (type.NumElements > 1 || type.MemberInfo is { Count: > 0 }
+            || type.ParameterType is not (ParameterType.Float or ParameterType.Int or ParameterType.Uint))
+        {
+            return null;
+        }
+        return (path, (byteOffset - offset) / 4 / GetRegisterFloatCount(type));
+    }
+
+    /// <summary>
+    /// The matrix member (or matrix element) a structured dword falls in, packed
+    /// tight: its path, type, the register (a column, or a row if row major) and
+    /// the component in it. Null outside a matrix.
+    /// </summary>
+    public (string Path, ShaderTypeInfo Type, int Register, int Component)?
+        FindStructuredMatrixLane(RegisterKey resourceKey, int byteOffset)
+    {
+        ShaderTypeInfo element = FindStructuredElementType(resourceKey);
+        if (element == null)
+        {
+            return null;
+        }
+        (ShaderTypeInfo type, string path, int offset) = (element, "", 0);
+        if (element.MemberInfo is { Count: > 0 } members)
+        {
+            if (FindStructuredMember(members, byteOffset, 0) is not var (member, memberPath, memberOffset))
+            {
+                return null;
+            }
+            (type, path, offset) = (member.TypeInfo, $".{memberPath}", memberOffset);
+        }
+        if (type.Rows <= 1 || type.NumElements > 1 || type.ParameterType != ParameterType.Float)
+        {
+            return null;
+        }
+        int stride = GetRegisterFloatCount(type);
+        int inMember = (byteOffset - offset) / 4;
+        if (inMember < 0 || inMember >= stride * GetMemberRegisterCount(type))
+        {
+            return null;
+        }
+        return (path, type, inMember / stride, inMember % stride);
+    }
+
+    /// <summary>
     /// Where a structured access's member is looked up: the immediate, or a computed
     /// offset's constant part, which lands in the array member (`(j << 4) + 16`).
     /// </summary>

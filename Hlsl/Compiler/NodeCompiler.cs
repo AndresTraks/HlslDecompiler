@@ -3671,6 +3671,21 @@ public sealed class NodeCompiler
                     string element = load.Status != null
                         ? $"{_registers.GetRegisterName(resourceKey)}.Load({address}{CompileStatusArgument(load.Status)})"
                         : $"{_registers.GetRegisterName(resourceKey)}[{address}]";
+                    // Lanes of one member that fxc read with loads of their own
+                    // (`tint.x` with the matrix's last column, `tint.yz` after it):
+                    // each lane's dword counted from the first load's offset.
+                    if (components.Select(g => ((LoadStructuredNode)g).ElementByteOffset).Distinct().Count() > 1)
+                    {
+                        int start = components.Min(g => ((LoadStructuredNode)g).ElementByteOffset);
+                        List<int> dwords = [.. components.Select(g => (((LoadStructuredNode)g).ElementByteOffset - start) / 4
+                            + ((IHasComponentIndex)g.Inputs[2]).ComponentIndex)];
+                        if (_registers.NameStructuredMembers(resourceKey, element, start, dwords) is string spanning)
+                        {
+                            return spanning;
+                        }
+                        string laneType = IsFloatValued(components[0]) ? "float" : load.IsUnsignedElement == true ? "uint" : "int";
+                        return $"{laneType}{components.Count}({string.Join(", ", components.Select(g => Compile([g])))})";
+                    }
                     if (CompileMatrixElements(resourceKey, element, components) is string matrixElements)
                     {
                         return matrixElements;

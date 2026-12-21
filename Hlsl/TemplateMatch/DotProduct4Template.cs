@@ -89,7 +89,8 @@ public class DotProduct4Template : IGroupTemplate
             }
         }
         else if ((allowMatrixColumn
-                && _templateMatcher.SharesMatrixColumnOrRow(dot.Y.Inputs[2], wFactor))
+                && (_templateMatcher.SharesMatrixColumnOrRow(dot.Y.Inputs[2], wFactor)
+                    || _templateMatcher.SharesMatrixColumnOrRow(dot.X.Inputs[2], dFactor)))
             || (NodeGrouper.SameVectorInstruction(dot.X.Inputs[0], dot.X.Inputs[1], dot.X.Inputs[2], dFactor)
                 && NodeGrouper.SameVectorInstruction(dot.Y.Inputs[0], dot.Y.Inputs[1], dot.Y.Inputs[2], wFactor)))
         {

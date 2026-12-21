@@ -320,7 +320,7 @@ public class TemplateMatcher
         {
             return _nodeGrouper.SharesMatrixColumnOrRow(r1, r2);
         }
-        return false;
+        return _nodeGrouper.SharesStructuredMatrixLine(x, y);
     }
 
     /// <summary>

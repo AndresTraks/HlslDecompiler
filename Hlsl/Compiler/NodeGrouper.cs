@@ -328,8 +328,8 @@ public class NodeGrouper
 
         if (node1 is LoadStructuredNode load1 && node2 is LoadStructuredNode load2)
         {
-            if (load1.ElementByteOffset != load2.ElementByteOffset
-                || load1.IsDoubleElement != load2.IsDoubleElement)
+            if (load1.IsDoubleElement != load2.IsDoubleElement
+                || load1.ElementByteOffset != load2.ElementByteOffset && !InOneMemberLine(load1, load2))
             {
                 return false;
             }
@@ -608,6 +608,54 @@ public class NodeGrouper
         return _registers.GetConstantBufferElementOffset(key1, constant) / perElement
             == _registers.GetConstantBufferElementOffset(key2, constant) / perElement;
     }
+
+    /// <summary>
+    /// Dwords of one member (one register of a matrix) that fxc read with loads of
+    /// their own, where a load ran on from the member before: `tint.x` with the
+    /// matrix's last column, `tint.yzw` after it. Loads of one member each are
+    /// reads of their own, as written.
+    /// </summary>
+    private bool InOneMemberLine(LoadStructuredNode load1, LoadStructuredNode load2)
+    {
+        if (!SpansMembers(load1) && !SpansMembers(load2))
+        {
+            return false;
+        }
+        if (load1.IsRaw || load2.IsRaw || load1.IsGroupShared || load2.IsGroupShared
+            || load1.Value is not RegisterInputNode resource1 || load2.Value is not RegisterInputNode resource2)
+        {
+            return false;
+        }
+        RegisterKey key = resource1.RegisterComponentKey.RegisterKey;
+        return key.Equals(resource2.RegisterComponentKey.RegisterKey)
+            && _registers.FindStructuredMemberLine(key,
+                    load1.ElementByteOffset + 4 * resource1.RegisterComponentKey.ComponentIndex) is { } line1
+            && _registers.FindStructuredMemberLine(key,
+                    load2.ElementByteOffset + 4 * resource2.RegisterComponentKey.ComponentIndex) is { } line2
+            && line1 == line2;
+    }
+
+    // A load whose lanes fall in more than one member line.
+    private bool SpansMembers(LoadStructuredNode load)
+    {
+        if (load.Value is not RegisterInputNode resource || load.SourceInstruction == 0)
+        {
+            return false;
+        }
+        RegisterKey key = resource.RegisterComponentKey.RegisterKey;
+        (string, int)? Line(LoadStructuredNode lane) => lane.Value is RegisterInputNode laneResource
+            ? _registers.FindStructuredMemberLine(key,
+                lane.ElementByteOffset + 4 * laneResource.RegisterComponentKey.ComponentIndex)
+            : null;
+        (string, int)? own = Line(load);
+        return own != null && load.Address.Outputs
+            .OfType<LoadStructuredNode>()
+            .Where(lane => HlslTreeNode.IsSameInstruction(lane, load))
+            .Any(lane => Line(lane) is { } line && line != own);
+    }
+
+    public bool SharesStructuredMatrixLine(HlslTreeNode node1, HlslTreeNode node2)
+        => MatrixMultiplicationGrouper.SharesStructuredMatrixLine(node1, node2);
 
     public bool SharesMatrixColumnOrRow(RegisterInputNode input1, RegisterInputNode input2)
     {

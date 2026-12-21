@@ -12,7 +12,6 @@ reworded cs_5_0/fog_volume
 reworded cs_5_0/group_shared_addzero
 reworded cs_5_0/groupshared_neighbours
 reworded cs_5_0/local_array_select
-reworded cs_5_0/structured_float3x4
 reworded cs_5_0/double_negated_move
 reworded cs_5_0/integer_store_bits
 reworded cs_5_0/switch_sample_into_selector
@@ -58,7 +57,6 @@ reworded cs_5_0/loop_carried_float_and_flag_in_one_register
 reordered cs_5_0/resource_array_elements_bound_apart
 reworded ps_5_0/float_immediate_into_integer_variable
 reworded ps_5_0/integer_bits_beside_float_constants
-reworded ps_5_0/structured_matrix_rows_swizzled
 reworded cs_5_0/double_words_loaded_apart
 reworded cs_5_0/row_major_structured_matrices
 reworded cs_5_0/structured_matrix_element_stored

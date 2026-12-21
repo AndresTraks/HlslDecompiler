@@ -8,8 +8,5 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
-	float3 t0 = transpose(rotations[i.index])[0];
-	float3 t1 = transpose(rotations[i.index])[1];
-	float3 t2 = transpose(rotations[i.index])[2];
-	return float4(t0 * i.direction.x + t1 * i.direction.y + t2 * i.direction.z, 1);
+	return float4(mul(rotations[i.index], i.direction), 1);
 }

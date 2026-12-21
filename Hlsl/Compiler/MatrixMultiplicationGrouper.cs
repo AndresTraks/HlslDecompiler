@@ -113,6 +113,11 @@ public class MatrixMultiplicationGrouper
         {
             return structured;
         }
+        MatrixMultiplicationContext textureBuffer = TryGetTextureBufferMultiplicationGroup(components);
+        if (textureBuffer != null)
+        {
+            return textureBuffer;
+        }
 
         IList<HlslTreeNode> firstMatrixRow = TryGetMatrixRow(firstDot, firstDot, 0);
         if (firstMatrixRow == null)
@@ -460,6 +465,135 @@ public class MatrixMultiplicationGrouper
             StructuredElement = first.Address,
             StructuredMemberPath = memberPath,
             MatrixTypeInfo = matrixType,
+        };
+    }
+
+    /// <summary>
+    /// Dots with the registers of a tbuffer matrix array's element, `ld` at b * 4 + k
+    /// for register k: `mul(v, bones[b])`, as a cbuffer's relative read groups,
+    /// not a dot per register (`transpose(bones[b])[k]`).
+    /// </summary>
+    private MatrixMultiplicationContext TryGetTextureBufferMultiplicationGroup(
+        IList<HlslTreeNode> components)
+    {
+        if (components.Count < 2 || components.Any(c => c is not DotProductOperation))
+        {
+            return null;
+        }
+        D3D10ConstantDeclaration array = null;
+        HlslTreeNode element = null;
+        IList<HlslTreeNode> vector = null;
+        int width = 0;
+        for (int i = 0; i < components.Count; i++)
+        {
+            var dot = (DotProductOperation)components[i];
+            IList<HlslTreeNode> row = null;
+            foreach (IList<HlslTreeNode> candidate in new[] { dot.X.Inputs, dot.Y.Inputs })
+            {
+                if (candidate.Count != 0 && candidate[0] is ResourceLoadNode head
+                    && candidate.Select((c, lane) => c is ResourceLoadNode load
+                        && load.Resource.RegisterComponentKey.RegisterKey.Equals(head.Resource.RegisterComponentKey.RegisterKey)
+                        && load.ComponentIndex == lane
+                        && NodeGrouper.AreNodesEquivalent([load.Address.First()], [head.Address.First()])).All(x => x))
+                {
+                    row = candidate;
+                    break;
+                }
+            }
+            if (row == null)
+            {
+                return null;
+            }
+            var first = (ResourceLoadNode)row[0];
+            D3D10ConstantDeclaration rowArray = TextureBufferMatrixArray(first);
+            if (rowArray == null
+                || ElementAndRegister(first.Address.First(), rowArray.RegistersPerElement)
+                    is not (HlslTreeNode rowElement, int register)
+                || register != i)
+            {
+                return null;
+            }
+            IList<HlslTreeNode> other = ReferenceEquals(dot.X.Inputs, row) ? dot.Y.Inputs : dot.X.Inputs;
+            if (i == 0)
+            {
+                (array, element, vector, width) = (rowArray, rowElement, other, row.Count);
+            }
+            else if (!ReferenceEquals(rowArray, array) || row.Count != width
+                || !NodeGrouper.AreNodesEquivalent([rowElement], [element])
+                || !NodeGrouper.AreNodesEquivalent(vector, other))
+            {
+                return null;
+            }
+        }
+        ShaderTypeInfo matrixType = array.TypeInfo;
+        if (components.Count > RegisterState.MatrixRegisterCount(matrixType)
+            || width > (matrixType.ParameterClass == ParameterClass.MatrixRows ? matrixType.Columns : matrixType.Rows))
+        {
+            return null;
+        }
+        return new MatrixMultiplicationContext([.. vector], null, false, components.Count, width)
+        {
+            StructuredBufferName = array.Name,
+            StructuredElement = element,
+            StructuredMemberPath = "",
+            MatrixTypeInfo = matrixType,
+        };
+    }
+
+    // The tbuffer's matrix array a load reads, at the buffer's start.
+    private D3D10ConstantDeclaration TextureBufferMatrixArray(ResourceLoadNode load)
+    {
+        ResourceDefinition buffer = _registers.ResourceDefinitions
+            .FirstOrDefault(d => d.ShaderInputType == D3DShaderInputType.TBuffer
+                && d.BindPoint == load.Resource.RegisterComponentKey.RegisterKey.Number);
+        if (buffer == null)
+        {
+            return null;
+        }
+        D3D10ConstantDeclaration array = _registers.ConstantDeclarations
+            .OfType<D3D10ConstantDeclaration>()
+            .Where(d => d.IsTextureBuffer && d.BufferName == buffer.Name)
+            .FirstOrDefault(d => d.TypeInfo.NumElements > 1);
+        return array is { VariableOffset: 0 } && array.TypeInfo.Rows > 1 ? array : null;
+    }
+
+    // An element's register k at b * n + k: `ishl b, 2` for k = 0, fxc's
+    // `bfi(30, 2, b, k)` for the others, or b * n + k spelled out.
+    private static (HlslTreeNode Element, int Register)? ElementAndRegister(HlslTreeNode address, int registersPerElement)
+    {
+        int register = 0;
+        if (address is BitFieldInsertOperation
+            {
+                Width: ConstantNode { IntegerValue: int width },
+                Offset: ConstantNode { IntegerValue: int shift },
+                Value: ConstantNode { IntegerValue: int low },
+            } insert
+            && shift is > 0 and < 31 && width + shift >= 32
+            && 1 << shift == registersPerElement)
+        {
+            return low >= 0 && low < registersPerElement ? (insert.Insert, low) : null;
+        }
+        if (address is AddOperation { Addend2: ConstantNode { IntegerValue: int offset } } add)
+        {
+            (address, register) = (add.Addend1, offset);
+        }
+        else if (address is AddOperation { Addend1: ConstantNode { IntegerValue: int firstOffset } } addFirst)
+        {
+            (address, register) = (addFirst.Addend2, firstOffset);
+        }
+        if (register < 0 || register >= registersPerElement)
+        {
+            return null;
+        }
+        return address switch
+        {
+            ShiftLeftOperation { Amount: ConstantNode { IntegerValue: int amount } } shiftLeft
+                when amount is > 0 and < 31 && 1 << amount == registersPerElement => (shiftLeft.Value, register),
+            MultiplyOperation { Factor2: ConstantNode { IntegerValue: int factor } } multiply
+                when factor == registersPerElement => (multiply.Factor1, register),
+            MultiplyOperation { Factor1: ConstantNode { IntegerValue: int factor } } multiply
+                when factor == registersPerElement => (multiply.Factor2, register),
+            _ => null,
         };
     }
 

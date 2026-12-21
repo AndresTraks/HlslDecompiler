@@ -21,7 +21,7 @@ VS_OUT main(VS_IN i)
 {
 	VS_OUT o;
 
-	o.sv_position = float4(dot(float4(i.position, 1), transpose(boneMats[i.blendindices.x])[0]), dot(float4(i.position, 1), transpose(boneMats[i.blendindices.x])[1]), dot(float4(i.position, 1), transpose(boneMats[i.blendindices.x])[2]), dot(float4(i.position, 1), transpose(boneMats[i.blendindices.x])[3])) * i.blendweight.x + float4(dot(float4(i.position, 1), transpose(boneMats[i.blendindices.y])[0]), dot(float4(i.position, 1), transpose(boneMats[i.blendindices.y])[1]), dot(float4(i.position, 1), transpose(boneMats[i.blendindices.y])[2]), dot(float4(i.position, 1), transpose(boneMats[i.blendindices.y])[3])) * i.blendweight.y;
+	o.sv_position = mul(float4(i.position, 1), boneMats[i.blendindices.x]) * i.blendweight.x + mul(float4(i.position, 1), boneMats[i.blendindices.y]) * i.blendweight.y;
 	o.color = tint;
 
 	return o;

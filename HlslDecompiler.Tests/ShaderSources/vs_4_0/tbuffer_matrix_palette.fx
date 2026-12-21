@@ -23,6 +23,6 @@ struct VS_IN
 float4 main(VS_IN i) : SV_Position
 {
 	float3 t0 = deltas.Load(i.sv_vertexid).xyz * weight + i.position + deltas.Load(i.sv_vertexid + vertexCount).xyz * (1 - weight);
-	float3 t1 = float3(dot(float4(t0, 1), transpose(bones[i.bones.x])[0]), dot(float4(t0, 1), transpose(bones[i.bones.x])[1]), dot(float4(t0, 1), transpose(bones[i.bones.x])[2])) * i.weights.x + float3(dot(float4(t0, 1), transpose(bones[i.bones.y])[0]), dot(float4(t0, 1), transpose(bones[i.bones.y])[1]), dot(float4(t0, 1), transpose(bones[i.bones.y])[2])) * i.weights.y;
+	float3 t1 = mul(float4(t0, 1), bones[i.bones.x]) * i.weights.x + mul(float4(t0, 1), bones[i.bones.y]) * i.weights.y;
 	return mul(float4(t1, 1), vp);
 }

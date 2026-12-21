@@ -1093,6 +1093,8 @@ public class HlslAstWriter : HlslWriter
         }
         var loads = new List<HlslTreeNode>();
         var readers = new List<HlslTreeNode>();
+        // Each node walked, by the walked nodes that read it.
+        var parents = new Dictionary<HlslTreeNode, HashSet<HlslTreeNode>>(ReferenceEqualityComparer.Instance);
         var seen = HlslTreeNode.NewNodeSet();
         var pending = new Stack<HlslTreeNode>(roots.Where(root => root != null));
         while (pending.Count != 0)
@@ -1113,10 +1115,35 @@ public class HlslAstWriter : HlslWriter
             readers.Add(node);
             foreach (HlslTreeNode input in node.Inputs)
             {
+                if (!parents.TryGetValue(input, out HashSet<HlslTreeNode> readBy))
+                {
+                    parents[input] = readBy = HlslTreeNode.NewNodeSet();
+                }
+                readBy.Add(node);
                 pending.Push(input);
             }
         }
-        foreach (IGrouping<int, HlslTreeNode> load in loads.GroupBy(node => node.SourceInstruction))
+        // A load read by one operation, itself made before the first write and read
+        // once, is named as that operation: the select of two loads before a barrier
+        // is one variable, not one per load.
+        int firstWrite = writes.Values.Min();
+        HashSet<HlslTreeNode> held = HlslTreeNode.NewNodeSet();
+        held.UnionWith(roots.Where(root => root != null));
+        HlslTreeNode Named(HlslTreeNode load)
+        {
+            HlslTreeNode node = load;
+            while (!held.Contains(node)
+                && parents.TryGetValue(node, out HashSet<HlslTreeNode> readBy) && readBy.Count == 1
+                && readBy.Single() is { SourceInstruction: not 0 } reader
+                and not (LoadStructuredNode or ResourceLoadNode or TempVariableNode or RegisterInputNode)
+                && reader.SourceInstruction < firstWrite)
+            {
+                node = reader;
+            }
+            return node;
+        }
+        HlslTreeNode[] named = [.. loads.Select(Named).Distinct(ReferenceEqualityComparer.Instance).Cast<HlslTreeNode>()];
+        foreach (IGrouping<int, HlslTreeNode> load in named.GroupBy(node => node.SourceInstruction))
         {
             NameLanesAhead([.. load.OrderBy(node => node.SourceComponent)], readers, order.Skip(position + 1));
         }

@@ -797,8 +797,15 @@ public class StatementFinalizer
                             && statements[i + 1] is IndexableTempStoreStatement
                             && !IsSiblingHeldLater(assignmentNode, assignmentOutputs.Values, statements[i + 1])))
                     {
-                        if (valuesAtStart.Contains(assignmentNode) && i < statements.Count - 1
-                            && IsReachedOnce(statements[i + 1].HeldNodes.Where(n => n != null), assignmentNode))
+                        // A barrier between changes no value it reads (the writer
+                        // names it before the barrier when it reads memory).
+                        int next = i + 1;
+                        while (next < statements.Count - 1 && statements[next] is SyncStatement)
+                        {
+                            next++;
+                        }
+                        if (valuesAtStart.Contains(assignmentNode) && next < statements.Count
+                            && IsReachedOnce(statements[next].HeldNodes.Where(n => n != null), assignmentNode))
                         {
                             inlinedOnce.Add(assignmentNode);
                             belowInlinedOnce = null;

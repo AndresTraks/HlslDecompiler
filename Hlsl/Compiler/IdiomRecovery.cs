@@ -45,6 +45,12 @@ public static class IdiomRecovery
         foreach (LengthOperation length in all.OfType<LengthOperation>().ToList())
         {
             RecoverNormalize(length, componentOf, replaced, isShaderModel3OrEarlier);
+            if (length.FoldedRadicand is HlslTreeNode radicand && length.Outputs.Count != 0)
+            {
+                var root = new SquareRootOperation(radicand) { IsReciprocalRoot = length.IsReciprocalRoot };
+                length.Replace(root);
+                replaced[length] = root;
+            }
         }
         RecoverLit(all, replaced);
         foreach (HlslTreeNode[] group in groups)
@@ -532,6 +538,10 @@ public static class IdiomRecovery
 
         // Duplicates (fxc divides once per use) share an already placed component.
         // A division matching none, like the leftover `1 / length`, is left alone.
+        // Another constant over the length beside a constant lane is that lane
+        // scaled: `0.5 / length` beside `float3(v, 1)` is `0.5 * normalize(...).z`,
+        // fxc's mad by 0.5 folded into the lane.
+        var scaledLanes = new Dictionary<HlslTreeNode, (int Index, float Factor)>(ReferenceEqualityComparer.Instance);
         foreach (DivisionOperation division in waiting)
         {
             int index = System.Array.FindIndex(ordered,
@@ -539,6 +549,14 @@ public static class IdiomRecovery
             if (index >= 0)
             {
                 component[division] = index;
+            }
+            else if (division.Dividend is ConstantNode { Value: var dividend }
+                && System.Array.FindIndex(measured.ToArray(), lane => lane is ConstantNode { Value: not 0 }) is int constantLane
+                && constantLane >= 0
+                && ((ConstantNode)measured[constantLane]).Value is float laneValue
+                && dividend / laneValue is float factor && factor * laneValue == dividend)
+            {
+                scaledLanes[division] = (constantLane, factor);
             }
         }
 
@@ -553,7 +571,8 @@ public static class IdiomRecovery
         // costs an rsq and a sqrt instead of one sqrt. `1 / length` is not a reader.
         if (length.Outputs.Distinct(ReferenceEqualityComparer.Instance)
             .Any(reader => !(reader is DivisionOperation division && ReferenceEquals(division.Divisor, length)
-                && (component.ContainsKey(division) || division.Dividend is ConstantNode { Value: 1 }))))
+                && (component.ContainsKey(division) || division.Dividend is ConstantNode { Value: 1 }
+                    || scaledLanes.ContainsKey(division) && ordered[scaledLanes[division].Index] != null))))
         {
             return;
         }
@@ -565,6 +584,13 @@ public static class IdiomRecovery
             normalized[index] ??= new NormalizeOutputNode(ordered, index);
             division.Replace(normalized[index]);
             replaced[division] = normalized[index];
+        }
+        foreach ((HlslTreeNode scaledDivision, (int index, float factor)) in scaledLanes)
+        {
+            normalized[index] ??= new NormalizeOutputNode(ordered, index);
+            var scaled = new MultiplyOperation(new ConstantNode(factor), normalized[index]);
+            scaledDivision.Replace(scaled);
+            replaced[scaledDivision] = scaled;
         }
         if (isShaderModel3OrEarlier)
         {

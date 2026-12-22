@@ -10,4 +10,6 @@ public class LengthContext : IGroupContext
     public GroupNode Value { get; private set; }
 
     public bool IsReciprocalRoot { get; init; }
+
+    public HlslTreeNode FoldedRadicand { get; init; }
 }

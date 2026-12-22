@@ -250,6 +250,7 @@ public class DecompileTests
     [TestCase("vs_3_0", "loop_counter_read_as_float")]
     [TestCase("ps_3_0", "light_arrays_indexed_by_counter")]
     [TestCase("ps_3_0", "gaussian_weight_by_scaled_exp")]
+    [TestCase("ps_2_0", "alpha_select_after_fog_lerp")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

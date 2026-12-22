@@ -161,6 +161,12 @@ public class NodeGrouper
 
     // Whether children differ at most by component index, so `a.x + b.x` and
     // `a.y + b.y` combine into `a.xy + b.xy`.
+    private static bool SameConstant(HlslTreeNode node1, HlslTreeNode node2)
+    {
+        return node1 is ConstantNode constant1 && node2 is ConstantNode constant2
+            && constant1.Value.Equals(constant2.Value);
+    }
+
     public bool CanGroupComponents(HlslTreeNode node1, HlslTreeNode node2, bool allowMatrixColumn = false)
     {
         // The same node is a broadcast; answered before checks that reject by kind.
@@ -383,6 +389,19 @@ public class NodeGrouper
             && HlslTreeNode.IsSameInstruction(node1, node2)
             && (ReferenceEquals(movc1.Condition, movc2.Condition)
                 || AreNodesEquivalent(movc1.Condition, movc2.Condition)))
+        {
+            return true;
+        }
+
+        // The same for a shader model 2 and 3 cmp on one value that falls back to
+        // one constant: `c.a > 0.5 ? c : 0` is one cmp whose arms are a lerp in
+        // .rgb and the alpha itself in .a. Arms both computed stay a select per
+        // lane, which reads shorter than a long vector inside a select.
+        if (node1 is CompareOperation cmp1 && node2 is CompareOperation cmp2
+            && HlslTreeNode.IsSameInstruction(node1, node2)
+            && (ReferenceEquals(cmp1.Value, cmp2.Value) || AreNodesEquivalent(cmp1.Value, cmp2.Value))
+            && (SameConstant(cmp1.GreaterEqualValue, cmp2.GreaterEqualValue)
+                || SameConstant(cmp1.LessValue, cmp2.LessValue)))
         {
             return true;
         }

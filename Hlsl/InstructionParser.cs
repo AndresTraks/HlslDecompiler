@@ -4709,12 +4709,13 @@ public class InstructionParser
         return lanes.Length > 2 && lanes.All(lane => lane is ConstantNode { Value: 1 });
     }
 
-    // Every lane a literal, not all alike (a repeated weight is a scaled sum)
-    // and none 0 or 1, which fold.
+    // Every lane a literal and none 0, which folds; all alike only over three or
+    // four lanes, `dot(g, 0.25)` for an average of a gather's texels. Two alike
+    // stay products, as before.
     private static bool IsLiteralWeights(HlslTreeNode[] lanes)
     {
         return lanes.All(lane => lane is ConstantNode { Value: not 0 })
-            && lanes.Select(lane => ((ConstantNode)lane).Value).Distinct().Count() > 1;
+            && (lanes.Select(lane => ((ConstantNode)lane).Value).Distinct().Count() > 1 || lanes.Length > 2);
     }
 
     private static bool IsFilledInVector(HlslTreeNode[] lanes)

@@ -945,16 +945,18 @@ public sealed class IntegerOperandAnalysis
         {
             return false;
         }
-        const int ValueIndex = 3;
+        // A raw buffer (`dcl_tgsm_raw`) has no element index: its value and
+        // resource operands sit one earlier.
         Signedness stored = Signedness.Unknown;
         for (int i = 0; i < instructions.Count; i++)
         {
             D3D10Instruction store = instructions[i];
-            if (store.Opcode == D3D10Opcode.StoreStructured
+            if (store.Opcode is D3D10Opcode.StoreStructured or D3D10Opcode.StoreRaw
                 && store.GetOperandType(0) == OperandType.ThreadGroupSharedMemory
                 && store.GetParamRegisterNumber(0) == register)
             {
-                stored |= StoredSignedness(instructions, i, ValueIndex, depth: 0);
+                int valueIndex = store.Opcode == D3D10Opcode.StoreRaw ? 2 : 3;
+                stored |= StoredSignedness(instructions, i, valueIndex, depth: 0);
             }
         }
         if (stored != Signedness.Unknown)
@@ -963,14 +965,17 @@ public sealed class IntegerOperandAnalysis
         }
         // Stores of literals and atomic adds say nothing: where the loaded values
         // go does (a histogram's bins added into a RWStructuredBuffer<uint>).
-        const int LoadResourceIndex = 3;
         Signedness used = Signedness.Unknown;
         for (int i = 0; i < instructions.Count; i++)
         {
             D3D10Instruction load = instructions[i];
-            if (load.Opcode != D3D10Opcode.LdStructured
-                || load.GetOperandType(LoadResourceIndex) != OperandType.ThreadGroupSharedMemory
-                || load.GetParamRegisterNumber(LoadResourceIndex) != register
+            if (load.Opcode is not (D3D10Opcode.LdStructured or D3D10Opcode.LdRaw))
+            {
+                continue;
+            }
+            int resourceIndex = load.Opcode == D3D10Opcode.LdRaw ? 2 : 3;
+            if (load.GetOperandType(resourceIndex) != OperandType.ThreadGroupSharedMemory
+                || load.GetParamRegisterNumber(resourceIndex) != register
                 || load.GetOperandType(0) != OperandType.Temp)
             {
                 continue;

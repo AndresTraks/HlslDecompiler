@@ -1,7 +1,7 @@
 RWStructuredBuffer<uint2x3> columns : register(u0);
 RWStructuredBuffer<uint4> counts : register(u2);
 
-groupshared int4 g0;
+groupshared uint4 g0;
 
 [numthreads(8, 1, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)

@@ -1,6 +1,6 @@
 RWStructuredBuffer<uint> result : register(u0);
 
-groupshared int4 g0;
+groupshared uint4 g0;
 
 [numthreads(4, 1, 1)]
 void main(uint3 sv_groupthreadid : SV_GroupThreadID)

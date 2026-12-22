@@ -19,7 +19,7 @@ Texture2D<float> depth;
 RWTexture2D<float4> output : register(u0);
 
 groupshared uint g0[32];
-groupshared int g1;
+groupshared uint g1;
 
 struct CS_IN
 {
@@ -37,9 +37,9 @@ void main(CS_IN i)
 	float3 t0 = float3(2 * ((float2)i.sv_dispatchthreadid.xy + 0.5) * invScreen - 1, depth.Load(int3(i.sv_dispatchthreadid.xy, 0)).x);
 	for (uint t1 = i.sv_groupindex; t1 < lightCount; t1 += 64) {
 		if (distance(lights[t1].position, t0) < lights[t1].radius) {
-			int t2;
+			uint t2;
 			InterlockedAdd(g1, 1, t2);
-			if ((uint)t2 < 32) {
+			if (t2 < 32) {
 				g0[t2] = t1;
 			}
 		}

@@ -19,7 +19,7 @@ Texture2D<float> depth;
 RWTexture2D<float4> output : register(u0);
 
 groupshared uint g0[32];
-groupshared int g1;
+groupshared uint g1;
 
 struct CS_IN
 {

@@ -858,14 +858,16 @@ public class InstructionParser
                             : GetInputs(instruction, 1)[first];
                         // As the resource holds it: a byte address buffer's atomics take
                         // only uint, a typed view's are its texel type, a structured
-                        // member is as declared.
+                        // member is as declared, groupshared as the analysis declares it.
                         TempVariableNode original = keepsOriginal
                             ? new TempVariableNode
                             {
                                 IsInteger = true,
                                 VariableSize = 1,
-                                IsUnsigned = !IsGroupSharedResource(instruction, first)
-                                    && (_registerState.IsRawResource(resourceKey.RegisterKey)
+                                IsUnsigned = IsGroupSharedResource(instruction, first)
+                                    ? _integerOperandAnalysis.IsUnsignedThreadGroupSharedMemory(
+                                        resourceKey.RegisterKey.Number)
+                                    : (_registerState.IsRawResource(resourceKey.RegisterKey)
                                         || IsUnsignedTypedUav(resourceKey.RegisterKey)
                                         || elementByteOffset is ConstantNode { IntegerValue: int memberOffset }
                                             && _registerState.IsUnsignedStructuredMember(

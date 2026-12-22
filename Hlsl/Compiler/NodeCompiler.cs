@@ -2388,6 +2388,12 @@ public sealed class NodeCompiler
     /// Whether a value is an integer, a register read with no recorded kind by
     /// its declared type.
     /// </summary>
+    private bool IsBoolConstantRead(HlslTreeNode node)
+    {
+        return node is RegisterInputNode { RegisterComponentKey.RegisterKey: D3D9RegisterKey { Type: RegisterType.Const } key }
+            && _registers.FindConstant(key)?.TypeInfo.ParameterType is ParameterType.Bool;
+    }
+
     // A read of an int or bool uniform through its shader model 3 float register.
     private bool IsIntegerConstantRead(HlslTreeNode node)
     {
@@ -3768,6 +3774,14 @@ public sealed class NodeCompiler
                     }
                     var value2 = Compile(components.Select(g => g.Inputs[1]), components.Count);
                     var value3 = Compile(components.Select(g => g.Inputs[2]), components.Count);
+                    // A bool uniform is 0 or 1 in its float register: `-b >= 0` is `!b`,
+                    // the select `b ? x : y` with its arms the other way round.
+                    if (components.All(g => g.Inputs[0] is NegateOperation { Value: HlslTreeNode flag }
+                            && IsBoolConstantRead(flag))
+                        && components.Select(g => g.Inputs[0].Inputs[0]).Distinct(ReferenceEqualityComparer.Instance).Count() == 1)
+                    {
+                        return $"{Compile([components[0].Inputs[0].Inputs[0]])} ? {value3} : {value2}";
+                    }
                     // `c.a > 0.5 ? c : 0`, as written, not `0.5 - c.a >= 0 ? 0 : c`:
                     // the value first and the default last.
                     if (components.All(g => ConstantMatcher.IsZero(g.Inputs[1]))

@@ -254,6 +254,7 @@ public class DecompileTests
     [TestCase("ps_3_0", "pcf_taps_offset_by_texel")]
     [TestCase("ps_3_0", "reciprocal_of_int_uniform")]
     [TestCase("ps_3_0", "parallax_while_two_tests")]
+    [TestCase("ps_3_0", "bool_uniform_tint_select")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

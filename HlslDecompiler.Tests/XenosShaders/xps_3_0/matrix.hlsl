@@ -3,5 +3,7 @@ float3x3 n;
 
 float4 main(float4 texcoord : TEXCOORD) : COLOR
 {
-	return float4(mul(texcoord, (float4x2)m) + mul(texcoord.xyz, (float3x2)n), mul(texcoord, m).z + mul(texcoord.xyz, n).z, mul(texcoord, m).w);
+	float4 t0 = mul(texcoord, m);
+	float3 t1 = mul(texcoord.xyz, n);
+	return float4(t0.xy + t1.xy, t0.z + t1.z, t0.w);
 }

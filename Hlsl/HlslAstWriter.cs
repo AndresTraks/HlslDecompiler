@@ -5990,7 +5990,8 @@ public class HlslAstWriter : HlslWriter
             // is the variable's lane in its statement.
             for (int i = 0; i < candidate.Length; i++)
             {
-                if (candidate[i] is TextureLoadOutputNode or LoadStructuredNode && roots.Contains(candidate[i]))
+                if (candidate[i] is TextureLoadOutputNode or LoadStructuredNode or DotProductOperation
+                    && roots.Contains(candidate[i]))
                 {
                     HlslTreeNode lane = candidate[i];
                     ReplaceRoot(registerGroups, lane, variables[i]);
@@ -7500,8 +7501,10 @@ public class HlslAstWriter : HlslWriter
     {
         MatrixMultiplicationGrouper matrices = _grouper.MatrixMultiplicationGrouper;
         DotProductOperation[] dots = [.. readers.OfType<DotProductOperation>()
-            .Where(dot => !roots.Contains(dot) && !grouped.Contains(dot)
-                && !dot.Outputs.Any(reader => reader is TempAssignmentNode)
+            // Grouped too: rows written as `mul(p, (float4x2)M)` beside the third's
+            // `dot(p, transpose(M)[2])` are one product. A row written as it is
+            // too, which then reads the name's lane.
+            .Where(dot => !dot.Outputs.Any(reader => reader is TempAssignmentNode)
                 && matrices.MatrixRowRegister(dot) is int)];
         var taken = HlslTreeNode.NewNodeSet();
         foreach (DotProductOperation dot in dots)
@@ -7517,7 +7520,9 @@ public class HlslAstWriter : HlslWriter
             {
                 taken.Add(row);
             }
+            // Rows all written as they are need no name: it would only be copied.
             if (rows.Length < 2
+                || rows.All(roots.Contains)
                 || rows.Select(row => matrices.MatrixRowRegister(row)).Distinct().Count() != rows.Length)
             {
                 continue;

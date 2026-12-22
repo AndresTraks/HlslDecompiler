@@ -9,5 +9,6 @@ struct1 g_Xform;
 
 float4 main(float4 texcoord : TEXCOORD) : COLOR
 {
-	return float4(mul(texcoord, (float4x3)g_Xform.world) + mul(texcoord, g_Xform.bone) + g_Xform.tint.xyz, dot(transpose(g_Xform.world)[3], texcoord) + g_Xform.tint.w + 1);
+	float4 t0 = mul(texcoord, g_Xform.world);
+	return float4(t0.xyz + mul(texcoord, g_Xform.bone) + g_Xform.tint.xyz, t0.w + g_Xform.tint.w + 1);
 }

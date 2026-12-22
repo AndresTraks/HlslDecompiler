@@ -85,6 +85,7 @@ public class StatementFinalizer
         SplitUncarriedLoopValues();
         CoalesceCopies();
         RemoveRedundantLoopResets();
+        RemoveDeadReassignments();
         LocalizeDeadJoins();
         ReuseNamedProducts();
     }
@@ -443,9 +444,56 @@ public class StatementFinalizer
                 foreach ((IStatement statement, RegisterComponentKey key, TempAssignmentNode assignment) in resets)
                 {
                     assignment.Replace(variable);
-                    SetInMap(statement.Outputs, key, variable);
+                    ReplaceAnyAssignment(key, assignment, variable);
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Drops a reassignment nothing reads before the variable is written again:
+    /// `t4 = 0;` at the top of a loop body right before `t4 = c ? -1 : 0;`, fxc's
+    /// value for the exit the for header's test now takes ahead of it. All of a
+    /// statement's writes to a register or none, so a vector is not written in part.
+    /// </summary>
+    private void RemoveDeadReassignments()
+    {
+        bool removed = true;
+        while (removed)
+        {
+            removed = false;
+            VariableLiveness liveness = VariableLiveness.Analyze(_statements);
+            new StatementVisitor(_statements).Visit(statement =>
+            {
+                if (statement is not AssignmentStatement)
+                {
+                    return;
+                }
+                var performed = statement.Outputs
+                    .Where(output => output.Value is TempAssignmentNode
+                        && !(statement.Inputs.TryGetValue(output.Key, out HlslTreeNode input)
+                            && ReferenceEquals(input, output.Value)))
+                    .Select(output => (output.Key, Assignment: (TempAssignmentNode)output.Value))
+                    .ToList();
+                foreach (var register in performed.GroupBy(output => output.Key.RegisterKey))
+                {
+                    if (!register.Key.IsTempRegister
+                        || !register.All(output => output.Assignment.IsReassignment
+                            && output.Assignment.Outputs.Count == 0
+                            && output.Assignment.NewValueReaders.Count == 0
+                            && !IsLoopClauseVariable(output.Assignment.TempVariable)
+                            && !liveness.MayBeReadAfter(output.Assignment.TempVariable, statement)))
+                    {
+                        continue;
+                    }
+                    foreach (var (key, assignment) in register)
+                    {
+                        assignment.Replace(assignment.TempVariable);
+                        ReplaceAnyAssignment(key, assignment, assignment.TempVariable);
+                    }
+                    removed = true;
+                }
+            });
         }
     }
 

@@ -46,6 +46,10 @@ public class FlowAttributeTests
             + "`if (r2.x >= params.x) break;` at the top of the rep, and fxc compiles "
             + "a break in an if as if_ge/break_ne. Only a loop condition comes back "
             + "as the one break_ge; the AST writer makes it `while (t1 < params.x)`.")],
+        ["ps_3_0/gaussian_weight_by_scaled_exp"] = [("instruction",
+            "The break_lt of ps_3_0/while_condition, spelled as an if around a "
+            + "break at the top of the rep; the AST writer makes it the while "
+            + "loop's condition.")],
         ["ps_3_0/counted_loop_condition"] = [("instruction",
             "The same break_ge as ps_3_0/while_condition, spelled as an if around "
             + "a break in a loop of twelve; the AST writer makes it the for loop's "

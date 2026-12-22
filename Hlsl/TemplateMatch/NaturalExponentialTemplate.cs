@@ -3,6 +3,8 @@
 /// <summary>
 /// Recovers exp(x) from `exp2(x * 1.4426950)`, and exp(-x) from that negated,
 /// `exp2(-(x * 1.4426950))`, or with the negation folded into the constant.
+/// A scale folded in too, `exp(-0.1 * x)` as `exp2(-0.144269511 * x)`, is
+/// taken back where a short decimal times 1 / ln 2 makes the constant exactly.
 /// </summary>
 public class NaturalExponentialTemplate : NodeTemplate<ExponentialOperation>
 {
@@ -45,8 +47,33 @@ public class NaturalExponentialTemplate : NodeTemplate<ExponentialOperation>
         {
             return value;
         }
-        return constant.Value == -InverseLogarithmOfTwo && value is not ConstantNode
-            ? new NegateOperation(value)
+        if (constant.Value == -InverseLogarithmOfTwo)
+        {
+            return value is not ConstantNode ? new NegateOperation(value) : null;
+        }
+        return value is not ConstantNode && FoldedScale(constant.Value) is float factor
+            ? new MultiplyOperation(new ConstantNode(factor), value)
             : null;
+    }
+
+    // The scale fxc multiplied by 1 / ln 2 in float, if one of at most four
+    // significant digits gives the constant to the bit.
+    private static float? FoldedScale(float folded)
+    {
+        if (folded == 0 || float.IsNaN(folded) || float.IsInfinity(folded))
+        {
+            return null;
+        }
+        double unscaled = folded / (double)InverseLogarithmOfTwo;
+        for (int digits = 1; digits <= 4; digits++)
+        {
+            float scale = float.Parse(unscaled.ToString("G" + digits, System.Globalization.CultureInfo.InvariantCulture),
+                System.Globalization.CultureInfo.InvariantCulture);
+            if (scale != 0 && System.Math.Abs(scale) != 1 && scale * InverseLogarithmOfTwo == folded)
+            {
+                return scale;
+            }
+        }
+        return null;
     }
 }

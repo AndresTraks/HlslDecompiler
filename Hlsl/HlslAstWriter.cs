@@ -7297,7 +7297,26 @@ public class HlslAstWriter : HlslWriter
             .OrderByDescending(node => node.Read)
             .Select(node => node.Node)
             .FirstOrDefault();
-        return chosen == null ? null : [[chosen]];
+        if (chosen == null)
+        {
+            return null;
+        }
+        // Written once as lanes of one read (`g0[y][x].xyz`, three loads fxc made
+        // apart), the lanes are named together: named one by one, each became a
+        // scalar of its own and the read three of them.
+        if (writes[chosen] == 1
+            && measurement.Recording.Select(r => Broadcast(r.Nodes)).FirstOrDefault(nodes => nodes.Length > 1
+                && nodes.Contains(chosen, ReferenceEqualityComparer.Instance)
+                && nodes.All(node => node.GetType() == chosen.GetType() && CostsAnInstruction(node)
+                    && !roots.Contains(node) && !grouped.Contains(node)
+                    && writes.GetValueOrDefault(node) == 1)
+                && nodes.Distinct(ReferenceEqualityComparer.Instance).Count() == nodes.Length
+                // Lanes of one load widen to its siblings by themselves.
+                && nodes.Select(node => node.SourceInstruction).Distinct().Count() == nodes.Length) is HlslTreeNode[] lanes)
+        {
+            return [lanes];
+        }
+        return [[chosen]];
     }
 
     /// <summary>

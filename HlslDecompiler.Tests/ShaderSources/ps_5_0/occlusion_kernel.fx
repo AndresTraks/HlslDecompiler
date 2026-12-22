@@ -39,14 +39,15 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
-	float3 t0 = normalMap.SampleLevel(pointSampler, i.texcoord, 0).xyz;
-	float4 t1 = float4(depthMap.SampleLevel(pointSampler, i.texcoord, 0).x, 2 * t0 - 1);
-	int t2 = (uint)i.sv_position.x & 3;
-	float t3 = 0;
-	for (uint t4 = 0; t4 < sampleCount; t4++) {
-		float t5 = depthMap.SampleLevel(pointSampler, float2(icb0[t2].x * icb1[t4 & 7].x - icb0[t2].y * icb1[t4 & 7].y, dot(icb1[t4 & 7].yx, icb0[t2].xy)) * radius * inverseSize + i.texcoord, 0).x;
-		float t6 = t1.x - t5;
-		t3 += bias < t6 && t6 < radius ? saturate(dot(t1.yzw, icb1[t4 & 7].xyz)) : 0;
+	float t0 = depthMap.SampleLevel(pointSampler, i.texcoord, 0).x;
+	float3 t1 = normalMap.SampleLevel(pointSampler, i.texcoord, 0).xyz;
+	float3 t2 = 2 * t1 - 1;
+	int t3 = (uint)i.sv_position.x & 3;
+	float t4 = 0;
+	for (uint t5 = 0; t5 < sampleCount; t5++) {
+		float t6 = depthMap.SampleLevel(pointSampler, float2(icb0[t3].x * icb1[t5 & 7].x - icb0[t3].y * icb1[t5 & 7].y, dot(icb1[t5 & 7].yx, icb0[t3].xy)) * radius * inverseSize + i.texcoord, 0).x;
+		float t7 = t0 - t6;
+		t4 += bias < t7 && t7 < radius ? saturate(dot(t2, icb1[t5 & 7].xyz)) : 0;
 	}
-	return 1 - t3 / (float)sampleCount;
+	return 1 - t4 / (float)sampleCount;
 }

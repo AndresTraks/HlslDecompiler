@@ -147,7 +147,15 @@ public class NodeGrouper
                 instructions.Add(reader.SourceInstruction);
                 continue;
             }
-            if (reader is not Operation || reader.Outputs.Count == 0 || seen.Count > 64)
+            // An operation a template replaced is read by nothing now: the dot of two
+            // lanes the dot of three was built from.
+            if (reader is Operation && reader.Outputs.Count == 0)
+            {
+                continue;
+            }
+            // A group is the vector a template gathered lanes into (`dot(t1.xyz, l)`),
+            // read where its reader is.
+            if (reader is not (Operation or GroupNode) || reader.Outputs.Count == 0 || seen.Count > 64)
             {
                 return null;
             }

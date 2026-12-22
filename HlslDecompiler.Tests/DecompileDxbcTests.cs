@@ -791,6 +791,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "lights_subtracted_from_base")]
     [TestCase("ps_5_0", "terrain_splat_weights_normalized")]
     [TestCase("ps_5_0", "ray_march_projects_stepped_position")]
+    [TestCase("ps_5_0", "light_loop_view_and_normal_apart")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

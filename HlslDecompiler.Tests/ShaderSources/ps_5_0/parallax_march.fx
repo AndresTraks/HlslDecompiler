@@ -12,14 +12,15 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
-	float3 t0 = float3(i.texcoord1.xy / i.texcoord1.z * scale.xx, 1) / (float)steps;
-	float t1 = hmap.SampleLevel(lin, i.texcoord, 0).x;
-	float t2 = 0;
-	float2 t3 = i.texcoord;
-	while (t2 < t1) {
-		t2 += t0.z;
-		t3 -= t0.xy;
-		t1 = hmap.SampleLevel(lin, t3, 0).x;
+	float2 t0 = i.texcoord1.xy / i.texcoord1.z * scale / (float)steps;
+	float t1 = 1 / (float)steps;
+	float t2 = hmap.SampleLevel(lin, i.texcoord, 0).x;
+	float t3 = 0;
+	float2 t4 = i.texcoord;
+	while (t3 < t2) {
+		t3 += t1;
+		t4 -= t0;
+		t2 = hmap.SampleLevel(lin, t4, 0).x;
 	}
-	return float4(t3, t2, 1);
+	return float4(t4, t3, 1);
 }

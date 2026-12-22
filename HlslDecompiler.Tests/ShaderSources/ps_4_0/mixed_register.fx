@@ -10,8 +10,10 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 	int t1 = 0;
 	for (int t2 = 0; t2 < steps; t2++) {
 		float t3 = tex.SampleLevel(samp, (float)t2 * k.xy + texcoord, 0).x;
-		t0 = k.z < t3 ? t0 + t3 : t0;
-		t1 = k.z < t3 ? t1 + 1 : t1;
+		if (k.z < t3) {
+			t0 += t3;
+			t1++;
+		}
 	}
 	return float4(t0 / max((float)t1, 1), (float)t1, saturate(t0 / max((float)t1, 1)), k.w);
 }

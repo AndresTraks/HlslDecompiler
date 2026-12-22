@@ -776,6 +776,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "continue_steps_counter_itself")]
     [TestCase("ps_5_0", "float_found_beside_int_indices")]
     [TestCase("ps_5_0", "loop_exits_test_updated_value")]
+    [TestCase("cs_5_0", "binary_search_bounds")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

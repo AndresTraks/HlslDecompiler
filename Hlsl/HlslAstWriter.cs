@@ -637,7 +637,13 @@ public class HlslAstWriter : HlslWriter
                 bool sameStatements = updates[i].Select(u => u.Statement).SequenceEqual(updates[j].Select(u => u.Statement));
                 bool sharedInstruction = updates[i].Any(a => updates[j].Any(b => a.Statement == b.Statement
                     && HlslTreeNode.IsSameInstruction(a.Value, b.Value)));
-                if (sameStatements || sharedInstruction)
+                // An if/else fxc flattened, each side setting a different one
+                // (`if (c) lo = mid + 1; else hi = mid;`), updates two variables.
+                TempVariableNode laneI = ((TempAssignmentNode)group[i]).TempVariable;
+                TempVariableNode laneJ = ((TempAssignmentNode)group[j]).TempVariable;
+                bool crossedSelects = updates[i].Any(a => updates[j].Any(b => a.Statement == b.Statement
+                    && AreCrossedSelects(a.Value, laneI, b.Value, laneJ)));
+                if ((sameStatements && !crossedSelects) || sharedInstruction)
                 {
                     parent[Find(j)] = Find(i);
                 }
@@ -646,6 +652,29 @@ public class HlslAstWriter : HlslWriter
         return Enumerable.Range(0, group.Length)
             .GroupBy(Find)
             .Select(lanes => lanes.Select(i => group[i]).ToArray());
+    }
+
+    // Two selects on one condition, each keeping its own variable on the other side.
+    private static bool AreCrossedSelects(HlslTreeNode a, TempVariableNode aVariable,
+        HlslTreeNode b, TempVariableNode bVariable)
+    {
+        static HlslTreeNode Unmoved(HlslTreeNode node)
+        {
+            while (node is MoveOperation move)
+            {
+                node = move.Inputs[0];
+            }
+            return node;
+        }
+        if (Unmoved(a) is not MoveConditionalOperation aSelect
+            || Unmoved(b) is not MoveConditionalOperation bSelect
+            || !ReferenceEquals(Unmoved(aSelect.Condition), Unmoved(bSelect.Condition)))
+        {
+            return false;
+        }
+        bool Keeps(HlslTreeNode source, TempVariableNode variable) => ReferenceEquals(Unmoved(source), variable);
+        return Keeps(aSelect.Source2, aVariable) && Keeps(bSelect.Source1, bVariable)
+            || Keeps(aSelect.Source1, aVariable) && Keeps(bSelect.Source2, bVariable);
     }
 
     // Per loop variable lane, the statements in its loop that assign it.

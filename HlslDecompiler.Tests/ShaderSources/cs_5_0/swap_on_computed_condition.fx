@@ -26,8 +26,10 @@ void main(uint sv_groupindex : SV_GroupIndex)
 			int t7 = t0.x;
 			int t8 = dot(t3, i[sv_groupindex + 192].xyz - t0.xyz);
 			bool t9 = (dot(t3, t3) * 32) < (uint)(63.4999886 * (float)t8) && t8 > 0;
-			t0 = t9 ? t2 : t0;
-			t2 = t9 ? uint4(t7, t6, t5, t4) : t2;
+			if (t9) {
+				t0 = t2;
+				t2 = uint4(t7, t6, t5, t4);
+			}
 		} else {
 			int t10 = t0.z;
 			int t11 = t0.y;

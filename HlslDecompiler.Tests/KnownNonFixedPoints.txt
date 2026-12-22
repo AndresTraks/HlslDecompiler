@@ -14,7 +14,6 @@ reworded cs_5_0/local_array_select
 reworded cs_5_0/double_negated_move
 reworded cs_5_0/integer_store_bits
 reworded cs_5_0/switch_sample_into_selector
-reworded cs_5_0/mask_select_float
 reworded cs_5_0/branch_join_fraction
 reworded cs_5_0/joined_lane_read_after_write
 reworded cs_5_0/loop_flag_declared_before

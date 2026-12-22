@@ -3828,7 +3828,18 @@ public class HlslAstWriter : HlslWriter
     {
         // The uniform a guarded sum's loop runs up to, or null for a fixed count.
         public RegisterInputNode Bound { get; init; }
+
+        // A sum of one sample at offsets on a grid, null for iterations over arrays.
+        public TapGrid Grid { get; init; }
     }
+
+    // A tap's coordinate lane: its base, moved by Factor times a counter times
+    // Offset; Axis -1 for a lane no tap moves, 0 for the (inner) column counter,
+    // 1 for the row counter.
+    private sealed record TapLane(HlslTreeNode Base, HlslTreeNode Offset, int Axis, float Factor);
+
+    // Starts and Counts by axis: [columns] or [columns, rows].
+    private sealed record TapGrid(TextureLoadOutputNode First, TapLane[] Lanes, int[] Starts, int[] Counts);
 
     /// <summary>
     /// Writes a sum fxc unrolled from a loop over constant arrays as the loop again:
@@ -3861,7 +3872,7 @@ public class HlslAstWriter : HlslWriter
             // whatever arrays they share.
             UnrolledSum first = sums[0];
             Dictionary<object, int> firstStarts = IterationStarts(first);
-            List<UnrolledSum> lanes = [.. sums.Where(lane => lane.Iterations.Count == first.Iterations.Count
+            List<UnrolledSum> lanes = first.Grid != null ? [.. sums.Where(lane => IsSameGrid(first, lane))] : [.. sums.Where(lane => lane.Iterations.Count == first.Iterations.Count
                 && Equals(lane.Bound?.RegisterComponentKey, first.Bound?.RegisterComponentKey)
                 && IterationStarts(lane) is var starts
                 && starts.Keys.Any(firstStarts.ContainsKey)
@@ -3981,7 +3992,7 @@ public class HlslAstWriter : HlslWriter
         if (members.Count < RerollMinimumCount
             || PairLeaves(members) is not var (leaves, varying))
         {
-            return null;
+            return TryTapGrid(top, chain, terms);
         }
         // In counter order, then paired again against the first iteration.
         members = [.. Enumerable.Range(0, members.Count).OrderBy(m => Position(leaves[m][varying[0]].Leaf)).Select(m => members[m])];
@@ -4400,6 +4411,290 @@ public class HlslAstWriter : HlslWriter
         return true;
     }
 
+    /// <summary>
+    /// One sample taken at offsets on a grid and summed, as a blur or PCF kernel
+    /// fxc unrolled: `uv.xy + float2(-1, 0) * texel.xy` and the like, every
+    /// coordinate lane its base moved by a multiple of one offset lane. The
+    /// multiples run through a range on one axis, or through every point of a
+    /// rectangle on two lanes, once each. Null otherwise.
+    /// </summary>
+    private UnrolledSum TryTapGrid(HlslTreeNode top, List<HlslTreeNode> chain, List<HlslTreeNode> terms)
+    {
+        if (terms.FirstOrDefault(term => term is TextureLoadOutputNode) is not TextureLoadOutputNode first)
+        {
+            return null;
+        }
+        int lanes = first.TextureCoordinateInputs.Count();
+        List<TextureLoadOutputNode> taps = [.. terms.OfType<TextureLoadOutputNode>().Where(tap => IsSameTap(first, tap, lanes))];
+        if (taps.Count < RerollMinimumCount || lanes == 0)
+        {
+            return null;
+        }
+        var bases = new HlslTreeNode[lanes];
+        var offsets = new HlslTreeNode[lanes];
+        var factors = new float[taps.Count, lanes];
+        for (int l = 0; l < lanes; l++)
+        {
+            // The base is what some tap reads bare, or what every tap adds to.
+            List<HlslTreeNode> candidates = [.. taps.SelectMany(tap => BaseCandidates(tap.Inputs[1 + l]))];
+            foreach (HlslTreeNode candidate in candidates)
+            {
+                var found = new (float Factor, HlslTreeNode Offset)?[taps.Count];
+                for (int t = 0; t < taps.Count; t++)
+                {
+                    found[t] = MovedFrom(taps[t].Inputs[1 + l], candidate);
+                }
+                List<HlslTreeNode> moved = [.. found.Where(f => f?.Offset != null).Select(f => f.Value.Offset)];
+                if (found.All(f => f != null)
+                    && moved.All(offset => NodeGrouper.AreNodesEquivalent(offset, moved.FirstOrDefault() ?? offset)))
+                {
+                    bases[l] = candidate;
+                    offsets[l] = moved.FirstOrDefault();
+                    for (int t = 0; t < taps.Count; t++)
+                    {
+                        factors[t, l] = found[t].Value.Factor;
+                    }
+                    break;
+                }
+            }
+            if (bases[l] == null)
+            {
+                return null;
+            }
+        }
+        if (GridOf(factors, taps.Count, lanes) is not var (axes, laneFactors, starts, counts))
+        {
+            return null;
+        }
+        TapLane[] tapLanes = [.. Enumerable.Range(0, lanes).Select(l => new TapLane(bases[l], offsets[l], axes[l], laneFactors[l]))];
+        HashSet<HlslTreeNode> iterations = HlslTreeNode.NewNodeSet();
+        iterations.UnionWith(taps);
+        // An iteration's own nodes are its coordinates: what every tap reads alike
+        // beside them (a compare value, the base, the offset) is named before the
+        // loop where it is work.
+        List<HlslTreeNode> shared = [.. first.Inputs.Where((input, i) => i == 0 || i > lanes),
+            .. bases, .. offsets.Where(offset => offset != null)];
+        List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves = [.. taps.Select(tap =>
+            shared.Select(leaf => (leaf, leaf)).ToList())];
+        return new UnrolledSum(top, chain, [.. taps.Cast<HlslTreeNode>()], leaves, [],
+            [.. terms.Where(t => !iterations.Contains(t))])
+        {
+            Grid = new TapGrid(first, tapLanes, starts, counts),
+        };
+    }
+
+    // Lanes of one grid: the same taps' other components, over the same counts.
+    private static bool IsSameGrid(UnrolledSum first, UnrolledSum lane)
+    {
+        if (lane.Grid is not TapGrid grid || !grid.Starts.SequenceEqual(first.Grid.Starts)
+            || !grid.Counts.SequenceEqual(first.Grid.Counts)
+            || !grid.Lanes.Select(l => l.Axis).SequenceEqual(first.Grid.Lanes.Select(l => l.Axis))
+            || lane.Iterations.Count != first.Iterations.Count)
+        {
+            return false;
+        }
+        return first.Iterations.All(tap => lane.Iterations.Count(other => ReferenceEquals(other, tap)
+            || HlslTreeNode.IsSameInstruction(other, tap)) == 1);
+    }
+
+    private static bool IsSameTap(TextureLoadOutputNode first, TextureLoadOutputNode tap, int lanes)
+    {
+        if (tap.GetType() != first.GetType() || tap.Inputs.Count != first.Inputs.Count
+            || tap.TextureCoordinateInputs.Count() != lanes || !HasSameOwnState(first, tap))
+        {
+            return false;
+        }
+        for (int i = 0; i < tap.Inputs.Count; i++)
+        {
+            if ((i == 0 || i > lanes) && !NodeGrouper.AreNodesEquivalent(first.Inputs[i], tap.Inputs[i]))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static IEnumerable<HlslTreeNode> BaseCandidates(HlslTreeNode lane)
+    {
+        yield return lane;
+        if (lane is AddOperation or SubtractOperation or MultiplyAddOperation)
+        {
+            foreach (HlslTreeNode input in lane.Inputs)
+            {
+                yield return input;
+            }
+        }
+    }
+
+    // The lane as its base moved by factor times offset; (0, null) for the base
+    // itself, null for anything else.
+    private static (float Factor, HlslTreeNode Offset)? MovedFrom(HlslTreeNode lane, HlslTreeNode laneBase)
+    {
+        if (NodeGrouper.AreNodesEquivalent(lane, laneBase))
+        {
+            return (0, null);
+        }
+        static (float, HlslTreeNode) Scaled(HlslTreeNode offset, float sign)
+        {
+            if (offset is MultiplyOperation product)
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    if (product.Inputs[i] is ConstantNode { Value: not 0 } factor && !float.IsNaN(factor.Value)
+                        && product.Inputs[1 - i] is not ConstantNode)
+                    {
+                        return (sign * factor.Value, product.Inputs[1 - i]);
+                    }
+                }
+            }
+            return (sign, offset);
+        }
+        switch (lane)
+        {
+            case AddOperation add when NodeGrouper.AreNodesEquivalent(add.Addend1, laneBase) && add.Addend2 is not ConstantNode:
+                return Scaled(add.Addend2, 1);
+            case AddOperation add when NodeGrouper.AreNodesEquivalent(add.Addend2, laneBase) && add.Addend1 is not ConstantNode:
+                return Scaled(add.Addend1, 1);
+            case SubtractOperation subtract when NodeGrouper.AreNodesEquivalent(subtract.Minuend, laneBase) && subtract.Subtrahend is not ConstantNode:
+                return Scaled(subtract.Subtrahend, -1);
+            case MultiplyAddOperation mad when NodeGrouper.AreNodesEquivalent(mad.Addend, laneBase):
+                if (mad.Factor1 is ConstantNode { Value: not 0 } k1 && !float.IsNaN(k1.Value) && mad.Factor2 is not ConstantNode)
+                {
+                    return (k1.Value, mad.Factor2);
+                }
+                if (mad.Factor2 is ConstantNode { Value: not 0 } k2 && !float.IsNaN(k2.Value) && mad.Factor1 is not ConstantNode)
+                {
+                    return (k2.Value, mad.Factor1);
+                }
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    // How the taps' factors make a grid: per lane its axis and factor, and per
+    // axis where it starts and how many it counts. One axis where every lane is
+    // a fixed multiple of one whole number running through a range; else two
+    // lanes of whole numbers covering a rectangle.
+    private static (int[] Axes, float[] Factors, int[] Starts, int[] Counts)? GridOf(float[,] factors, int taps, int lanes)
+    {
+        static bool IsWhole(float value) => value == MathF.Floor(value) && MathF.Abs(value) < 64;
+        int[] varying = [.. Enumerable.Range(0, lanes).Where(l => Enumerable.Range(0, taps).Any(t => factors[t, l] != 0))];
+        if (varying.Length == 0)
+        {
+            return null;
+        }
+        // One axis: steps along the first varying lane.
+        int lead = varying[0];
+        if (Enumerable.Range(0, taps).All(t => IsWhole(factors[t, lead])))
+        {
+            var laneFactors = new float[lanes];
+            bool fits = true;
+            foreach (int l in varying)
+            {
+                float? ratio = null;
+                for (int t = 0; t < taps && fits; t++)
+                {
+                    float step = factors[t, lead];
+                    if (step == 0)
+                    {
+                        fits = factors[t, l] == 0;
+                        continue;
+                    }
+                    float r = factors[t, l] / step;
+                    fits = ratio == null || ratio == r;
+                    ratio = r;
+                }
+                laneFactors[l] = ratio ?? 0;
+            }
+            int[] steps = [.. Enumerable.Range(0, taps).Select(t => (int)factors[t, lead]).Order()];
+            // Every other texel, `float2(2 * i, 0)`: a counter by the common step.
+            int stride = steps.Zip(steps.Skip(1)).Aggregate(0, (g, pair) => Gcd(g, pair.Second - pair.First));
+            if (fits && stride > 0 && steps[0] % stride == 0
+                && steps.Zip(steps.Skip(1)).All(pair => pair.Second == pair.First + stride))
+            {
+                return ([.. Enumerable.Range(0, lanes).Select(l => laneFactors[l] == 0 ? -1 : 0)],
+                    [.. laneFactors.Select(factor => factor * stride)], [steps[0] / stride], [taps]);
+            }
+        }
+        // Two axes: columns along the first varying lane, rows along the second.
+        if (varying.Length != 2
+            || !Enumerable.Range(0, taps).All(t => IsWhole(factors[t, varying[0]]) && IsWhole(factors[t, varying[1]])))
+        {
+            return null;
+        }
+        var points = new HashSet<(int, int)>(Enumerable.Range(0, taps)
+            .Select(t => ((int)factors[t, varying[0]], (int)factors[t, varying[1]])));
+        int x0 = points.Min(p => p.Item1), x1 = points.Max(p => p.Item1);
+        int y0 = points.Min(p => p.Item2), y1 = points.Max(p => p.Item2);
+        if (points.Count != taps || (x1 - x0 + 1) * (y1 - y0 + 1) != taps || x1 == x0 || y1 == y0)
+        {
+            return null;
+        }
+        int[] axes = [.. Enumerable.Range(0, lanes).Select(l => l == varying[0] ? 0 : l == varying[1] ? 1 : -1)];
+        float[] unit = [.. Enumerable.Range(0, lanes).Select(l => axes[l] == -1 ? 0f : 1f)];
+        return (axes, unit, [x0, y0], [x1 - x0 + 1, y1 - y0 + 1]);
+    }
+
+    // The offset register's component in line with an unmoved lane, from a
+    // moved lane whose base is in line with its base too: texel.y beside texel.x
+    // for uv.y beside uv.x. Null where there is none, as for `t.y` beside `t.x`
+    // in another order, which is no one vector anyway.
+    private HlslTreeNode UnmovedOffset(TapGrid grid, int lane)
+    {
+        HlslTreeNode unmovedBase = grid.Lanes[lane].Base;
+        for (int l = 0; l < grid.Lanes.Length; l++)
+        {
+            if (grid.Lanes[l].Offset is RegisterInputNode { RegisterComponentKey: var key }
+                && grid.Lanes[l].Base is IHasComponentIndex movedBase
+                && unmovedBase is IHasComponentIndex inLine
+                && inLine.ComponentIndex - movedBase.ComponentIndex == lane - l
+                && _templateMatcher.CanGroupComponents(grid.Lanes[l].Base, unmovedBase, allowMatrixColumn: false)
+                && key.ComponentIndex + lane - l is int component && component >= 0
+                && component < _registers.GetRegisterMaskedLength(key.RegisterKey))
+            {
+                return new RegisterInputNode(new RegisterComponentKey(key.RegisterKey, component));
+            }
+        }
+        return null;
+    }
+
+    private static int Gcd(int a, int b)
+    {
+        return b == 0 ? Math.Abs(a) : Gcd(b, a % b);
+    }
+
+    // The first tap taken at the counters' offset: each moved lane its base plus
+    // the counter times its factor times its offset.
+    private HlslTreeNode TapTerm(TapGrid grid, LoopCounterNode columns, LoopCounterNode rows)
+    {
+        TextureLoadOutputNode first = grid.First;
+        int lanes = grid.Lanes.Length;
+        var inputs = first.Inputs.ToList();
+        for (int l = 0; l < lanes; l++)
+        {
+            TapLane lane = grid.Lanes[l];
+            if (lane.Axis == -1)
+            {
+                // Beside a moved lane, moved by nothing: `uv.xy + float2(i, 0) *
+                // texel.xy` is one mad per two taps once fxc unrolls it, where a
+                // bare `uv.y` lane is a mov per tap.
+                inputs[1 + l] = UnmovedOffset(grid, l) is HlslTreeNode unmoved
+                    ? new AddOperation(lane.Base, new MultiplyOperation(new ConstantNode(0), unmoved))
+                    : lane.Base;
+                continue;
+            }
+            // An int counter in a float constructor: `float2(j, i) * texel`.
+            HlslTreeNode count = lane.Axis == 0 ? columns : rows;
+            if (lane.Factor != 1)
+            {
+                count = new MultiplyOperation(new ConstantNode(lane.Factor), count);
+            }
+            inputs[1 + l] = new AddOperation(lane.Base, new MultiplyOperation(count, lane.Offset));
+        }
+        return first.CloneReading(inputs);
+    }
+
     // Whether nothing but the sums reads a node inside an iteration. A reader no
     // statement reaches is one the templates replaced, and reads nothing.
     private bool IsClosed(List<UnrolledSum> lanes, IList<HlslTreeNode[]> registerGroups)
@@ -4485,6 +4780,10 @@ public class HlslAstWriter : HlslWriter
             return body;
         }
         loop.Counter = GetLoopVariableName(_loopDepth);
+        if (loop.Inner != null)
+        {
+            loop.Inner.Counter = GetLoopVariableName(_loopDepth + 1);
+        }
         string enclosingLoopVariable = _compiler.LoopVariableName;
         _compiler.LoopVariableName = loop.Counter;
         _loopDepth++;
@@ -4526,7 +4825,11 @@ public class HlslAstWriter : HlslWriter
         List<UnrolledSum> lanes = [.. variables.SelectMany(variable => variable)];
         TempVariableNode[] laneVariables = [.. variables.SelectMany(variable =>
             CreateTempVariables([.. variable.Select(lane => lane.Top)]))];
-        var loop = new RerolledLoop(lanes[0].Iterations.Count) { Bound = lanes[0].Bound };
+        TapGrid grid = lanes[0].Grid;
+        RerolledLoop inner = grid?.Counts.Length == 2 ? new RerolledLoop(grid.Counts[0]) { Start = grid.Starts[0] } : null;
+        var loop = grid == null
+            ? new RerolledLoop(lanes[0].Iterations.Count) { Bound = lanes[0].Bound }
+            : new RerolledLoop(grid.Counts[^1]) { Start = grid.Starts[^1], Inner = inner };
         var counter = new LoopCounterNode();
         // The term is the first iteration's operations copied, over reads indexed by
         // the counter; shared between lanes as the originals were.
@@ -4535,6 +4838,11 @@ public class HlslAstWriter : HlslWriter
         for (int c = 0; c < lanes.Count; c++)
         {
             UnrolledSum lane = lanes[c];
+            if (lane.Grid != null)
+            {
+                terms[c] = TapTerm(lane.Grid, new LoopCounterNode { Loop = inner ?? loop }, new LoopCounterNode { Loop = loop });
+                continue;
+            }
             foreach (int p in lane.Varying)
             {
                 var leaf = (RegisterInputNode)lane.Leaves[0][p].Leaf;

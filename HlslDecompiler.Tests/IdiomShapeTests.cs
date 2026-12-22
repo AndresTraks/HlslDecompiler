@@ -18,7 +18,7 @@ public class IdiomShapeTests
     public void MatrixRowsInAnotherOrderAreOneMultiply()
     {
         string hlsl = Decompile(Path.Combine("IdiomShapes", "ps_4_1", "matrix_rows_swapped.fxc"));
-        Assert.That(hlsl, Does.Contain("float4 t2 = mul(float4(i.texcoord, 1), cascadeTransform[t0]);"));
+        Assert.That(hlsl, Does.Contain("float4 t3 = mul(float4(i.texcoord, 1), cascadeTransform[t0]);"));
     }
 
     // fxc unrolls an early-out loop into `c0 || ((c1 || c0) && !c0)` for the first

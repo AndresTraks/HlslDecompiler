@@ -15,6 +15,17 @@ public class RerolledLoop
     public int Count { get; }
 
     /// <summary>
+    /// Where the counter starts: a kernel's taps run from -2, not from 0.
+    /// </summary>
+    public int Start { get; init; }
+
+    /// <summary>
+    /// The loop nested in this one, for a sum over a grid (a 3x3 kernel's rows
+    /// and columns); null for one loop.
+    /// </summary>
+    public RerolledLoop Inner { get; init; }
+
+    /// <summary>
     /// The uniform the loop runs up to, below Count, where fxc guarded each
     /// iteration; null for a loop of Count.
     /// </summary>

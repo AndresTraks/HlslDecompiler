@@ -22,14 +22,13 @@ float main(PS_IN i) : SV_Target
 	float2 t2 = float2(0.5, -0.5) * t1.xy + 0.5;
 	if (any(t2 < 0) || any(t2 > 1)) return 1;
 	float t3 = t1.z - bias;
-	float t4 = shadowMap.SampleCmpLevelZero(cmp, t2 + shadowTexel, t3).x;
-	float t5 = shadowMap.SampleCmpLevelZero(cmp, t2 - shadowTexel, t3).x;
-	float t6 = shadowMap.SampleCmpLevelZero(cmp, t2, t3).x;
-	float t7 = shadowMap.SampleCmpLevelZero(cmp, t2.xy + float2(-1, 0) * shadowTexel.xy, t3).x;
-	float t8 = shadowMap.SampleCmpLevelZero(cmp, t2.xy + float2(-1, 1) * shadowTexel.xy, t3).x;
-	float t9 = shadowMap.SampleCmpLevelZero(cmp, t2.xy + float2(0, -1) * shadowTexel.xy, t3).x;
-	float t10 = shadowMap.SampleCmpLevelZero(cmp, t2.xy + float2(0, 1) * shadowTexel.xy, t3).x;
-	float t11 = shadowMap.SampleCmpLevelZero(cmp, t2.xy + float2(1, -1) * shadowTexel.xy, t3).x;
-	float t12 = shadowMap.SampleCmpLevelZero(cmp, t2.xy + float2(1, 0) * shadowTexel.xy, t3).x;
-	return 0.111111112 * (t5 + t9 + t11 + t7 + t6 + t12 + t8 + t10 + t4);
+	float t4 = 0;
+	[unroll]
+	for (int i_ = -1; i_ < 2; i_++) {
+		[unroll]
+		for (int j = -1; j < 2; j++) {
+			t4 += shadowMap.SampleCmpLevelZero(cmp, float2(j, i_) * shadowTexel + t2, t3).x;
+		}
+	}
+	return 0.111111112 * t4;
 }

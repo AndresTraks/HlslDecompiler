@@ -4897,15 +4897,30 @@ public sealed class NodeCompiler
         {
             text.Append("[unroll]\r\n");
         }
-        string bound = loop.Bound == null ? loop.Count.ToString() : Compile(loop.Bound);
-        text.Append($"for (int {counter} = 0; {counter} < {bound}; {counter}++) {{\r\n");
+        string bound = loop.Bound == null ? (loop.Start + loop.Count).ToString(System.Globalization.CultureInfo.InvariantCulture) : Compile(loop.Bound);
+        string start = loop.Start.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        text.Append($"for (int {counter} = {start}; {counter} < {bound}; {counter}++) {{\r\n");
+        // A grid's columns, inside its rows.
+        string indent = "\t";
+        if (loop.Inner is RerolledLoop inner)
+        {
+            text.Append("\t[unroll]\r\n");
+            string innerStart = inner.Start.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string innerEnd = (inner.Start + inner.Count).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            text.Append($"\tfor (int {inner.Counter} = {innerStart}; {inner.Counter} < {innerEnd}; {inner.Counter}++) {{\r\n");
+            indent = "\t\t";
+        }
         foreach (string line in lines.SelectMany(line => line.Split("\r\n")))
         {
-            text.Append($"\t{line}\r\n");
+            text.Append($"{indent}{line}\r\n");
         }
         for (int v = 0; v < variables.Count; v++)
         {
-            text.Append($"\t{names[v]} += {terms[v]};\r\n");
+            text.Append($"{indent}{names[v]} += {terms[v]};\r\n");
+        }
+        if (loop.Inner != null)
+        {
+            text.Append("\t}\r\n");
         }
         text.Append('}');
         return text.ToString();
@@ -4915,9 +4930,9 @@ public sealed class NodeCompiler
     {
         var componentsWithIndices = components.Cast<IHasComponentIndex>();
 
-        if (first is LoopCounterNode)
+        if (first is LoopCounterNode counter)
         {
-            return LoopVariableName
+            return counter.Loop?.Counter ?? LoopVariableName
                 ?? throw new InvalidOperationException("aL used outside a counted loop");
         }
 

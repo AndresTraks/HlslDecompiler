@@ -422,6 +422,12 @@ public class NodeGrouper
             }
         }
 
+        // A grid's row and column counters are two values, not lanes of one.
+        if (node1 is LoopCounterNode counter1 && node2 is LoopCounterNode counter2)
+        {
+            return ReferenceEquals(counter1.Loop, counter2.Loop);
+        }
+
         if (node1 is IHasComponentIndex ||
             node1 is GroupNode ||
             node1 is Operation)
@@ -877,6 +883,12 @@ public class NodeGrouper
         if (node1 is MatrixRowNode row1 && node2 is MatrixRowNode row2 && row1.Register != row2.Register)
         {
             return false;
+        }
+
+        // Nor has a counter: a grid's row and column counters are two values.
+        if (node1 is LoopCounterNode counter1 && node2 is LoopCounterNode counter2)
+        {
+            return ReferenceEquals(counter1.Loop, counter2.Loop);
         }
 
         // A variable has no inputs, so the generic rule would call any two equal.

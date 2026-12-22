@@ -1121,7 +1121,11 @@ public class StatementFinalizer
                             // Of no type itself, a register an earlier integer used
                             // would type it: a fraction, here or joined, is a float
                             // (`t = 0` / `t = 0.25` after a loop counter).
-                            ?? (IsFraction(tempValue) || JoinsAFraction(tempUsages) ? false : null);
+                            ?? (IsFraction(tempValue) || JoinsAFraction(tempUsages) ? false : (bool?)null)
+                            // Else what the values it is joined with make: a float
+                            // `best = 0` beside int indices, all from one `mov r1,
+                            // l(0, -1, -1, 0)`, later takes a float texel.
+                            ?? JoinedMadeType(tempUsages);
                     bool? isUnsignedValue = ValueTypes.IsUnsignedValue(tempValue);
                     bool isInteger = isIntegerValue
                         ?? (_integerOperandAnalysis?.IsIntegerRegister(newAssignment.Key) == true);
@@ -2995,6 +2999,35 @@ public class StatementFinalizer
             foreach (HlslTreeNode reader in phi.Outputs)
             {
                 pending.Push(reader);
+            }
+        }
+        return types.Count == 1 ? types.Single() : null;
+    }
+
+    // The one type the values joined with these readers' joins are made as, through
+    // copies; null if none says or they disagree.
+    private static bool? JoinedMadeType(IEnumerable<HlslTreeNode> readers)
+    {
+        HashSet<HlslTreeNode> seen = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>(readers.OfType<PhiNode>());
+        var types = new HashSet<bool>();
+        while (pending.Count != 0)
+        {
+            HlslTreeNode joined = pending.Pop();
+            if (!seen.Add(joined))
+            {
+                continue;
+            }
+            foreach (HlslTreeNode node in joined.Inputs.Concat(joined.Outputs))
+            {
+                if (node is PhiNode or MoveOperation)
+                {
+                    pending.Push(node);
+                }
+                else if (node is not ConstantNode && ValueTypes.ComputesInIntegers(node) is bool type)
+                {
+                    types.Add(type);
+                }
             }
         }
         return types.Count == 1 ? types.Single() : null;

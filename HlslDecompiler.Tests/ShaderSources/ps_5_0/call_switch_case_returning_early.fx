@@ -7,7 +7,7 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	int4 t0;
-	float t1;
+	int t1;
 	float4 t2;
 	switch (i.mode.x) {
 		case 0:

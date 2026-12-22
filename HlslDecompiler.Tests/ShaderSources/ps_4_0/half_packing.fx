@@ -8,7 +8,7 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 	float2 t0 = source.Sample(samp, texcoord).xy;
 	int2 t1 = asint(t0 * packing.x);
 	int2 t2 = int2(asint(t0.x * packing.x), t1.y);
-	int4 t3 = int4(t2.y & int2(8388607, 2147483647), t1.x & int2(8388607, 2147483647));
+	int4 t3 = int4(t2.y, t2.y, t1.x, t1.x) & int4(8388607, 2147483647, 8388607, 2147483647);
 	int2 t4 = 113 - int2(((uint)t2.y >> 23) & 255, ((uint)t1.x >> 23) & 255);
 	int t5 = ((((t2.y & 2139095040) == 2139095040 ? t3.x ? ((t2.y | (((uint)t2.y >> 3) | ((uint)t2.y >> 13))) & 1023) + 31744 : 31744 : (uint)t3.y > 1207951360 ? 31743 : (uint)t3.y < 947912704 ? (t4.x < 24 ? (uint)t3.x + 8388608 >> t4.x : 0) >> 13 : (uint)t3.y - 939524096 >> 13) & 32767) + (((uint)t2.y >> 16) & 32768)) * 65536;
 	int t6 = (uint)t5 >> 16;

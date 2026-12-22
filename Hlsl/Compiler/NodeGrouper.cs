@@ -442,9 +442,16 @@ public class NodeGrouper
         {
             if (node1.Inputs.Count == node2.Inputs.Count)
             {
+                // Lanes of one integer instruction where a lane reads a variable
+                // beside the other's value (`int2(i % 18, row)`, the row named for a
+                // store) are still one op: fxc moved the variable into the lane.
+                bool oneInstruction = HlslTreeNode.IsSameInstruction(node1, node2) && node1 is Operation
+                    && ValueTypes.ComputesInIntegers(node1) == true;
                 for (int i = 0; i < node1.Inputs.Count; i++)
                 {
-                    if (!CanGroupComponents(node1.Inputs[i], node2.Inputs[i]))
+                    if (!CanGroupComponents(node1.Inputs[i], node2.Inputs[i])
+                        && !(oneInstruction && node1.Inputs[i] is not ConstantNode && node2.Inputs[i] is not ConstantNode
+                            && (node1.Inputs[i] is TempVariableNode || node2.Inputs[i] is TempVariableNode)))
                     {
                         return false;
                     }

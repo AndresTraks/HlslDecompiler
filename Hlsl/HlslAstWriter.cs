@@ -5421,6 +5421,21 @@ public class HlslAstWriter : HlslWriter
                 new StatementVisitor(_functionStatements).Visit(statement =>
                 {
                     statement.ReplaceHeldNode(alias, lane);
+                    // Or inside what they hold: a mad the template matcher took as an
+                    // add still reads the variable, but no longer as its reader, and a
+                    // later store reduces it again (`particlesOut[t2] = float4(dt *
+                    // gravity + t3, t1)` with t3 declared nowhere).
+                    foreach (HlslTreeNode node in Reachable(statement.HeldNodes.Where(held => held != null)).ToList())
+                    {
+                        for (int i = 0; i < node.Inputs.Count; i++)
+                        {
+                            if (ReferenceEquals(node.Inputs[i], alias))
+                            {
+                                node.Inputs[i] = lane;
+                                lane.Outputs.Add(node);
+                            }
+                        }
+                    }
                     foreach (var map in new[] { statement.Inputs, statement.Outputs })
                     {
                         foreach (RegisterComponentKey key in map.Where(e => ReferenceEquals(e.Value, alias))

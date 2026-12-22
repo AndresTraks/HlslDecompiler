@@ -1827,7 +1827,7 @@ public class HlslAstWriter : HlslWriter
             {
                 string dword = _compiler.CompileGroupSharedDword(compiledDestination, compiledAddress,
                     byteOffset, storeStructured.ElementByteOffset, storeStructured.Components[i]);
-                WriteLine($"{dword} = {CompileStoredValue([storedValues[i]], sharedIntegers)};");
+                WriteStore(dword, [storedValues[i]], v => CompileStoredValue(v, sharedIntegers));
             }
             return;
         }
@@ -1842,7 +1842,8 @@ public class HlslAstWriter : HlslWriter
             {
                 compiledValue = CompileRawStoredValue(storedValues);
             }
-            WriteLine($"{_registers.GroupSharedElementReference(destinationKey, compiledDestination, compiledAddress)} = {compiledValue};");
+            WriteStore(_registers.GroupSharedElementReference(destinationKey, compiledDestination, compiledAddress),
+                storedValues, v => storesIntegers ? _compiler.CompileAsInteger(v) : CompileRawStoredValue(v));
             return;
         }
         if (storeStructured.IsRaw)
@@ -1871,7 +1872,7 @@ public class HlslAstWriter : HlslWriter
         if (_compiler.CompileDynamicMember(bufferKey, $"{compiledDestination}[{compiledAddress}]",
             byteOffset, storeStructured.MemberByteOffset, storeStructured.Components) is string dynamicMember)
         {
-            WriteLine($"{dynamicMember} = {compiledValue};");
+            WriteStore(dynamicMember, storedValues, v => CompileStoredValue(v, holdsIntegers, holdsUnsigned));
             return;
         }
         IList<(string Name, int[] Values)> runs = _registers.FindStructuredMemberRuns(
@@ -1888,10 +1889,9 @@ public class HlslAstWriter : HlslWriter
                     : _registers.IsIntegerStructuredMember(bufferKey,
                         storeStructured.ElementByteOffset + storeStructured.Components[values[0]] * 4);
                 HlslTreeNode[] runValues = [.. values.Select(v => storedValues[v])];
-                string run = storesIntegers
-                    ? _compiler.CompileAsInteger(runValues)
-                    : CompileStoredValue(runValues, memberHoldsIntegers);
-                WriteLine($"{name} = {run};");
+                WriteStore(name, runValues, v => storesIntegers
+                    ? _compiler.CompileAsInteger(v)
+                    : CompileStoredValue(v, memberHoldsIntegers));
             }
             return;
         }
@@ -1902,7 +1902,32 @@ public class HlslAstWriter : HlslWriter
                 storeStructured.ElementByteOffset, storeStructured.Components)
             + _registers.StructuredVectorStoreMask(bufferKey,
                 storeStructured.ElementByteOffset, storeStructured.Components);
-        WriteLine($"{compiledDestination}[{compiledAddress}]{sharedMember} = {compiledValue};");
+        WriteStore($"{compiledDestination}[{compiledAddress}]{sharedMember}", storedValues,
+            v => CompileStoredValue(v, holdsIntegers, holdsUnsigned));
+    }
+
+    /// <summary>
+    /// `g0[i] += v` for `g0[i] = v + g0[i]`: a lone add (or a subtract's first
+    /// operand) reading back the element stored to, which compiles to the same text.
+    /// The read is evaluated before the store either way.
+    /// </summary>
+    private void WriteStore(string target, HlslTreeNode[] values, Func<HlslTreeNode[], string> compile)
+    {
+        if (values.Length == 1 && values[0] is AddOperation or SubtractOperation)
+        {
+            HlslTreeNode value = values[0];
+            int[] candidates = value is AddOperation ? new[] { 0, 1 } : new[] { 0 };
+            foreach (int own in candidates)
+            {
+                if (compile([value.Inputs[own]]) == target)
+                {
+                    string op = value is AddOperation ? "+" : "-";
+                    WriteLine($"{target} {op}= {compile([value.Inputs[1 - own]])};");
+                    return;
+                }
+            }
+        }
+        WriteLine($"{target} = {compile(values)};");
     }
 
     /// <summary>

@@ -21,27 +21,27 @@ void main(CS_IN i)
 	}
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupindex < 32) {
-		g0[i.sv_groupindex] = g0[i.sv_groupindex + 32] + g0[i.sv_groupindex];
+		g0[i.sv_groupindex] += g0[i.sv_groupindex + 32];
 	}
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupindex < 16) {
-		g0[i.sv_groupindex] = g0[i.sv_groupindex + 16] + g0[i.sv_groupindex];
+		g0[i.sv_groupindex] += g0[i.sv_groupindex + 16];
 	}
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupindex < 8) {
-		g0[i.sv_groupindex] = g0[i.sv_groupindex + 8] + g0[i.sv_groupindex];
+		g0[i.sv_groupindex] += g0[i.sv_groupindex + 8];
 	}
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupindex < 4) {
-		g0[i.sv_groupindex] = g0[i.sv_groupindex + 4] + g0[i.sv_groupindex];
+		g0[i.sv_groupindex] += g0[i.sv_groupindex + 4];
 	}
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupindex < 2) {
-		g0[i.sv_groupindex] = g0[i.sv_groupindex + 2] + g0[i.sv_groupindex];
+		g0[i.sv_groupindex] += g0[i.sv_groupindex + 2];
 	}
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupindex < 1) {
-		g0[0] = g0[0] + g0[1];
+		g0[0] += g0[1];
 	}
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupindex == 0) {

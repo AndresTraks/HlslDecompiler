@@ -30,8 +30,8 @@ void main(CS_IN i)
 	for (uint t2 = 32; t2 > 0; t2 = t2 >> 1) {
 		if (i.sv_groupindex < t2) {
 			uint t3 = t2 + i.sv_groupindex;
-			g1[i.sv_groupindex] = g1[i.sv_groupindex] + g1[t3];
-			g0[i.sv_groupindex] = g0[i.sv_groupindex] + g0[t3];
+			g1[i.sv_groupindex] += g1[t3];
+			g0[i.sv_groupindex] += g0[t3];
 		}
 		GroupMemoryBarrierWithGroupSync();
 	}

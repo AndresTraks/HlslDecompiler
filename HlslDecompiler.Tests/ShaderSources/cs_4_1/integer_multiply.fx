@@ -12,6 +12,6 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	uint t0 = sv_dispatchthreadid.x * stride;
 	uint t1 = t0 + stride;
 	if (t1 < n) {
-		data[t1] = data[t0] + data[t1];
+		data[t1] += data[t0];
 	}
 }

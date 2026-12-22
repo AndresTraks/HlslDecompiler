@@ -5144,12 +5144,27 @@ public class HlslAstWriter : HlslWriter
     {
         HashSet<HlslTreeNode> readers = HlslTreeNode.NewNodeSet();
         readers.UnionWith(written.NewValueReaders);
-        foreach ((HlslTreeNode reduced, HlslTreeNode result) in _templateMatcher.Replacements)
+        // Until nothing more: a reduction reading a reader's result reads the new
+        // value too. A dot built lane by lane, `dot(xy) + z * c` and then that plus
+        // the w lane, is two reductions, and the first's result is an input of
+        // the second, not one of the recorded readers.
+        var done = new HashSet<HlslTreeNode>(ReferenceEqualityComparer.Instance);
+        bool grew = true;
+        while (grew)
         {
-            if (written.NewValueReaders.Contains(reduced) || reduced.Inputs.Any(written.NewValueReaders.Contains))
+            grew = false;
+            foreach ((HlslTreeNode reduced, HlslTreeNode result) in _templateMatcher.Replacements)
             {
+                if (done.Contains(reduced)
+                    || !(readers.Contains(reduced) || reduced.Inputs.Any(readers.Contains)))
+                {
+                    continue;
+                }
+                done.Add(reduced);
+                grew = true;
                 HlslTreeNode current = _templateMatcher.Current(result);
                 readers.Add(current);
+                readers.Add(result);
                 // Folded into the variable itself (`t + 0`): its readers read the
                 // new value now.
                 if (ReferenceEquals(current, written.TempVariable))

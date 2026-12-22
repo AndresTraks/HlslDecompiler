@@ -790,6 +790,7 @@ public class DecompileDxbcTests
     [TestCase("vs_5_0", "wave_sums_with_subtracted_normal")]
     [TestCase("ps_5_0", "lights_subtracted_from_base")]
     [TestCase("ps_5_0", "terrain_splat_weights_normalized")]
+    [TestCase("ps_5_0", "ray_march_projects_stepped_position")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

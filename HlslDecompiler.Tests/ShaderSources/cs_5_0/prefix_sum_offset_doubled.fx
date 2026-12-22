@@ -20,7 +20,7 @@ void main(CS_IN i)
 	g0[t2] = input[t3];
 	uint t4 = t0 + 2;
 	uint t5 = 1;
-	for (uint t6 = 128; t6 > 0; t6 = t6 >> 1) {
+	for (uint t6 = 128; t6 > 0; t6 >>= 1) {
 		GroupMemoryBarrierWithGroupSync();
 		if (i.sv_groupthreadid.x < t6) {
 			uint t7 = t4 * t5 - 1;

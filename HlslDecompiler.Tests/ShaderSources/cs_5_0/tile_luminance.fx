@@ -27,7 +27,7 @@ void main(CS_IN i)
 	g1[i.sv_groupindex] = t1;
 	g0[i.sv_groupindex] = threshold < t1 ? 1 : 0;
 	GroupMemoryBarrierWithGroupSync();
-	for (uint t2 = 32; t2 > 0; t2 = t2 >> 1) {
+	for (uint t2 = 32; t2 > 0; t2 >>= 1) {
 		if (i.sv_groupindex < t2) {
 			uint t3 = t2 + i.sv_groupindex;
 			g1[i.sv_groupindex] += g1[t3];

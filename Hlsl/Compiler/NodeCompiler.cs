@@ -4446,6 +4446,11 @@ public sealed class NodeCompiler
                 ShiftLeftOperation { Amount: ConstantNode { IntegerValue: int amount } } shift
                     when IsOwn(shift.Value) && IsWrittenAsMultiply([shift])
                     => ("*", new ConstantNode(1 << amount)),
+                ShiftLeftOperation shift when IsOwn(shift.Value) && variable.IsInteger
+                    && !IsWrittenAsMultiply([shift]) => ("<<", shift.Amount),
+                // HLSL fills from the variable's type: only a shift of that kind.
+                ShiftRightOperation shift when IsOwn(shift.Value) && variable.IsInteger
+                    && variable.IsUnsigned == shift.IsUnsigned => (">>", shift.Amount),
                 _ => (null, null),
             };
             if (laneOp == null || op != null && op != laneOp
@@ -5340,7 +5345,7 @@ public sealed class NodeCompiler
                     && CompoundAssignment(components.Cast<TempAssignmentNode>().ToList()) is var (op, operands))
                 {
                     string operand = Compile(operands);
-                    return operands.Count == 1 && operand == "1"
+                    return operands.Count == 1 && operand == "1" && op is "+" or "-"
                         ? $"{variableCompiled}{op}{op};"
                         : $"{variableCompiled} {op}= {operand};";
                 }

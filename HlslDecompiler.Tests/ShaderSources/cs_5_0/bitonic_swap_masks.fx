@@ -20,7 +20,7 @@ void main(CS_IN i)
 	g0[i.sv_groupindex] = data[i.sv_dispatchthreadid.x];
 	GroupMemoryBarrierWithGroupSync();
 	bool t0 = (i.sv_dispatchthreadid.x & levelMask) == 0;
-	for (uint t1 = level >> 1; t1 > 0; t1 = t1 >> 1) {
+	for (uint t1 = level >> 1; t1 > 0; t1 >>= 1) {
 		uint t2 = g0[i.sv_groupindex].x;
 		uint t3 = g0[i.sv_groupindex].y;
 		uint t4 = g0[t1 ^ i.sv_groupindex].x;

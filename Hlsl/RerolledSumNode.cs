@@ -72,6 +72,11 @@ public class RerolledSumNode : HlslTreeNode
 
     public RerolledLoop Loop { get; }
 
+    /// <summary>
+    /// The loop subtracts the term, `n -= ...`, as fxc's `-a - b - c`.
+    /// </summary>
+    public bool Subtracted { get; init; }
+
     public override string ToString()
     {
         return $"reroll({InitialValue}, {Term} x {Loop.Count})";

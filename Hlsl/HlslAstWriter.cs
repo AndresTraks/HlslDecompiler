@@ -3831,6 +3831,9 @@ public class HlslAstWriter : HlslWriter
 
         // A sum of one sample at offsets on a grid, null for iterations over arrays.
         public TapGrid Grid { get; init; }
+
+        // Every iteration subtracted, `n.xz -= ...`: the loop subtracts its term.
+        public bool Subtracted { get; init; }
     }
 
     // A tap's coordinate lane: its base, moved by Factor times a counter times
@@ -3885,7 +3888,7 @@ public class HlslAstWriter : HlslWriter
             // A variable per group and depth, of at most four lanes, all in one
             // loop: what their iterations share is computed once.
             assignments.AddRange(Reroll([.. lanes
-                .GroupBy(lane => origins[lane])
+                .GroupBy(lane => (origins[lane], lane.Subtracted))
                 .SelectMany(variable => variable.Chunk(4))
                 .Select(chunk => chunk.ToList())], registerGroups));
         }
@@ -3908,7 +3911,7 @@ public class HlslAstWriter : HlslWriter
                 {
                     continue;
                 }
-                if ((node is AddOperation && !inChain ? TryUnrolledSum(node)
+                if ((node is AddOperation or SubtractOperation && !inChain ? TryUnrolledSum(node)
                     : node is CompareOperation ? TryGuardedSum(node) : null) is UnrolledSum sum)
                 {
                     sums.Add((sum, depth));
@@ -3922,7 +3925,11 @@ public class HlslAstWriter : HlslWriter
                 }
                 foreach (HlslTreeNode input in node.Inputs.Reverse())
                 {
-                    stack.Push((input, node is AddOperation && input is AddOperation && input.Outputs.Count == 1, depth));
+                    // A signed chain's subtracts and negations are in it; an add under
+                    // a subtract is still tried as a sum of its own.
+                    stack.Push((input, input.Outputs.Count == 1
+                        && (node is AddOperation && input is AddOperation
+                            || node is SubtractOperation or NegateOperation && input is SubtractOperation or NegateOperation), depth));
                 }
             }
         }
@@ -3952,25 +3959,52 @@ public class HlslAstWriter : HlslWriter
 
     private UnrolledSum TryUnrolledSum(HlslTreeNode top)
     {
+        return TryUnrolledSum(top, signed: false) ?? TryUnrolledSum(top, signed: true);
+    }
+
+    /// <summary>
+    /// With <paramref name="signed"/>, through subtracts and negations too: `n.xz
+    /// -= cos(phase) * w.xy` per wave is `-a - b - c`, a sum whose iterations are
+    /// all subtracted. What is no iteration must then be added.
+    /// </summary>
+    private UnrolledSum TryUnrolledSum(HlslTreeNode top, bool signed)
+    {
         var chain = new List<HlslTreeNode>();
         var terms = new List<HlslTreeNode>();
-        var stack = new Stack<HlslTreeNode>();
-        stack.Push(top);
+        HashSet<HlslTreeNode> negative = HlslTreeNode.NewNodeSet();
+        var stack = new Stack<(HlslTreeNode Node, bool Negative)>();
+        stack.Push((top, false));
         while (stack.Count != 0)
         {
-            HlslTreeNode node = stack.Pop();
-            if (node is AddOperation && (ReferenceEquals(node, top) || node.Outputs.Count == 1))
+            (HlslTreeNode node, bool negated) = stack.Pop();
+            bool linked = ReferenceEquals(node, top) || node.Outputs.Count == 1;
+            if (node is AddOperation && linked)
             {
                 chain.Add(node);
-                stack.Push(node.Inputs[1]);
-                stack.Push(node.Inputs[0]);
+                stack.Push((node.Inputs[1], negated));
+                stack.Push((node.Inputs[0], negated));
+            }
+            else if (signed && node is SubtractOperation subtract && linked)
+            {
+                chain.Add(node);
+                stack.Push((subtract.Subtrahend, !negated));
+                stack.Push((subtract.Minuend, negated));
+            }
+            else if (signed && node is NegateOperation negate && !ReferenceEquals(node, top) && linked)
+            {
+                chain.Add(node);
+                stack.Push((negate.Value, !negated));
             }
             else
             {
                 terms.Add(node);
+                if (negated)
+                {
+                    negative.Add(node);
+                }
             }
         }
-        if (terms.Count < RerollMinimumCount)
+        if (terms.Count < RerollMinimumCount || signed && negative.Count == 0 && !terms.Any(term => term.Inputs.Any(input => input is NegateOperation)))
         {
             return null;
         }
@@ -3978,7 +4012,12 @@ public class HlslAstWriter : HlslWriter
         var classes = new List<List<HlslTreeNode>>();
         foreach (HlslTreeNode term in terms)
         {
-            List<HlslTreeNode> alike = classes.FirstOrDefault(c => MatchIteration(c[0], term, []));
+            // Signed, alike and adding with the same sign: its own sign, flipped by
+            // each negation only one of the two has.
+            List<HlslTreeNode> alike = classes.FirstOrDefault(c => !signed
+                ? MatchIteration(c[0], term, [])
+                : new Negations() is var negations && MatchIteration(c[0], term, [], negations)
+                    && (negative.Contains(term) ^ negations.Count % 2 == 1) == negative.Contains(c[0]));
             if (alike != null)
             {
                 alike.Add(term);
@@ -3990,13 +4029,18 @@ public class HlslAstWriter : HlslWriter
         }
         List<HlslTreeNode> members = classes.OrderByDescending(c => c.Count).First();
         if (members.Count < RerollMinimumCount
-            || PairLeaves(members) is not var (leaves, varying))
+            || PairLeaves(members, signed) is not var (leaves, varying))
         {
-            return TryTapGrid(top, chain, terms);
+            return signed ? null : TryTapGrid(top, chain, terms);
+        }
+        // Signed: what is no iteration is added.
+        if (signed && terms.Any(term => negative.Contains(term) && !members.Contains(term)))
+        {
+            return null;
         }
         // In counter order, then paired again against the first iteration.
         members = [.. Enumerable.Range(0, members.Count).OrderBy(m => Position(leaves[m][varying[0]].Leaf)).Select(m => members[m])];
-        if (PairLeaves(members) is not var (ordered, orderedVarying)
+        if (PairLeaves(members, signed) is not var (ordered, orderedVarying)
             || !orderedVarying.SequenceEqual(varying))
         {
             return null;
@@ -4007,8 +4051,12 @@ public class HlslAstWriter : HlslWriter
         }
         HashSet<HlslTreeNode> iterations = HlslTreeNode.NewNodeSet();
         iterations.UnionWith(members);
+        // The loop takes the first iteration's term as it is, so its sign.
         return new UnrolledSum(top, chain, members, ordered, varying,
-            [.. terms.Where(t => !iterations.Contains(t))]);
+            [.. terms.Where(t => !iterations.Contains(t))])
+        {
+            Subtracted = negative.Contains(members[0]),
+        };
     }
 
     // Whether the iterations read an array in turn, which makes them a loop (also
@@ -4280,13 +4328,13 @@ public class HlslAstWriter : HlslWriter
     /// share is one leaf for each.
     /// </summary>
     private static (List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> Leaves, List<int> Varying)? PairLeaves(
-        List<HlslTreeNode> members)
+        List<HlslTreeNode> members, bool signed = false)
     {
         var leaves = new List<List<(HlslTreeNode First, HlslTreeNode Leaf)>>();
         for (int k = 1; k < members.Count; k++)
         {
             var pairs = new List<(HlslTreeNode, HlslTreeNode)>();
-            if (!MatchIteration(members[0], members[k], pairs)
+            if (!MatchIteration(members[0], members[k], pairs, signed ? new Negations() : null)
                 || leaves.Count != 0 && pairs.Count != leaves[0].Count)
             {
                 return null;
@@ -4317,12 +4365,26 @@ public class HlslAstWriter : HlslWriter
     /// the first's order; a commutative operation may have its operands swapped
     /// (fxc picks an order per instruction).
     /// </summary>
-    private static bool MatchIteration(HlslTreeNode a, HlslTreeNode b, List<(HlslTreeNode, HlslTreeNode)> leaves)
+    private static bool MatchIteration(HlslTreeNode a, HlslTreeNode b, List<(HlslTreeNode, HlslTreeNode)> leaves,
+        Negations negations = null)
     {
         if (ReferenceEquals(a, b))
         {
             leaves.Add((a, b));
             return true;
+        }
+        // A signed sum's iterations may differ by a negation fxc folded into one
+        // of them (`cos(p) * -w` beside `- cos(p) * w`), counted to sign it.
+        if (negations != null && (a is NegateOperation) != (b is NegateOperation))
+        {
+            int count = negations.Count++;
+            if (MatchIteration(a is NegateOperation negatedA ? negatedA.Value : a,
+                b is NegateOperation negatedB ? negatedB.Value : b, leaves, negations))
+            {
+                return true;
+            }
+            negations.Count = count;
+            return false;
         }
         if (a is RegisterInputNode ra && b is RegisterInputNode rb)
         {
@@ -4353,24 +4415,39 @@ public class HlslAstWriter : HlslWriter
             return false;
         }
         int mark = leaves.Count;
+        int negationMark = negations?.Count ?? 0;
         bool inOrder = true;
         for (int i = 0; i < a.Inputs.Count && inOrder; i++)
         {
-            inOrder = MatchIteration(a.Inputs[i], b.Inputs[i], leaves);
+            inOrder = MatchIteration(a.Inputs[i], b.Inputs[i], leaves, negations);
         }
         if (inOrder)
         {
             return true;
         }
         leaves.RemoveRange(mark, leaves.Count - mark);
+        if (negations != null)
+        {
+            negations.Count = negationMark;
+        }
         if (a.Inputs.Count == 2 && a is AddOperation or MultiplyOperation or MinimumOperation or MaximumOperation
-            && MatchIteration(a.Inputs[0], b.Inputs[1], leaves)
-            && MatchIteration(a.Inputs[1], b.Inputs[0], leaves))
+            && MatchIteration(a.Inputs[0], b.Inputs[1], leaves, negations)
+            && MatchIteration(a.Inputs[1], b.Inputs[0], leaves, negations))
         {
             return true;
         }
         leaves.RemoveRange(mark, leaves.Count - mark);
+        if (negations != null)
+        {
+            negations.Count = negationMark;
+        }
         return false;
+    }
+
+    // Negations skipped matching two iterations.
+    private sealed class Negations
+    {
+        public int Count { get; set; }
     }
 
     // Static, and the decompiler runs on several threads at once (the tests do):
@@ -4835,6 +4912,8 @@ public class HlslAstWriter : HlslWriter
         // the counter; shared between lanes as the originals were.
         var copies = new Dictionary<HlslTreeNode, HlslTreeNode>(ReferenceEqualityComparer.Instance);
         var terms = new HlslTreeNode[lanes.Count];
+        var subtracted = new bool[lanes.Count];
+        var unsigned = new HlslTreeNode[lanes.Count];
         for (int c = 0; c < lanes.Count; c++)
         {
             UnrolledSum lane = lanes[c];
@@ -4873,6 +4952,38 @@ public class HlslAstWriter : HlslWriter
                 return copy;
             }
             terms[c] = Copy(lane.Iterations[0]);
+            unsigned[c] = terms[c];
+            subtracted[c] = lane.Subtracted;
+            // `t -= a * b`, not `t += -a * b`: a negation on top of the term, or
+            // on a factor of it, turns the add into a subtract.
+            if (terms[c] is NegateOperation { Value: HlslTreeNode negated })
+            {
+                terms[c] = negated;
+                subtracted[c] = !subtracted[c];
+            }
+            else if (terms[c] is MultiplyOperation product
+                && product.Inputs.Count(input => input is NegateOperation) == 1)
+            {
+                terms[c] = new MultiplyOperation(
+                    product.Factor1 is NegateOperation first ? first.Value : product.Factor1,
+                    product.Factor2 is NegateOperation second ? second.Value : product.Factor2);
+                subtracted[c] = !subtracted[c];
+            }
+        }
+        // A variable's lanes are written with one sign: unflipped unless all flip.
+        int offset = 0;
+        foreach (List<UnrolledSum> variable in variables)
+        {
+            IEnumerable<int> range = Enumerable.Range(offset, variable.Count);
+            if (range.Any(c => subtracted[c] != subtracted[offset]))
+            {
+                foreach (int c in range)
+                {
+                    terms[c] = unsigned[c];
+                    subtracted[c] = lanes[c].Subtracted;
+                }
+            }
+            offset += variable.Count;
         }
         // What every iteration reads alike and fxc computed once (a normalized
         // view vector, a world position) is named before the loop, not computed
@@ -4972,7 +5083,10 @@ public class HlslAstWriter : HlslWriter
                     input.Outputs.Remove(node);
                 }
             }
-            assignment[c] = new TempAssignmentNode(variable, new RerolledSumNode(initialValue, terms[c], loop, invariants));
+            assignment[c] = new TempAssignmentNode(variable, new RerolledSumNode(initialValue, terms[c], loop, invariants)
+            {
+                Subtracted = subtracted[c],
+            });
         }
         groups.Add(assignment);
         return groups;

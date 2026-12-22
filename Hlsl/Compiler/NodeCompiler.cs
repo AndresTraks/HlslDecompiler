@@ -4916,7 +4916,8 @@ public sealed class NodeCompiler
         }
         for (int v = 0; v < variables.Count; v++)
         {
-            text.Append($"{indent}{names[v]} += {terms[v]};\r\n");
+            string update = ((RerolledSumNode)variables[v][0].Value).Subtracted ? "-=" : "+=";
+            text.Append($"{indent}{names[v]} {update} {terms[v]};\r\n");
         }
         if (loop.Inner != null)
         {

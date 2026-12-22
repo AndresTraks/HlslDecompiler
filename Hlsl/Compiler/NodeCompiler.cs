@@ -655,6 +655,10 @@ public sealed class NodeCompiler
                 {
                     return productWithOne;
                 }
+                if (TryCompileOffsetVector(components) is string offset)
+                {
+                    return offset;
+                }
                 return CompileVectorConstructor(components, componentGroups);
             }
 
@@ -921,6 +925,59 @@ public sealed class NodeCompiler
     /// negation or a constant into it. The first component must be a product, so
     /// the parent brackets it as one.
     /// </summary>
+    /// <summary>
+    /// Lanes of one vector each moved by one scalar, forwards, backwards or not
+    /// at all: `float4(v.x - s, v.y + s, v.zw)` is `v + float4(-s, s, 0, 0)`, the
+    /// one mad fxc made of it (`mad r, s, c(-1, 1, 0, 0), v`); as a constructor
+    /// it costs a mov per lane group.
+    /// </summary>
+    private string TryCompileOffsetVector(List<HlslTreeNode> components)
+    {
+        HlslTreeNode scalar = null;
+        var bases = new List<HlslTreeNode>();
+        var signs = new List<int>();
+        foreach (HlslTreeNode component in components)
+        {
+            (HlslTreeNode value, HlslTreeNode moved, int sign) = component switch
+            {
+                SubtractOperation subtract => (subtract.Minuend, subtract.Subtrahend, -1),
+                AddOperation add when scalar != null && NodeGrouper.AreNodesEquivalent(add.Addend1, scalar)
+                    => (add.Addend2, add.Addend1, 1),
+                AddOperation add when add.Addend1 is RegisterInputNode => (add.Addend1, add.Addend2, 1),
+                AddOperation add => (add.Addend2, add.Addend1, 1),
+                _ => (component, null, 0),
+            };
+            if (moved != null)
+            {
+                if (moved is not RegisterInputNode
+                    || scalar != null && !NodeGrouper.AreNodesEquivalent(moved, scalar))
+                {
+                    return null;
+                }
+                scalar ??= moved;
+            }
+            if (value is not RegisterInputNode)
+            {
+                return null;
+            }
+            bases.Add(value);
+            signs.Add(sign);
+        }
+        if (scalar == null || signs.Distinct().Count() < 2
+            || _nodeGrouper.GroupComponents(bases).Count != 1)
+        {
+            return null;
+        }
+        string moving = Compile([scalar]);
+        string offsets = string.Join(", ", signs.Select(sign => sign switch
+        {
+            1 => moving,
+            -1 => $"-{moving}",
+            _ => "0",
+        }));
+        return $"{Compile(bases)} + float{components.Count}({offsets})";
+    }
+
     private string TryCompileProductWithOne(List<HlslTreeNode> components)
     {
         if (components[0] is not MultiplyOperation

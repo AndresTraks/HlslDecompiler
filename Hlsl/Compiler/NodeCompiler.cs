@@ -932,13 +932,6 @@ public sealed class NodeCompiler
     }
 
     /// <summary>
-    /// `float4(a * b.xyz, b.w)` as `float4(a, 1) * b`: one mul, which fxc can fuse
-    /// with the add after it, where the constructor costs a mov beside the mul.
-    /// Only under an add: elsewhere the constructor is as cheap, and fxc folds a
-    /// negation or a constant into it. The first component must be a product, so
-    /// the parent brackets it as one.
-    /// </summary>
-    /// <summary>
     /// Lanes of one vector each moved by one scalar, forwards, backwards or not
     /// at all: `float4(v.x - s, v.y + s, v.zw)` is `v + float4(-s, s, 0, 0)`, the
     /// one mad fxc made of it (`mad r, s, c(-1, 1, 0, 0), v`); as a constructor
@@ -991,6 +984,13 @@ public sealed class NodeCompiler
         return $"{Compile(bases)} + float{components.Count}({offsets})";
     }
 
+    /// <summary>
+    /// `float4(a * b.xyz, b.w)` as `float4(a, 1) * b`: one mul, which fxc can fuse
+    /// with the add after it, where the constructor costs a mov beside the mul.
+    /// Only under an add: elsewhere the constructor is as cheap, and fxc folds a
+    /// negation or a constant into it. The first component must be a product, so
+    /// the parent brackets it as one.
+    /// </summary>
     private string TryCompileProductWithOne(List<HlslTreeNode> components)
     {
         if (components[0] is not MultiplyOperation

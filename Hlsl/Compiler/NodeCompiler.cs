@@ -6456,6 +6456,11 @@ public sealed class NodeCompiler
             case LoadStructuredNode { IsUnsignedElement: true }:
             case ResourceLoadNode { IsUnsignedTexel: true }:
                 return true;
+            // udiv's halves are compiled with a uint operand (UnsignedOperands casts
+            // one where neither is), so `i % 18` is a uint: `base.x + i % 18` adds
+            // unsigned, and a signed clamp of it needs its cast.
+            case ModuloOperation { IsSigned: false } or DivisionOperation { IsSigned: false, ConsumesInteger: true }:
+                return node.Inputs.Any(input => input is not ConstantNode);
             // The branches, not the condition.
             case MoveConditionalOperation select:
                 return IsUnsignedAlready(select.Inputs[1]) || IsUnsignedAlready(select.Inputs[2]);

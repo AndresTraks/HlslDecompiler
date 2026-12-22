@@ -969,7 +969,9 @@ public sealed class NodeCompiler
             bases.Add(value);
             signs.Add(sign);
         }
-        if (scalar == null || signs.Distinct().Count() < 2
+        // One moved lane is any lane of any offset: TrySignedOffsets writes that
+        // as the mad by the signs, `uv.xy + float2(0, -1) * texel`.
+        if (scalar == null || signs.Distinct().Count() < 2 || signs.Count(sign => sign != 0) < 2
             || _nodeGrouper.GroupComponents(bases).Count != 1)
         {
             return null;

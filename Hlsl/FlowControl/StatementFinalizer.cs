@@ -54,8 +54,8 @@ public class StatementFinalizer
         // Removes map entries and graph edges, no held node.
         _namedHolderCounts = CountNamedHolders();
         RemoveUnusedAssignmentInputOutput();
-        _namedHolderCounts = null;
         FindCarriedByJump();
+        _namedHolderCounts = null;
         // No statement is added or removed until the returns are set.
         _storesAndJumps = FindStatements(statement =>
             statement is IndexableTempStoreStatement or BreakStatement or ContinueStatement);
@@ -2422,8 +2422,13 @@ public class StatementFinalizer
         {
             if (statement is BreakStatement or ContinueStatement && loop != null)
             {
+                // Read through the graph, or held by a statement after the loop:
+                // `outTex[i] = col` after fxc's `mov r2, 0` at the body's end has
+                // left the header phi of a value set before a break no graph reader.
                 _carriedByJump[statement] = [.. loop.Outputs
-                    .Where(carried => carried.Value.Outputs.Count != 0)
+                    .Where(carried => carried.Value.Outputs.Count != 0
+                        || carried.Value is PhiNode { IsLoopHeader: true }
+                            && IsRenderedByAnyStatement(carried.Value))
                     .Select(carried => carried.Key)];
             }
             if (statement is IfStatement ifStatement)

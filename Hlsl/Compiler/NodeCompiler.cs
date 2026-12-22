@@ -2754,6 +2754,16 @@ public sealed class NodeCompiler
                     continue;
                 }
             }
+            // Lanes of one instruction beside others, scaled by one factor:
+            // `float4(float3(r, g, b) * t, 1)` is the one mul fxc wrote, where
+            // `float4(t * r, t * g, t * b, 1)` reads as three.
+            if (type == "float" && !reinterpretFloats && OneInstructionRun(componentGroups, g) is int opEnd)
+            {
+                List<HlslTreeNode> lanes = [.. componentGroups.Skip(g).Take(opEnd - g + 1).Select(r => r[0])];
+                parts.Add(CompileOperation((Operation)lanes[0], lanes, lanes.Count));
+                g = opEnd;
+                continue;
+            }
             // Lanes dividing by one divisor divide once: `float3(a, b, c) / d` is
             // one div to fxc, three lanes of `a / d` three.
             if (type == "float" && !reinterpretFloats && SharedDivisorRun(componentGroups, g) is int runEnd)
@@ -2865,6 +2875,36 @@ public sealed class NodeCompiler
             }
         }
         return (product, match.Groups[2].Value);
+    }
+
+    /// <summary>
+    /// The last group of a run of two or more one-lane groups from group g on that
+    /// one instruction computes as products by one shared factor; null if there
+    /// is none, or the run is the whole vector.
+    /// </summary>
+    private int? OneInstructionRun(IList<IList<HlslTreeNode>> groups, int g)
+    {
+        if (groups[g] is not [Operation first] || first.SourceInstruction == 0)
+        {
+            return null;
+        }
+        int end = g;
+        while (end + 1 < groups.Count && groups[end + 1] is [HlslTreeNode next]
+            && HlslTreeNode.IsSameInstruction(next, first))
+        {
+            end++;
+        }
+        if (end == g || end - g + 1 == groups.Count)
+        {
+            return null;
+        }
+        List<HlslTreeNode> lanes = [.. groups.Skip(g).Take(end - g + 1).Select(r => r[0])];
+        // Only lanes scaled by one factor: other ops read as well lane by lane.
+        return lanes.All(lane => lane is MultiplyOperation)
+            && Enumerable.Range(0, 2).Any(side => lanes.All(lane => ReferenceEquals(lane.Inputs[side], lanes[0].Inputs[side])))
+            && CountUngroupedOperands(lanes) == 1
+            ? end
+            : null;
     }
 
     /// <summary>

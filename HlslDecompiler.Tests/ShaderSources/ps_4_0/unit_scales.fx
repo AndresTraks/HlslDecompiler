@@ -9,5 +9,5 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	float t0 = i.texcoord.x * rotationDegrees;
-	return float4(cos(radians(t0)) * log10(i.color.w + 1), log10(i.color.w + 1) * sin(radians(t0)), degrees(-0.0174532924 * t0 + i.texcoord.y), i.color.y * log10(i.color.x));
+	return float4(float2(cos(radians(t0)), sin(radians(t0))) * log10(i.color.w + 1), degrees(-0.0174532924 * t0 + i.texcoord.y), i.color.y * log10(i.color.x));
 }

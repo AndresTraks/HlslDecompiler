@@ -37,7 +37,6 @@ float4 main(PS_IN i) : SV_Target
 			t3 = float4(sceneColour.SampleLevel(linearSampler, t7, 0).xyz, 1);
 			break;
 		}
-		t3 = 0;
 	}
 	return float4(t3.xyz * t3.w, t3.w);
 }

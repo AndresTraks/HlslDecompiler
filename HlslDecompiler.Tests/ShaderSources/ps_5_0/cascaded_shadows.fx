@@ -28,7 +28,6 @@ float4 main(PS_IN i) : SV_Target
 			t0 = t1;
 			break;
 		}
-		t0 = 3;
 	}
 	float4 t2 = mul(float4(i.world, 1), cascadeTransforms[t0]);
 	float3 t3 = t2.xyz / t2.w;

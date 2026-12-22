@@ -13,7 +13,6 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 			break;
 		}
 		t0 += t3;
-		t1 = 0;
 	}
 	outTex[sv_dispatchthreadid.x] = t1;
 }

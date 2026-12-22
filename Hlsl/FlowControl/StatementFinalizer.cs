@@ -84,6 +84,7 @@ public class StatementFinalizer
         SetReturnStatement(_statements);
         SplitUncarriedLoopValues();
         CoalesceCopies();
+        RemoveRedundantLoopResets();
         LocalizeDeadJoins();
         ReuseNamedProducts();
     }
@@ -399,6 +400,155 @@ public class StatementFinalizer
                 break;
             }
         }
+    }
+
+    /// <summary>
+    /// Drops a loop body's `t = c` where t enters the loop holding c and every
+    /// other write in the body leaves the loop: fxc resets a value a break carries
+    /// at the end of each pass (`mov r2, l(0, 0, 0, 0)` before `endloop`), though
+    /// it never changes there.
+    /// </summary>
+    private void RemoveRedundantLoopResets()
+    {
+        List<LoopStatement> loops = [];
+        new StatementVisitor(_statements).Visit(statement =>
+        {
+            if (statement is LoopStatement loop)
+            {
+                loops.Add(loop);
+            }
+        });
+        foreach (LoopStatement loop in loops)
+        {
+            if (FindPlace(_statements, loop) is not (IList<IStatement> body, int index))
+            {
+                continue;
+            }
+            // Per variable, its writes reaching the next pass: a constant each, or null.
+            var writes = new Dictionary<TempVariableNode, List<(IStatement Statement, RegisterComponentKey Key, TempAssignmentNode Assignment)>>(
+                ReferenceEqualityComparer.Instance);
+            var spoiled = new HashSet<TempVariableNode>(ReferenceEqualityComparer.Instance);
+            CollectPassWrites(loop.Body, writes, spoiled, exits: false);
+            foreach (var (variable, resets) in writes)
+            {
+                if (spoiled.Contains(variable)
+                    || ReferenceEquals(loop.Increment?.TempVariable, variable)
+                    || ReferenceEquals(loop.Initializer?.TempVariable, variable)
+                    || EntryConstant(body, index, variable) is not ConstantNode entry
+                    || !resets.All(reset => Unmoved(reset.Assignment.Value) is ConstantNode constant
+                        && SameConstant(constant, entry)))
+                {
+                    continue;
+                }
+                foreach ((IStatement statement, RegisterComponentKey key, TempAssignmentNode assignment) in resets)
+                {
+                    assignment.Replace(variable);
+                    SetInMap(statement.Outputs, key, variable);
+                }
+            }
+        }
+    }
+
+    // A body's writes by variable. One in an if side ending in a break or return
+    // (`exits`) never reaches the next pass and is left out; one that cannot be
+    // told apart (a nested loop or switch, an atomic) spoils its variable.
+    private static void CollectPassWrites(IList<IStatement> body,
+        Dictionary<TempVariableNode, List<(IStatement, RegisterComponentKey, TempAssignmentNode)>> writes,
+        HashSet<TempVariableNode> spoiled, bool exits)
+    {
+        foreach (IStatement statement in body)
+        {
+            switch (statement)
+            {
+                case IfStatement ifStatement:
+                    CollectPassWrites(ifStatement.TrueBody, writes, spoiled, exits || EndsInExit(ifStatement.TrueBody));
+                    if (ifStatement.FalseBody != null)
+                    {
+                        CollectPassWrites(ifStatement.FalseBody, writes, spoiled, exits || EndsInExit(ifStatement.FalseBody));
+                    }
+                    break;
+                case LoopStatement or SwitchStatement:
+                    new StatementVisitor([statement]).Visit(inner => spoiled.UnionWith(VariableLiveness.Writes(inner)));
+                    if (statement is LoopStatement { Initializer: not null } inner)
+                    {
+                        spoiled.Add(inner.Initializer.TempVariable);
+                    }
+                    if (statement is LoopStatement { Increment: not null } innerLoop)
+                    {
+                        spoiled.Add(innerLoop.Increment.TempVariable);
+                    }
+                    break;
+                case AssignmentStatement when !exits:
+                    foreach (var output in statement.Outputs)
+                    {
+                        if (output.Value is TempAssignmentNode assignment
+                            && !(statement.Inputs.TryGetValue(output.Key, out HlslTreeNode input)
+                                && ReferenceEquals(input, assignment)))
+                        {
+                            if (!writes.TryGetValue(assignment.TempVariable, out var list))
+                            {
+                                writes[assignment.TempVariable] = list = [];
+                            }
+                            list.Add((statement, output.Key, assignment));
+                        }
+                    }
+                    break;
+                case AssignmentStatement:
+                    break;
+                default:
+                    if (!exits)
+                    {
+                        spoiled.UnionWith(VariableLiveness.Writes(statement));
+                    }
+                    break;
+            }
+        }
+    }
+
+    private static bool EndsInExit(IList<IStatement> body)
+    {
+        return body.Count != 0 && body[^1] is BreakStatement { Comparison: null } or ReturnStatement { Comparison: null };
+    }
+
+    // The constant a variable holds entering the statement at index: its last
+    // write before it in the same body, if nothing compound between writes it.
+    private static ConstantNode EntryConstant(IList<IStatement> body, int index, TempVariableNode variable)
+    {
+        for (int i = index - 1; i >= 0; i--)
+        {
+            IStatement statement = body[i];
+            if (statement is IfStatement or LoopStatement or SwitchStatement)
+            {
+                bool writes = false;
+                new StatementVisitor([statement]).Visit(inner => writes |= VariableLiveness.Writes(inner).Contains(variable));
+                if (writes || statement is LoopStatement loop
+                    && (ReferenceEquals(loop.Initializer?.TempVariable, variable)
+                        || ReferenceEquals(loop.Increment?.TempVariable, variable)))
+                {
+                    return null;
+                }
+                continue;
+            }
+            if (!VariableLiveness.Writes(statement).Contains(variable))
+            {
+                continue;
+            }
+            return statement is AssignmentStatement
+                && statement.Outputs.Values.OfType<TempAssignmentNode>()
+                    .Where(assignment => ReferenceEquals(assignment.TempVariable, variable))
+                    .Select(assignment => Unmoved(assignment.Value))
+                    .Distinct(ReferenceEqualityComparer.Instance)
+                    .ToList() is [ConstantNode constant]
+                ? constant
+                : null;
+        }
+        return null;
+    }
+
+    private static bool SameConstant(ConstantNode a, ConstantNode b)
+    {
+        return BitConverter.SingleToInt32Bits(a.Value) == BitConverter.SingleToInt32Bits(b.Value)
+            && a.IntegerValue == b.IntegerValue;
     }
 
     // A variable's declaring assignments, in statement order.

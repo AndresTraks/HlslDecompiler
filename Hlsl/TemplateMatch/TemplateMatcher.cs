@@ -53,6 +53,12 @@ public class TemplateMatcher
     public TempResolver TempResolver { get; set; }
 
     /// <summary>
+    /// Whether a float constant array of one register per element starts at the
+    /// register and has that many elements. Null until the writer sets it.
+    /// </summary>
+    public Func<int, int, bool> IsConstantArray { get; set; }
+
+    /// <summary>
     /// HlslAst.DoubleValues, kept up to date by rewrites.
     /// </summary>
     public ISet<HlslTreeNode> DoubleValues { get; set; }
@@ -220,6 +226,7 @@ public class TemplateMatcher
                 new SmoothStepTemplate(),
                 new StepTemplate(),
                 new FirstBitHighTemplate(),
+                new ConstantArraySelectTemplate(this),
                 new ClampTemplate(),
                 new IntegerVectorComponentTemplate()),
 

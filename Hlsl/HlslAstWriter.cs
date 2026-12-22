@@ -211,7 +211,18 @@ public class HlslAstWriter : HlslWriter
             CompileLoopBody = CompileLoopBody,
         };
         _grouper = new NodeGrouper(_registers);
-        _templateMatcher = new TemplateMatcher(_grouper) { DoubleValues = _doubleValues };
+        _templateMatcher = new TemplateMatcher(_grouper)
+        {
+            DoubleValues = _doubleValues,
+            // A pixel shader model 3 reads one by testing the index (see
+            // ConstantArraySelectTemplate).
+            IsConstantArray = (first, count) => _registers.ConstantDeclarations
+                .OfType<D3D9ConstantDeclaration>()
+                .Any(declaration => declaration.RegisterSet == RegisterSet.Float4
+                    && declaration.RegisterIndex == first
+                    && declaration.TypeInfo.NumElements == count
+                    && declaration.RegisterCount == count),
+        };
 
         // Before the finalizer, which takes readers away - see ValueTypes.Record.
         var values = new List<HlslTreeNode>();

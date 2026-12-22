@@ -67,3 +67,4 @@ reworded ps_5_0/first_bit_high_scaled
 reworded ps_5_0/first_bit_high_of_int_texel
 reworded cs_5_0/break_value_before_body_reset
 reordered ps_5_0/parallax_while_and
+reordered ps_3_0/light_arrays_indexed_by_counter

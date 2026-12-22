@@ -4652,8 +4652,14 @@ public sealed class NodeCompiler
             string swizzle = GetAstSourceSwizzleName(componentsWithIndices,
                 _registers.GetRegisterMaskedLength(arrayKey.RegisterKey),
                 promoteToVectorSize);
-            string index = CompileColorIndex(relativeAddress.Index, 1)
-                ?? CompileAsInteger([relativeAddress.Index]);
+            // An integer converted to float only to index (a loop counter's twin
+            // in pixel shader model 3) indexes as itself.
+            HlslTreeNode indexValue = relativeAddress.Index is ConvertOperation { TargetType: "float" } converted
+                && (converted.Value is LoopCounterNode || IsIntegerValued(converted.Value))
+                ? converted.Value
+                : relativeAddress.Index;
+            string index = CompileColorIndex(indexValue, 1)
+                ?? CompileAsInteger([indexValue]);
 
             // A def-defined array is named after its first register.
             if (_registers.FindConstantArray(arrayKey.RegisterKey) is ConstantArray literals)

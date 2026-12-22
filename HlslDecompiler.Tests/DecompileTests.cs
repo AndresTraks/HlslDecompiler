@@ -248,6 +248,7 @@ public class DecompileTests
     [TestCase("ps_3_0", "unrolled_loop_to_uniform")]
     [TestCase("ps_2_0", "lerp_from_doubled_detail")]
     [TestCase("vs_3_0", "loop_counter_read_as_float")]
+    [TestCase("ps_3_0", "light_arrays_indexed_by_counter")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

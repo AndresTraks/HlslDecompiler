@@ -16,8 +16,8 @@ float4 main(PS_IN i) : SV_Target
 {
 	int3 t0 = int3((int2)i.sv_position.xy, 0);
 	float3 t1 = gbuffer0.Sample(samp, i.texcoord).xyz;
-	int2 t2 = gbuffer1.Load(t0).xy;
-	float2 t3 = 0.0000305180438 * float2((float)(uint)(t2.x & 65535), (float)((uint)t2.x >> 16)) - 1;
+	uint2 t2 = gbuffer1.Load(t0).xy;
+	float2 t3 = 0.0000305180438 * float2((float)(t2.x & 65535), (float)(t2.x >> 16)) - 1;
 	float t4 = 1 - abs(t3.x) - abs(t3.y);
 	float t5 = max(-t4, 0);
 	float2 t6 = t3 + (t3 >= 0 ? -t5 : t5);

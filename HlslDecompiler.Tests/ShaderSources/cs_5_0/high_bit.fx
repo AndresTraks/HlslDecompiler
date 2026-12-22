@@ -6,6 +6,6 @@ RWStructuredBuffer<int> output : register(u0);
 [numthreads(64, 1, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
-	int t0 = values[sv_dispatchthreadid.x];
-	output[sv_dispatchthreadid.x] = firstbithigh((uint)(t0 + k.x)) + firstbithigh(t0);
+	uint t0 = values[sv_dispatchthreadid.x];
+	output[sv_dispatchthreadid.x] = firstbithigh((int)t0) + firstbithigh(t0 + k.x);
 }

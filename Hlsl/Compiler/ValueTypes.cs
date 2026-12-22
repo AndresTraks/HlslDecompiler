@@ -330,6 +330,10 @@ internal static class ValueTypes
             // asdouble has only uint overloads.
             case BitsToDoubleOperation:
                 return true;
+            // firstbit_hi, picked in HLSL by a uint operand. A firstbit_shi says
+            // nothing: beside unsigned readers its `(int)` is the cheaper cast.
+            case FirstBitHighOperation { IsUnsigned: true }:
+                return true;
             // utof vs itof: declaring the source uint keeps a utof one instruction.
             case ConvertOperation { SourceUnsigned: bool sourceUnsigned } convert
                 when ReferenceEquals(convert.Value, node):
@@ -383,6 +387,9 @@ internal static class ValueTypes
             // Asked of the maker: an atomic reads through a statement, not an edge.
             LoadStructuredNode load => load.IsUnsignedElement,
             Msad4Node => true,
+            // f32tof16 has only uint overloads, and a uint texture's texels are uint.
+            FloatToHalfOperation => true,
+            ResourceLoadNode { IsUnsignedTexel: true } => true,
             DoubleBitsNode => true,
             MoveConditionalOperation select => SelectsUnsigned(select),
             _ => null,

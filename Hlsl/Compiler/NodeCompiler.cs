@@ -4936,8 +4936,11 @@ public sealed class NodeCompiler
             // Load addresses are integer texels: no float constructor, no asfloat.
             bool wasAssigningToInteger = _assigningToInteger;
             bool wasReadingAsFloat = _readingAsFloat;
+            bool wasAssigningToUnsigned = _assigningToUnsigned;
             _assigningToInteger = true;
             _readingAsFloat = false;
+            // Nor the texel's sign: `uint2 t = ta.Load(int4(...))`.
+            _assigningToUnsigned = false;
             string address;
             try
             {
@@ -4958,6 +4961,7 @@ public sealed class NodeCompiler
             {
                 _assigningToInteger = wasAssigningToInteger;
                 _readingAsFloat = wasReadingAsFloat;
+                _assigningToUnsigned = wasAssigningToUnsigned;
             }
             string loadOffsets = CompileSampleOffsets(resourceLoad.SampleOffsets, resourceDefinition);
             string sampleIndex = resourceLoad.HasSampleIndex

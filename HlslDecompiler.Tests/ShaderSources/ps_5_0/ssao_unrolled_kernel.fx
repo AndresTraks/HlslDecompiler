@@ -36,8 +36,9 @@ float main(PS_IN i) : SV_Target
 		float2 t11 = float2(0.5, -0.5) * (mul(float4(t9, 1), (float4x2)proj) / t10) + 0.5;
 		float2 t12 = float2(2, -2) * t11 + float2(-1, 1);
 		float t13 = depthTex.SampleLevel(pointClamp, t11, 0).x;
-		float t14 = mul(float4(t12, t13, 1), invProj).z / mul(float4(t12, t13, 1), invProj).w;
-		t8 += smoothstep(0, 1, radius / abs(t2.z - t14)) * step(t14, t9.z - 0.0250000004);
+		float2 t14 = mul(float4(t12, t13, 1), invProj).zw;
+		float t15 = t14.x / t14.y;
+		t8 += smoothstep(0, 1, radius / abs(t2.z - t15)) * step(t15, t9.z - 0.0250000004);
 	}
 	return -0.0625 * t8 + 1;
 }

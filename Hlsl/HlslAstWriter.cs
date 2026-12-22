@@ -5871,6 +5871,7 @@ public class HlslAstWriter : HlslWriter
                     ?? SharedInstruction(readers, recording, roots)
                     ?? ScatteredInstruction(readers, recording, roots)
                     ?? LoadWrittenApart(readers, recording, grouped, roots)
+                    ?? ProductWrittenApart(readers, recording, grouped, roots)
                     ?? LaneBesideItsVector(recording, grouped, roots)
                     ?? PackedDerivatives(readers, roots, named.Concat(assignments))
                     ?? DroppedHalfCast(readers, roots, named.Concat(assignments));
@@ -7427,6 +7428,53 @@ public class HlslAstWriter : HlslWriter
                 continue;
             }
             return [lanes];
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Names a vector-matrix product whose rows are written in more than one
+    /// place as one read: `float2 t11 = mul(p, M).zw;` read as `t11.x / t11.y`,
+    /// not `mul(p, M).z / mul(p, M).w`. fxc computes each row once either way;
+    /// this is for the reader.
+    /// </summary>
+    private List<HlslTreeNode[]> ProductWrittenApart(
+        HashSet<HlslTreeNode> readers,
+        List<(HlslTreeNode[] Nodes, string Text)> recording,
+        HashSet<HlslTreeNode> grouped,
+        HashSet<HlslTreeNode> roots)
+    {
+        MatrixMultiplicationGrouper matrices = _grouper.MatrixMultiplicationGrouper;
+        DotProductOperation[] dots = [.. readers.OfType<DotProductOperation>()
+            .Where(dot => !roots.Contains(dot) && !grouped.Contains(dot)
+                && !dot.Outputs.Any(reader => reader is TempAssignmentNode)
+                && matrices.MatrixRowRegister(dot) is int)];
+        var taken = HlslTreeNode.NewNodeSet();
+        foreach (DotProductOperation dot in dots)
+        {
+            if (taken.Contains(dot))
+            {
+                continue;
+            }
+            DotProductOperation[] rows = [.. dots
+                .Where(other => ReferenceEquals(other, dot) || matrices.AreRowsOfOneMatrix(dot, other))
+                .OrderBy(other => matrices.MatrixRowRegister(other))];
+            foreach (DotProductOperation row in rows)
+            {
+                taken.Add(row);
+            }
+            if (rows.Length < 2
+                || rows.Select(row => matrices.MatrixRowRegister(row)).Distinct().Count() != rows.Length)
+            {
+                continue;
+            }
+            int written = recording.Count(r => Broadcast(r.Nodes) is HlslTreeNode[] nodes
+                && nodes.All(node => rows.Contains(node)));
+            if (written < 2)
+            {
+                continue;
+            }
+            return [[.. rows]];
         }
         return null;
     }

@@ -2545,10 +2545,30 @@ public class HlslAstWriter : HlslWriter
         indent = indent.Substring(0, indent.Length - 1);
         if (falseBody != null)
         {
-            WriteLine("} else {");
+            // An else whose statements all came to nothing (copies merged away) is
+            // left out rather than written `else {}`.
+            System.IO.TextWriter outer = internalWriter;
+            var buffer = new System.IO.StringWriter();
+            internalWriter = buffer;
             indent += "\t";
-            WriteStatements(falseBody);
-            indent = indent.Substring(0, indent.Length - 1);
+            try
+            {
+                WriteStatements(falseBody);
+            }
+            finally
+            {
+                internalWriter = outer;
+                indent = indent.Substring(0, indent.Length - 1);
+            }
+            string written = buffer.ToString().Replace("\r\n", "\n");
+            if (written.Length != 0)
+            {
+                WriteLine("} else {");
+                foreach (string line in written.TrimEnd('\n').Split('\n'))
+                {
+                    internalWriter.WriteLine(line);
+                }
+            }
         }
         WriteLine("}");
     }

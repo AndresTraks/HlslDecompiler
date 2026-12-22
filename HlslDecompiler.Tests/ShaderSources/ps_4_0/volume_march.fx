@@ -19,16 +19,12 @@ float4 main(PS_IN i) : SV_Target
 		float t5 = volume.SampleLevel(samp, t2, 0).x;
 		float t6 = t5 * march.y;
 		float t7 = t6 * (1 - t3);
-		float3 t8 = t7 * march.z + t1;
-		float t9 = lerp(t3, 1, t6);
-		if (march.w < t9) {
-			t1 = t8;
-			t3 = t9;
+		t1 += t7 * march.z;
+		t3 = lerp(t3, 1, t6);
+		if (march.w < t3) {
 			break;
 		}
-		t1 = t8;
 		t2 += t0 * march.x;
-		t3 = t9;
 	}
 	return float4(t1, t3);
 }

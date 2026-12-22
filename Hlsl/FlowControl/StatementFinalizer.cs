@@ -536,8 +536,10 @@ public class StatementFinalizer
         foreach (IStatement statement in statements)
         {
             HashSet<TempVariableNode> writes = VariableLiveness.Writes(statement);
+            // Another `copy = source` beside it: merged, it assigns nothing.
             if (writes.Contains(copy) && !ReferenceEquals(statement, copyStatement)
-                && liveness.MayBeLiveAfter(source, statement))
+                && liveness.MayBeLiveAfter(source, statement)
+                && !(CopiesBack(statement, copy, source) && !VariableLiveness.Reads(statement).Contains(copy)))
             {
                 return false;
             }
@@ -557,6 +559,11 @@ public class StatementFinalizer
     /// with: `t1 = 0.9 * t2 + x` after `t2 = t1` at the top of a loop body. That
     /// lane is read before it is written however the writer splits the lanes, so
     /// merged it reads the old value, as the copy did.
+    /// Or into another variable's assignment the writer can put first: it writes
+    /// a read of a variable's old value before the reassignment
+    /// (TempAssignmentOrder), so `v = v * 0.5 + t[i]; int j = i + 1;` merges into
+    /// `v = ...; i++;` as long as nothing orders it the other way: it reads not the
+    /// source, and the source's value reads not its variable.
     /// </summary>
     private static bool ReadsOnlyIntoSource(IStatement statement, TempVariableNode copy, TempVariableNode source)
     {
@@ -564,16 +571,23 @@ public class StatementFinalizer
         {
             return false;
         }
-        foreach (var output in statement.Outputs)
+        List<HlslTreeNode> performed = [.. statement.Outputs
+            .Where(output => !(statement.Inputs.TryGetValue(output.Key, out HlslTreeNode input)
+                && ReferenceEquals(input, output.Value)))
+            .Select(output => output.Value)];
+        List<TempAssignmentNode> intoSource = [.. performed.OfType<TempAssignmentNode>()
+            .Where(assignment => ReferenceEquals(assignment.TempVariable, source))];
+        foreach (HlslTreeNode value in performed)
         {
-            if (statement.Inputs.TryGetValue(output.Key, out HlslTreeNode input)
-                && ReferenceEquals(input, output.Value))
+            if (intoSource.Contains(value) || !copy.IsInputOf(value))
             {
                 continue;
             }
-            bool intoSource = output.Value is TempAssignmentNode assignment
-                && ReferenceEquals(assignment.TempVariable, source);
-            if (!intoSource && copy.IsInputOf(output.Value))
+            if (value is not TempAssignmentNode other
+                || ReferenceEquals(other.TempVariable, copy)
+                || source.IsInputOf(other)
+                || intoSource.Any(assignment => assignment.IsInputOf(other)
+                    || other.TempVariable.IsInputOf(assignment)))
             {
                 return false;
             }

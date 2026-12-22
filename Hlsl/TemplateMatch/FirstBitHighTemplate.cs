@@ -96,6 +96,27 @@ public class FirstBitHighTemplate : NodeTemplate<MoveConditionalOperation>
                 new ConstantNode(signedScale));
         }
 
+        // Shifted before the select: fxc distributes `firstbithigh(x) << k` into
+        // `(31 << k) - (instruction << k)`, the none -1 << k.
+        if (ShiftedPosition(select.Source1, out int unsignedShift) is FirstBitHighOperation { IsUnsigned: true } shiftedUnsigned
+            && select.Source2 is ConstantNode { IntegerValue: int unsignedShiftedNone }
+            && unsignedShiftedNone == -1 << unsignedShift
+            && TestsNonZero(select.Condition, shiftedUnsigned.Value))
+        {
+            return new ShiftLeftOperation(
+                new FirstBitHighOperation(shiftedUnsigned.Value, isUnsigned: true), new ConstantNode(unsignedShift));
+        }
+        if (ShiftedPosition(select.Source2, out int signedShift) is FirstBitHighOperation shiftedSigned
+            && select.Source1 is ConstantNode { IntegerValue: int signedShiftedNone }
+            && signedShiftedNone == -1 << signedShift
+            && select.Condition is ComparisonNode { Comparison: IfComparison.EQ } shiftedTest
+            && ConstantMatcher.IsNegativeOne(shiftedTest.Right)
+            && ReferenceEquals(Instruction(shiftedTest.Left), shiftedSigned))
+        {
+            return new ShiftLeftOperation(
+                new FirstBitHighOperation(shiftedSigned.Value, shiftedSigned.IsUnsigned), new ConstantNode(signedShift));
+        }
+
         // Unsigned: `x ? 31 - instruction : -1`.
         if (ConstantMatcher.IsNegativeOne(select.Source2)
             && Position(select.Source1) is FirstBitHighOperation { IsUnsigned: true } unsignedHigh
@@ -135,6 +156,22 @@ public class FirstBitHighTemplate : NodeTemplate<MoveConditionalOperation>
         return node is SubtractOperation { Minuend: ConstantNode { Value: 31 } } subtract
             ? Instruction(subtract.Subtrahend)
             : null;
+    }
+
+    /// <summary>`(31 << k) - (instruction << k)`: the answer shifted left by k.</summary>
+    private static FirstBitHighOperation ShiftedPosition(HlslTreeNode node, out int shift)
+    {
+        shift = 0;
+        if (node is SubtractOperation { Minuend: ConstantNode { IntegerValue: int top } } subtract
+            && subtract.Subtrahend is ShiftLeftOperation { Amount: ConstantNode { IntegerValue: int amount } } shifted
+            && amount is > 0 and < 31
+            && top == 31 << amount
+            && Instruction(shifted.Value) is FirstBitHighOperation high)
+        {
+            shift = amount;
+            return high;
+        }
+        return null;
     }
 
     /// <summary>One firstbit_hi or firstbit_shi, as the parser writes it.</summary>

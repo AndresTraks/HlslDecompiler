@@ -2070,11 +2070,16 @@ public sealed class NodeCompiler
         }
         var bases = new List<HlslTreeNode>();
         var offsets = new List<HlslTreeNode>();
-        var signs = new List<int>();
+        var signs = new List<float>();
         foreach (HlslTreeNode component in components)
         {
             switch (component)
             {
+                case AddOperation add when ScaledOffset(add) is (HlslTreeNode scaledBase, HlslTreeNode scaled, float scale):
+                    bases.Add(scaledBase);
+                    offsets.Add(scaled);
+                    signs.Add(scale);
+                    break;
                 case AddOperation add:
                     bases.Add(add.Inputs[0]);
                     offsets.Add(add.Inputs[1]);
@@ -2109,7 +2114,27 @@ public sealed class NodeCompiler
         return SignedOffsets(bases, offsets, signs);
     }
 
-    private string SignedOffsets(List<HlslTreeNode> bases, List<HlslTreeNode> offsets, List<int> signs)
+    // `k * x + base`: fxc's mad by l(-2, 0), its zero lane folded away.
+    private static (HlslTreeNode Base, HlslTreeNode Offset, float Factor)? ScaledOffset(AddOperation add)
+    {
+        for (int side = 0; side < 2; side++)
+        {
+            if (add.Inputs[side] is MultiplyOperation product)
+            {
+                for (int factor = 0; factor < 2; factor++)
+                {
+                    if (product.Inputs[factor] is ConstantNode { Value: not 0 } constant && !float.IsNaN(constant.Value)
+                        && product.Inputs[1 - factor] is not ConstantNode)
+                    {
+                        return (add.Inputs[1 - side], product.Inputs[1 - factor], constant.Value);
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private string SignedOffsets(List<HlslTreeNode> bases, List<HlslTreeNode> offsets, List<float> signs)
     {
         List<string> baseParts = [.. bases.Select(b => Compile([b]))];
         if (SwizzleOfOneName(baseParts, allowMembers: true) is not (string baseName, string baseSwizzle))
@@ -2141,7 +2166,7 @@ public sealed class NodeCompiler
         {
             return null;
         }
-        return $"{baseName}.{baseSwizzle} + float{signs.Count}({string.Join(", ", signs.Select(sign => sign.ToString(System.Globalization.CultureInfo.InvariantCulture)))}) * {offsetName}.{offsetSwizzle}";
+        return $"{baseName}.{baseSwizzle} + float{signs.Count}({string.Join(", ", signs.Select(sign => Compile([new ConstantNode(sign)])))}) * {offsetName}.{offsetSwizzle}";
     }
 
     /// <summary>

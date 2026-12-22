@@ -229,6 +229,7 @@ public class TemplateMatcher
                 new ConstantArraySelectTemplate(this),
                 new ShaderModel3LogicalMaskTemplate(),
                 new SelectTestedTemplate(this),
+                new ScaledOffsetReadTemplate(this),
                 new ClampTemplate(),
                 new IntegerVectorComponentTemplate()),
 

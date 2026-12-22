@@ -786,6 +786,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "box_row_taps_from_zero")]
     [TestCase("ps_5_0", "blur_row_every_other_texel")]
     [TestCase("ps_5_0", "box_grid_taps_after_tint")]
+    [TestCase("cs_5_0", "groupshared_transpose_through_barrier")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

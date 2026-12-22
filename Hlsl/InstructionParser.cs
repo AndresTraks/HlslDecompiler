@@ -1320,6 +1320,14 @@ public class InstructionParser
                 .Select(GetActiveOutput)
                 .ToArray();
             _readingLanesApart = false;
+            // Every lane one value, computed again beside it (`add r0, r0.x, -c0.x`
+            // then `texkill r0`): the test of that value, clip(t), not of a vector
+            // whose lanes are named and written apart.
+            if (values.Length > 1 && values.Skip(1).All(value => ReferenceEquals(value, values[0])
+                || _laneTwins.TryGetValue(value, out var twin) && ReferenceEquals(twin.Value, values[0])))
+            {
+                values = [values[0]];
+            }
         }
         var clip = new ClipStatement(values, ActiveOutputs);
         InsertStatement(clip);

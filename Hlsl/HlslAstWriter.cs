@@ -3178,7 +3178,7 @@ public class HlslAstWriter : HlslWriter
         // After hoisting, which folds aliases a lane may read.
         for (int g = 0; g < registerGroups.Count; g++)
         {
-            registerGroups[g] = InLanesRead(registerGroups[g]);
+            registerGroups[g] = InLanesRead(OneOfEqualLanes(registerGroups[g]));
         }
         int hoistedCount = groups.Count;
 
@@ -3210,6 +3210,60 @@ public class HlslAstWriter : HlslWriter
         List<HlslTreeNode[]> result = cyclic.Count == 0 ? ordered : [.. cyclic, .. ordered];
         NumberInWritingOrder(result, firstFresh);
         return result;
+    }
+
+    /// <summary>
+    /// A variable whose every lane one instruction computed alike (`add r0, r0.x,
+    /// -c0.x`) is that one value: declared a scalar and read as it, `t0`, not a
+    /// float4 read as `t0.x` here and `t0.w` there.
+    /// </summary>
+    private HlslTreeNode[] OneOfEqualLanes(HlslTreeNode[] group)
+    {
+        if (group.Length < 2
+            || !group.All(node => node is TempAssignmentNode assignment
+                && assignment.Value is Operation
+                && assignment.Value.SourceInstruction != 0
+                && HlslTreeNode.IsSameInstruction(assignment.Value, ((TempAssignmentNode)group[0]).Value)
+                && NodeGrouper.AreNodesEquivalent(assignment.Value, ((TempAssignmentNode)group[0]).Value)
+                && (assignment.TempVariable.VariableSize ?? group.Length) == group.Length
+                && assignment.TempVariable.DeclarationIndex == null
+                && assignment.TempVariable.WritingInstructions.Count == 1
+                && !assignment.TempVariable.Outputs.Any(reader => reader is PhiNode)
+                && ReferenceEquals(SingleAssignedValue(assignment.TempVariable), assignment.Value)))
+        {
+            return group;
+        }
+        TempVariableNode kept = ((TempAssignmentNode)group[0]).TempVariable;
+        foreach (TempAssignmentNode assignment in group.Skip(1).Cast<TempAssignmentNode>())
+        {
+            TempVariableNode lane = assignment.TempVariable;
+            Rewire(lane, kept);
+            new StatementVisitor(_functionStatements).Visit(statement =>
+            {
+                statement.ReplaceHeldNode(lane, kept);
+                foreach (HlslTreeNode node in Reachable(statement.HeldNodes.Where(held => held != null)).ToList())
+                {
+                    for (int i = 0; i < node.Inputs.Count; i++)
+                    {
+                        if (ReferenceEquals(node.Inputs[i], lane))
+                        {
+                            node.Inputs[i] = kept;
+                            kept.Outputs.Add(node);
+                        }
+                    }
+                }
+                foreach (var map in new[] { statement.Inputs, statement.Outputs })
+                {
+                    foreach (RegisterComponentKey key in map.Where(e => ReferenceEquals(e.Value, lane))
+                        .Select(e => e.Key).ToList())
+                    {
+                        map[key] = kept;
+                    }
+                }
+            });
+        }
+        kept.VariableSize = 1;
+        return [group[0]];
     }
 
     /// <summary>

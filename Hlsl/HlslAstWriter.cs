@@ -1889,6 +1889,16 @@ public class HlslAstWriter : HlslWriter
         if (_registers.IsDwordAddressedThreadGroupSharedMemory(destinationKey))
         {
             bool? sharedIntegers = CreateIntegerOperandAnalysis().IsIntegerThreadGroupSharedMemory(destinationKey.Number);
+            // Lanes of a vector element, its index the offset.
+            if (storeStructured.VectorLane >= 0)
+            {
+                int width = _registers.VectorLaneThreadGroupSharedMemory[destinationKey.Number] / 4;
+                string lanes = string.Concat(storeStructured.Components.Select(c => "xyzw"[storeStructured.VectorLane + c]));
+                string element = $"{compiledDestination}[{compiledAddress}][{_compiler.CompileAsInteger([byteOffset])}]";
+                WriteStore(lanes == "xyzw"[..width] ? element : $"{element}.{lanes}", storedValues,
+                    v => CompileStoredValue(v, sharedIntegers));
+                return;
+            }
             for (int i = 0; i < storedValues.Length; i++)
             {
                 string dword = _compiler.CompileGroupSharedDword(compiledDestination, compiledAddress,

@@ -39,6 +39,10 @@ public class LoadStructuredNode : Operation
     // two variables, not one vector.
     public bool IsDoubleElement { get; init; }
 
+    // The lane of a groupshared vector (GroupSharedVectors), whose index the
+    // offset input is then; -1 where the offset is bytes.
+    public int VectorLane { get; set; } = -1;
+
     /// <summary>A tiled-resource access's status, written as the out argument.</summary>
     public TiledStatusNode Status { get; set; }
 

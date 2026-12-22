@@ -1086,6 +1086,12 @@ public sealed class RegisterState
     // two-dimensional array): declared as dwords, `g0[element][dword]`.
     public ISet<int> DwordAddressedThreadGroupSharedMemory { get; } = new HashSet<int>();
 
+    /// <summary>
+    /// Of those, the ones whose every access is a lane of a vector, by the vector's
+    /// size in bytes: declared `float4 g0[rows][stride / 16]` (GroupSharedVectors).
+    /// </summary>
+    public IDictionary<int, int> VectorLaneThreadGroupSharedMemory { get; } = new Dictionary<int, int>();
+
     // The scalar type each groupshared variable is declared with.
     public IDictionary<int, string> ThreadGroupSharedTypes { get; } = new Dictionary<int, string>();
 

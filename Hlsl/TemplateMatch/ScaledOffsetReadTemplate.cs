@@ -12,7 +12,7 @@ public class ScaledOffsetReadTemplate(TemplateMatcher templateMatcher) : NodeTem
 {
     public override bool Match(HlslTreeNode node)
     {
-        return node is LoadStructuredNode { ByteOffset: TempVariableNode } load
+        return node is LoadStructuredNode { ByteOffset: TempVariableNode, VectorLane: < 0 } load
             && Scaled(load.ByteOffset) != null;
     }
 

@@ -3936,6 +3936,24 @@ public sealed class NodeCompiler
                             : addressInputs);
                     var resource = (RegisterInputNode)components[0].Inputs[2];
                     RegisterKey resourceKey = resource.RegisterComponentKey.RegisterKey;
+                    if (_registers.IsDwordAddressedThreadGroupSharedMemory(resourceKey) && load.VectorLane >= 0)
+                    {
+                        // Lanes of a vector element, its index the offset input.
+                        string vectors = _registers.GetRegisterName(resourceKey);
+                        string vectorType = _registers.ThreadGroupSharedTypes.TryGetValue(
+                            resourceKey.Number, out string vectorDeclared) ? vectorDeclared : "float";
+                        int width = _registers.VectorLaneThreadGroupSharedMemory[resourceKey.Number] / 4;
+                        List<HlslTreeNode> indices = [.. components.Select(g => g.Inputs[1])];
+                        string lanes = string.Concat(components.Select(g => "xyzw"[((LoadStructuredNode)g).VectorLane]));
+                        if (indices.Skip(1).All(index => SameValue(index, indices[0])))
+                        {
+                            string vector = $"{vectors}[{address}][{CompileAsInteger([indices[0]])}]";
+                            return lanes == "xyzw"[..width] ? vector : $"{vector}.{lanes}";
+                        }
+                        List<string> elementLanes = [.. components.Select(g =>
+                            $"{vectors}[{address}][{CompileAsInteger([g.Inputs[1]])}].{"xyzw"[((LoadStructuredNode)g).VectorLane]}")];
+                        return $"{vectorType}{elementLanes.Count}({string.Join(", ", elementLanes)})";
+                    }
                     if (_registers.IsDwordAddressedThreadGroupSharedMemory(resourceKey))
                     {
                         string shared = _registers.GetRegisterName(resourceKey);

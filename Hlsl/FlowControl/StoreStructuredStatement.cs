@@ -30,6 +30,9 @@ public class StoreStructuredStatement : IStatement
     // indexed by a variable); null otherwise.
     public HlslTreeNode ByteOffset { get; set; }
     public int[] Components { get; init; } = [];
+    // The first lane written of a groupshared vector (GroupSharedVectors), whose
+    // index ByteOffset is then; -1 where the offset is bytes.
+    public int VectorLane { get; set; } = -1;
     public IDictionary<RegisterComponentKey, HlslTreeNode> Inputs { get; }
     public IDictionary<RegisterComponentKey, HlslTreeNode> Outputs { get; }
 

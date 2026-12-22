@@ -306,6 +306,10 @@ public abstract class HlslWriter
         // The instruction writer reads the rows as the bytecode does.
         _registers.DeclaresImmediateConstantBufferStruct = !WritesInstructions;
         NameLocals();
+        if (!WritesInstructions)
+        {
+            GroupSharedVectors.Decide(_ast.Statements, _registers, _shader);
+        }
 
         RecordResourceTypeNames();
         DeclareWholeInputSignature();
@@ -1260,6 +1264,11 @@ public abstract class HlslWriter
             int components = stride / sizeof(float);
             _registers.ThreadGroupSharedTypes[register] = type;
             // Reached at a computed offset: dwords, so any offset is an index.
+            if (_registers.VectorLaneThreadGroupSharedMemory.TryGetValue(register, out int vectorBytes))
+            {
+                WriteLine($"groupshared {type}{vectorBytes / 4} {_registers.GroupSharedName(register)}[{elements}][{stride / vectorBytes}];");
+                continue;
+            }
             if (_registers.DwordAddressedThreadGroupSharedMemory.Contains(register))
             {
                 WriteLine($"groupshared {type} {_registers.GroupSharedName(register)}[{elements}][{components}];");

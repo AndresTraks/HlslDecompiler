@@ -53,6 +53,12 @@ public class ReflectionEquivalenceTests
             + "declares float4 as the texture fetch into it is full precision, so fxc "
             + "finds full-precision reads of them. The AST writer names the half "
             + "bump vector and keeps the dcl_pp.")],
+        ["ps_3_0/half_vector_of_half_view"] = [("instruction",
+            "The input t1 is declared dcl_texcoord1 where the original's was "
+            + "dcl_texcoord1_pp. It is multiplied by a lane of r0 and added to a "
+            + "constant, and the instruction writer declares r0 float4, so fxc finds a "
+            + "full-precision read of it. The AST writer normalizes the half input and "
+            + "keeps the dcl_pp.")],
         ["hs_5_0/patch_semantic_index"] = [("ast",
             "Two fork phases where the original had six. The patch constants b210 and "
             + "b120 are a weighted sum of two control points each, written as one "

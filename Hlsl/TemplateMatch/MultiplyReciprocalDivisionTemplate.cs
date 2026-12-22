@@ -23,6 +23,11 @@ public class MultiplyReciprocalDivisionTemplate : NodeTemplate<MultiplyOperation
             // divide, and a * (1 / b) rounds differently.
             DivisionOperation division => ConstantMatcher.IsOne(division.Dividend)
                 && !division.IsDivideInstruction,
+            // An `rsq_pp` of a half dot, a normalize's `v * (1 / length(v))`: the
+            // precision is a hint, which the divide's half operands keep. Not any
+            // half root: `rsqrt(x) * k.y` stays a lane of `float4(...) * k`.
+            ConvertOperation { TargetType: "half", Value: DivisionOperation { Divisor: LengthOperation } halfDivision } =>
+                IsReciprocal(halfDivision),
             ReciprocalOperation => node.Outputs.All(reader => reader is MultiplyOperation
                 || reader is MultiplyAddOperation mad && !ReferenceEquals(mad.Addend, node)),
             _ => false,
@@ -31,9 +36,12 @@ public class MultiplyReciprocalDivisionTemplate : NodeTemplate<MultiplyOperation
 
     private static HlslTreeNode Divisor(HlslTreeNode reciprocal)
     {
-        return reciprocal is DivisionOperation division
-            ? division.Divisor
-            : ((ReciprocalOperation)reciprocal).Value;
+        return reciprocal switch
+        {
+            DivisionOperation division => division.Divisor,
+            ConvertOperation convert => Divisor(convert.Value),
+            _ => ((ReciprocalOperation)reciprocal).Value,
+        };
     }
 
     public override HlslTreeNode Reduce(MultiplyOperation node)

@@ -16,6 +16,12 @@ public class LengthTemplate : IGroupTemplate
             HlslTreeNode value = sqrt.Value is AbsoluteOperation { Value: DotProductOperation absDot }
                 ? absDot
                 : sqrt.Value;
+            // A `dp3_pp` is a half dot: the half vector's length, as `normalize(v)`
+            // of a half3 v is half.
+            if (value is ConvertOperation { TargetType: "half", Value: DotProductOperation halfDot })
+            {
+                value = halfDot;
+            }
             if (value is DotProductOperation dot && NodeGrouper.AreNodesEquivalent(dot.X, dot.Y))
             {
                 return new LengthContext(new GroupNode(new List<HlslTreeNode>(dot.X.Inputs).ToArray()))

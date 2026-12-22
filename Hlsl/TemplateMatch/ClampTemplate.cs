@@ -29,10 +29,23 @@ public class ClampTemplate : NodeTemplate<MinimumOperation>
         return new ClampOperation(maximum.Value1, maximum.Value2, high, node.IsUnsigned);
     }
 
-    // Of the same signedness: umin(imax(x, a), b) is no clamp.
+    // Of the same signedness: umin(imax(x, a), b) is no clamp. Of two maxima, not
+    // one of maxima, which reads as the high bound: `clamp(v, mn, max(max(a, b),
+    // max(c, d)))`, not `clamp(max(a, b), max(c, d), max(v, mn))`.
     private static MaximumOperation GetMaximum(MinimumOperation minimum)
     {
         MaximumOperation maximum = minimum.Value1 as MaximumOperation ?? minimum.Value2 as MaximumOperation;
+        if (minimum.Value1 is MaximumOperation first && minimum.Value2 is MaximumOperation second
+            && IsMaximumOfMaxima(first) && !IsMaximumOfMaxima(second)
+            && second.IsUnsigned == minimum.IsUnsigned)
+        {
+            maximum = second;
+        }
         return maximum?.IsUnsigned == minimum.IsUnsigned ? maximum : null;
+    }
+
+    private static bool IsMaximumOfMaxima(MaximumOperation maximum)
+    {
+        return maximum.Value1 is MaximumOperation && maximum.Value2 is MaximumOperation;
     }
 }

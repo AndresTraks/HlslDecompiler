@@ -50,6 +50,15 @@ public class RoundTripCostTests
             + "costs nothing: relative reads `x0[t1.y + 1]` and the signed `% 3` "
             + "whose sign test shares an and with another lane."),
 
+        ["ps_5_0/gathered_lanes_clamped_by_their_bounds"] = (33,
+            "Three instructions. The source builds float3s from lanes of three "
+            + "gathers (`float3(r.x, g.x, b.x)`) and fxc moves the lanes together, "
+            + "then runs one min, max and clamp over r, g and b. The decompilation "
+            + "writes each channel's clamp apart, as scalars over one gather each, "
+            + "and fxc schedules three of everything. The fixture is for the clamp: "
+            + "of two maxima under a min, the one of maxima was taken as the value, "
+            + "`clamp(max(a, b), max(c, d), max(v, mn))`."),
+
         // fxc's doing.
         ["ps_4_0/loop_reused_register"] = (46,
             "One instruction, and a mov. The binary is shadow_pcf's golden as fxc "

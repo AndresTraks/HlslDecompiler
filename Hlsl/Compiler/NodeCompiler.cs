@@ -2375,6 +2375,13 @@ public sealed class NodeCompiler
     /// Whether a value is an integer, a register read with no recorded kind by
     /// its declared type.
     /// </summary>
+    // A read of an int or bool uniform through its shader model 3 float register.
+    private bool IsIntegerConstantRead(HlslTreeNode node)
+    {
+        return node is RegisterInputNode { RegisterComponentKey.RegisterKey: D3D9RegisterKey { Type: RegisterType.Const } key }
+            && _registers.FindConstant(key)?.TypeInfo.ParameterType is ParameterType.Int or ParameterType.Bool;
+    }
+
     public bool IsIntegerValued(HlslTreeNode node)
     {
         // An SM4 register holds what it is declared, however it is read after.
@@ -3128,8 +3135,9 @@ public sealed class NodeCompiler
                     bool divisorIsAssociative = AssociativityTester.TestForMultiplication(divisor[0])
                         && divisor[0] is not MultiplyOperation && !IsQuotient(divisor);
                     string value = Compile(divisor);
-                    // An integer divisor would divide as integers.
-                    string one = IsIntegerValued(divisor[0]) ? "1.0" : "1";
+                    // An integer divisor would divide as integers: an int uniform too,
+                    // which shader model 3 keeps in a float register (`1 / steps` is 0).
+                    string one = IsIntegerValued(divisor[0]) || divisor.Any(IsIntegerConstantRead) ? "1.0" : "1";
                     string quotient = divisorIsAssociative ? $"{one} / {value}" : $"{one} / ({value})";
                     // Bracketed when nested: the node is a call, which callers don't bracket.
                     return _compileDepth > _topDepth ? $"({quotient})" : quotient;

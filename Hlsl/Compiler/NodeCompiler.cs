@@ -3905,6 +3905,17 @@ public sealed class NodeCompiler
                         return $"dot({Compile([.. order.Select(i => left.Inputs[i])], vectorSize)}, "
                             + $"{Compile([.. order.Select(i => right.Inputs[i])], vectorSize)})";
                     }
+                    // One scalar against another in every lane (`dp2 r, c.zz, c.zz`
+                    // for `2 * radius * radius`) is their product that many times.
+                    if (components.Count == 1
+                        && components[0].Inputs[0] is GroupNode { Inputs.Count: > 1 } scaled
+                        && components[0].Inputs[1] is GroupNode { Inputs.Count: > 1 } by
+                        && scaled.Inputs.Count == by.Inputs.Count
+                        && scaled.Inputs.Skip(1).All(lane => SameValue(lane, scaled.Inputs[0]))
+                        && by.Inputs.Skip(1).All(lane => SameValue(lane, by.Inputs[0])))
+                    {
+                        return $"{scaled.Inputs.Count} * {CompileOperand([scaled.Inputs[0]])} * {CompileOperand([by.Inputs[0]])}";
+                    }
                     var x = Compile(components.Select(g => g.Inputs[0]), vectorSize);
                     var y = Compile(components.Select(g => g.Inputs[1]), vectorSize);
                     // A scalar repeated across the lanes still counts each: `dp2 r,

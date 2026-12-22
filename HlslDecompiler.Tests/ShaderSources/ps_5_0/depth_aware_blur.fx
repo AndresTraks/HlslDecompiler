@@ -23,7 +23,7 @@ float4 main(PS_IN i) : SV_Target
 		discard;
 	}
 	float4 t1 = 0;
-	float t2 = dot(sigma.xx, sigma.xx);
+	float t2 = 2 * sigma * sigma;
 	float t3 = 0;
 	[loop]
 	for (int t4 = -radius; radius >= t4; t4++) {

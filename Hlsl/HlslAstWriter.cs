@@ -2148,8 +2148,34 @@ public class HlslAstWriter : HlslWriter
         {
             WriteSharedSubexpressions(values);
         }
+        // `if (a < t) discard;`, which shader model 3 kills with as `texkill` of
+        // `cmp r, a - t, 0, -1` in every lane: the select's other side.
+        if (DiscardCondition(values[0]) is ComparisonNode discarded)
+        {
+            WriteLine($"if ({_compiler.CompilePredicate([discarded])}) discard;");
+            return;
+        }
         string compiled = _compiler.Compile(values[0]);
         WriteLine($"clip({compiled});");
+    }
+
+    private static ComparisonNode DiscardCondition(HlslTreeNode[] lanes)
+    {
+        if (lanes.Length == 0
+            || !lanes.All(lane => lane is CompareOperation
+                {
+                    GreaterEqualValue: ConstantNode { Value: 0 }, LessValue: ConstantNode { Value: -1 },
+                })
+            || !lanes.All(lane => NodeGrouper.AreNodesEquivalent(lane.Inputs[0], lanes[0].Inputs[0])))
+        {
+            return null;
+        }
+        // Killed where the value is negative; a float difference is the
+        // comparison of the two.
+        HlslTreeNode value = lanes[0].Inputs[0];
+        return value is SubtractOperation difference
+            ? new ComparisonNode(difference.Minuend, difference.Subtrahend, IfComparison.LT)
+            : new ComparisonNode(value, new ConstantNode(0), IfComparison.LT);
     }
 
     // The count fxc gives the rep it makes of a while loop.

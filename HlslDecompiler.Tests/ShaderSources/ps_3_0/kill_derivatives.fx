@@ -10,7 +10,7 @@ struct PS_IN
 float4 main(PS_IN i) : COLOR
 {
 	float4 t0 = tex2D(samp, i.texcoord);
-	clip(t0.w - cutoff >= 0 ? 0 : -1);
+	if (t0.w < cutoff) discard;
 	float t1 = ddy(i.texcoord.y);
 	float t2 = ddx(i.texcoord.x);
 	return lerp(t0, float4(sin(i.texcoord1), cos(i.texcoord1), t2, t1), t0.w);

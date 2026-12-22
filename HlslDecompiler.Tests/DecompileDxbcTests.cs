@@ -778,6 +778,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "loop_exits_test_updated_value")]
     [TestCase("cs_5_0", "binary_search_bounds")]
     [TestCase("cs_5_0", "firstbithigh_shifted_before_select")]
+    [TestCase("ps_5_0", "ssao_projected_row_of_column_major")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

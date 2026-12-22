@@ -266,6 +266,25 @@ public sealed class NodeCompiler
         return $"mul({Compile(vector)}, {product})";
     }
 
+    private string TryCompileMatrixRowDot(HlslTreeNode dot)
+    {
+        for (int side = 0; side < 2; side++)
+        {
+            if (dot.Inputs[side] is not GroupNode row
+                || dot.Inputs[1 - side] is not GroupNode vector
+                || row.Inputs.Count != vector.Inputs.Count
+                || _registers.TryGetMatrixRow(row.Inputs) is not (string matrix, int index)
+                || index > 3
+                || row.Inputs.Cast<RegisterInputNode>().Select(lane => lane.RegisterComponentKey.RegisterKey)
+                    .Distinct().Count() != row.Inputs.Count)
+            {
+                continue;
+            }
+            return $"mul({matrix}, {Compile(vector.Inputs, vector.Inputs.Count)}).{"xyzw"[index]}";
+        }
+        return null;
+    }
+
     // The products a sum adds up, or null if it adds anything else.
     private static List<(HlslTreeNode, HlslTreeNode)> Terms(HlslTreeNode node)
     {
@@ -3586,6 +3605,13 @@ public sealed class NodeCompiler
                     int vectorSize = components[0].Inputs[0] is GroupNode vector
                         ? vector.Inputs.Count
                         : PromoteToAnyVectorSize;
+                    // A row of a column major matrix spans its registers: as
+                    // `dot(m[3], v)` fxc gathers it a lane at a time first, as
+                    // `mul(m, v).w` it reads the columns it holds already.
+                    if (components.Count == 1 && TryCompileMatrixRowDot(components[0]) is string rowProduct)
+                    {
+                        return rowProduct;
+                    }
                     // dot(a.yzx, b.yzx) is dot(a, b).
                     if (components.Count == 1
                         && components[0].Inputs[0] is GroupNode left

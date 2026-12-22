@@ -4362,7 +4362,9 @@ public class HlslAstWriter : HlslWriter
         return false;
     }
 
-    private static readonly Dictionary<Type, System.Reflection.PropertyInfo[]> _ownState = [];
+    // Static, and the decompiler runs on several threads at once (the tests do):
+    // a plain Dictionary filled lazily corrupts.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, System.Reflection.PropertyInfo[]> _ownState = new();
 
     // The node's own fields (a component, a comparison, a cast's type), not its inputs.
     private static bool HasSameOwnState(HlslTreeNode a, HlslTreeNode b)

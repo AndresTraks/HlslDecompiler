@@ -543,7 +543,37 @@ public class StatementFinalizer
             }
             // A copy back assigns the same value either way.
             if (writes.Contains(source) && !CopiesBack(statement, source, copy)
-                && liveness.MayBeLiveAfter(copy, statement))
+                && liveness.MayBeLiveAfter(copy, statement)
+                && !(ReadsOnlyIntoSource(statement, copy, source) && !liveness.MayBeReadAfter(copy, statement)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the statement reads the copy only to assign the source lane it merges
+    /// with: `t1 = 0.9 * t2 + x` after `t2 = t1` at the top of a loop body. That
+    /// lane is read before it is written however the writer splits the lanes, so
+    /// merged it reads the old value, as the copy did.
+    /// </summary>
+    private static bool ReadsOnlyIntoSource(IStatement statement, TempVariableNode copy, TempVariableNode source)
+    {
+        if (statement is not AssignmentStatement)
+        {
+            return false;
+        }
+        foreach (var output in statement.Outputs)
+        {
+            if (statement.Inputs.TryGetValue(output.Key, out HlslTreeNode input)
+                && ReferenceEquals(input, output.Value))
+            {
+                continue;
+            }
+            bool intoSource = output.Value is TempAssignmentNode assignment
+                && ReferenceEquals(assignment.TempVariable, source);
+            if (!intoSource && copy.IsInputOf(output.Value))
             {
                 return false;
             }

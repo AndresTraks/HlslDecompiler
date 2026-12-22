@@ -5376,7 +5376,8 @@ public sealed class NodeCompiler
                 && components.All(a => IsBoolean(AssignedValue((TempAssignmentNode)a))))
             {
                 string maskValue = CompileMaskValue([.. components.Select(a => AssignedValue((TempAssignmentNode)a))]);
-                compiled = tempAssignment.TempVariable.IsInteger ? maskValue : $"asfloat{maskValue}";
+                // The whole right-hand side needs no parentheses of its own.
+                compiled = tempAssignment.TempVariable.IsInteger ? maskValue[1..^1] : $"asfloat{maskValue}";
             }
             else if (tempAssignment.TempVariable.IsInteger
                 && components.All(a => IsFloatValued(((TempAssignmentNode)a).Value)))

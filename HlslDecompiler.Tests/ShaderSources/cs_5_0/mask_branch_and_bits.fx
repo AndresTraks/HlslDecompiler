@@ -21,7 +21,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 		float t3 = heights.Load(int3(t2 + sv_dispatchthreadid.x, sv_dispatchthreadid.y, 0)).x - bias;
 		if (icb[t2].x < t0 && t0 < abs(t3)) {
 			t0 = icb[t2].x;
-			t1 = ((float)sign(t3) == bias ? -1 : 0);
+			t1 = (float)sign(t3) == bias ? -1 : 0;
 		}
 	}
 	results[sv_dispatchthreadid.x] = asfloat(t1 & asint(0.5 * t0));

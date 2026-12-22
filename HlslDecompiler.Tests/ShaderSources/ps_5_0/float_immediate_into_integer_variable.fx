@@ -26,7 +26,7 @@ float main() : SV_Target
 	}
 	float t2;
 	if ((~t1.x & ~t1.y) != 0) {
-		t1.x = (selected == 2 ? -1 : 0);
+		t1.x = selected == 2 ? -1 : 0;
 		if (t1.x != 0) {
 			third.Append(1);
 			t2 = 10;

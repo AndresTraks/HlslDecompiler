@@ -4688,7 +4688,8 @@ public class InstructionParser
         // as products, equal weights block the dot templates and the lanes of two
         // such dots regroup as one vector expression costing a mul, add and mad.
         if (Enumerable.Range(0, 2).Any(side => IsFilledInVector([.. operands.Select(lanes => lanes[side])])
-                || IsLiteralWeights([.. operands.Select(lanes => lanes[side])])))
+                || IsLiteralWeights([.. operands.Select(lanes => lanes[side])])
+                || IsLiteralOnes([.. operands.Select(lanes => lanes[side])])))
         {
             return ReadingFloats(new DotProductOperation(
                 new GroupNode([.. operands.Select(lanes => lanes[0])]),
@@ -4699,6 +4700,13 @@ public class InstructionParser
             .Select(componentInput => (HlslTreeNode)ReadingFloats(
                 new MultiplyOperation(componentInput[0], componentInput[1])))
             .Aggregate((addition, addend) => ReadingFloats(new AddOperation(addition, addend)));
+    }
+
+    // `dp4 r.x, v, l(1, 1, 1, 1)`, the sum of the lanes (a splat weight's
+    // total): the 1s fold, and the sum is an add per lane where the dot is one.
+    private static bool IsLiteralOnes(HlslTreeNode[] lanes)
+    {
+        return lanes.Length > 2 && lanes.All(lane => lane is ConstantNode { Value: 1 });
     }
 
     // Every lane a literal, not all alike (a repeated weight is a scaled sum)

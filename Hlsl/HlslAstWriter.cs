@@ -1691,7 +1691,9 @@ public class HlslAstWriter : HlslWriter
         string destination = _registers.GetRegisterName(
             ((RegisterInputNode)append.Destination).RegisterComponentKey.RegisterKey);
         HlslTreeNode[] values = [.. append.Values.Select(Reduce)];
-        WriteSharedSubexpressions([values]);
+        List<HlslTreeNode[]> hoistRoots = [values];
+        WriteSharedSubexpressions(hoistRoots);
+        values = hoistRoots[0];
         RegisterKey appendKey = ((RegisterInputNode)append.Destination)
             .RegisterComponentKey.RegisterKey;
         // A struct element is built member by member, then appended: a float4 is
@@ -1730,7 +1732,11 @@ public class HlslAstWriter : HlslWriter
             ((RegisterInputNode)storeTyped.Destination).RegisterComponentKey.RegisterKey);
         HlslTreeNode[] coordinates = [.. storeTyped.Coordinates.Select(Reduce)];
         HlslTreeNode[] values = [.. storeTyped.Values.Select(Reduce)];
-        WriteSharedSubexpressions([values, coordinates]);
+        // Taken back: naming may give a group a new array.
+        List<HlslTreeNode[]> hoistRoots = [values, coordinates];
+        WriteSharedSubexpressions(hoistRoots);
+        values = hoistRoots[0];
+        coordinates = hoistRoots[1];
         string coordinate = _compiler.CompileAsInteger(coordinates);
         RegisterKey typedKey = ((RegisterInputNode)storeTyped.Destination)
             .RegisterComponentKey.RegisterKey;
@@ -1881,9 +1887,13 @@ public class HlslAstWriter : HlslWriter
         HlslTreeNode byteOffset = storeStructured.ByteOffset == null ? null : Reduce(storeStructured.ByteOffset);
         // Stores bypass GroupAssignments, so they hoist here (e.g. a GetDimensions
         // result, which cannot be an expression).
-        WriteSharedSubexpressions(byteOffset == null
+        List<HlslTreeNode[]> hoistRoots = byteOffset == null
             ? [storedValues, [address]]
-            : [storedValues, [address], [byteOffset]]);
+            : [storedValues, [address], [byteOffset]];
+        WriteSharedSubexpressions(hoistRoots);
+        storedValues = hoistRoots[0];
+        address = hoistRoots[1][0];
+        byteOffset = byteOffset == null ? null : hoistRoots[2][0];
         string compiledAddress = _compiler.Compile(address);
         // Dword-addressed groupshared memory: one dword per component.
         if (_registers.IsDwordAddressedThreadGroupSharedMemory(destinationKey))
@@ -3768,6 +3778,7 @@ public class HlslAstWriter : HlslWriter
             reachable.Add(node);
         }
         resourceInfo.AddRange(NameCandidates(candidates, reachable, roots));
+        ReadNamedRootLoads(resourceInfo, registerGroups, roots);
         // Nothing named since the measurement: it is the first round's compile.
         resourceInfo.AddRange(NameRepeatedText(registerGroups, resourceInfo, roots,
             resourceInfo.Count == 0 ? measured : null));
@@ -5852,17 +5863,14 @@ public class HlslAstWriter : HlslWriter
                     }
                 }
             }
-            // A root among the lanes (a sample's lane written as it is) is the
-            // variable's lane in its statement.
+            // A root among the lanes (a sample's or a load's lane written as it is)
+            // is the variable's lane in its statement.
             for (int i = 0; i < candidate.Length; i++)
             {
-                if (candidate[i] is TextureLoadOutputNode && roots.Contains(candidate[i]))
+                if (candidate[i] is TextureLoadOutputNode or LoadStructuredNode && roots.Contains(candidate[i]))
                 {
                     HlslTreeNode lane = candidate[i];
-                    for (int g = 0; g < registerGroups.Count; g++)
-                    {
-                        registerGroups[g] = [.. registerGroups[g].Select(root => ReferenceEquals(root, lane) ? variables[i] : root)];
-                    }
+                    ReplaceRoot(registerGroups, lane, variables[i]);
                     roots.Remove(lane);
                 }
             }
@@ -7900,6 +7908,32 @@ public class HlslAstWriter : HlslWriter
         return instructions;
     }
 
+    /// <summary>
+    /// A load's lane written as it is, named with the load's other lanes, is the
+    /// variable's lane in its statement.
+    /// </summary>
+    private static void ReadNamedRootLoads(List<HlslTreeNode[]> named, IList<HlslTreeNode[]> registerGroups,
+        HashSet<HlslTreeNode> roots)
+    {
+        foreach (TempAssignmentNode assignment in named.SelectMany(group => group).OfType<TempAssignmentNode>())
+        {
+            if (assignment.Value is not LoadStructuredNode lane || !roots.Remove(lane))
+            {
+                continue;
+            }
+            ReplaceRoot(registerGroups, lane, assignment.TempVariable);
+        }
+    }
+
+    // A statement writer reads its groups back after naming.
+    private static void ReplaceRoot(IList<HlslTreeNode[]> registerGroups, HlslTreeNode root, HlslTreeNode variable)
+    {
+        for (int g = 0; g < registerGroups.Count; g++)
+        {
+            registerGroups[g] = [.. registerGroups[g].Select(node => ReferenceEquals(node, root) ? variable : node)];
+        }
+    }
+
     private List<HlslTreeNode[]> NameCandidates(List<HlslTreeNode> candidates,
         HashSet<HlslTreeNode> reachable, HashSet<HlslTreeNode> roots)
     {
@@ -7952,7 +7986,10 @@ public class HlslAstWriter : HlslWriter
                         && IsHalfCast(other) == IsHalfCast(candidate)
                         && HlslTreeNode.IsSameInstruction(Lane(other), Lane(candidate))
                         && !named.Contains(other)
-                        && !roots.Contains(other)
+                        // A load's lane the statement writes as it is goes in too, and
+                        // the statement reads the name (`float4(lerp(t1.xyz, ...),
+                        // t1.w)`), not a second load of the element for `.w`.
+                        && (!roots.Contains(other) || other is LoadStructuredNode)
                         && !widened.Any(node => Lane(node).SourceComponent == Lane(other).SourceComponent))
                     {
                         widened.Add(other);

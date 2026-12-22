@@ -10,7 +10,7 @@ struct VS_IN
 float4 main(VS_IN i) : POSITION
 {
 	float3 t0 = mul(i.position, (float4x3)m).zyx;
-	float t1 = dot(transpose(m)[3], i.position);
+	float t1 = mul(i.position, m).w;
 	[branch]
 	if (b) {
 		t0 += i.normal.zyx;

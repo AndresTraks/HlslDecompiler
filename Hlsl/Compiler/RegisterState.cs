@@ -1642,6 +1642,33 @@ public sealed class RegisterState
     }
 
     /// <summary>
+    /// The matrix and column whose every row the components read in order, from
+    /// the one register a column major matrix keeps that column in; null
+    /// otherwise.
+    /// </summary>
+    public (string Matrix, int Column)? TryGetMatrixColumn(IList<HlslTreeNode> components)
+    {
+        if (components.Count < 2
+            || components[0] is not RegisterInputNode first
+            || TryGetMatrixRegister(first.RegisterComponentKey.RegisterKey) is not (ShaderTypeInfo type, string name, int register)
+            || type.ParameterClass == ParameterClass.MatrixRows
+            || type.Rows != components.Count)
+        {
+            return null;
+        }
+        for (int i = 0; i < components.Count; i++)
+        {
+            if (components[i] is not RegisterInputNode input
+                || !input.RegisterComponentKey.RegisterKey.Equals(first.RegisterComponentKey.RegisterKey)
+                || input.RegisterComponentKey.ComponentIndex != i)
+            {
+                return null;
+            }
+        }
+        return (name, register);
+    }
+
+    /// <summary>
     /// HLSL subscripts by row, so a column register is reached through transpose;
     /// a row major register must not be.
     /// </summary>

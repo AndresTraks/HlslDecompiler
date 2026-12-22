@@ -282,6 +282,19 @@ public sealed class NodeCompiler
             }
             return $"mul({matrix}, {Compile(vector.Inputs, vector.Inputs.Count)}).{"xyzw"[index]}";
         }
+        // A column of a column major matrix is one register: `dot(transpose(m)[2], v)`
+        // is `mul(v, m).z`, the dp4 fxc makes of either.
+        for (int side = 0; side < 2; side++)
+        {
+            if (dot.Inputs[side] is GroupNode column
+                && dot.Inputs[1 - side] is GroupNode vector
+                && column.Inputs.Count == vector.Inputs.Count
+                && _registers.TryGetMatrixColumn(column.Inputs) is (string matrix, int index)
+                && index <= 3)
+            {
+                return $"mul({Compile(vector.Inputs, vector.Inputs.Count)}, {matrix}).{"xyzw"[index]}";
+            }
+        }
         return null;
     }
 
@@ -2781,6 +2794,16 @@ public sealed class NodeCompiler
             }
             parts.AddRange(Enumerable.Repeat(compiled, copies));
         }
+        // Lanes of one product side by side are one swizzle of it:
+        // `mul(v, m).xz`, not `float2(mul(v, m).x, mul(v, m).z)`.
+        if (type == "float" && parts.Count > 1)
+        {
+            parts = MergeProductLanes(parts);
+            if (parts.Count == 1)
+            {
+                return parts[0];
+            }
+        }
         // Lanes of one name in a type they already have are a swizzle of it, and
         // all of it in order the name: `g0`, not `int4(g0.x, g0.y, g0.z, g0.w)`.
         if (type == "float" && parts.Count > 1 && MatrixRowOfElements(parts) is string row)
@@ -2796,6 +2819,46 @@ public sealed class NodeCompiler
         // Each part is one argument among commas: the brackets a nested sum gets
         // are not needed there.
         return $"{type}{components.Count}({string.Join(", ", parts.Select(Unbracketed))})";
+    }
+
+    private static List<string> MergeProductLanes(List<string> parts)
+    {
+        var merged = new List<string>();
+        foreach (string part in parts)
+        {
+            if (merged.Count != 0 && ProductLanes(merged[^1]) is (string product, string lanes)
+                && ProductLanes(part) is (string next, string nextLanes) && next == product)
+            {
+                merged[^1] = $"{product}.{lanes}{nextLanes}";
+            }
+            else
+            {
+                merged.Add(part);
+            }
+        }
+        return merged;
+    }
+
+    // `mul(...)` and its swizzle, where the call's brackets close at its end.
+    private static (string Product, string Lanes)? ProductLanes(string part)
+    {
+        System.Text.RegularExpressions.Match match =
+            System.Text.RegularExpressions.Regex.Match(part, @"^(mul\(.*\))\.([xyzw]+)$");
+        if (!match.Success)
+        {
+            return null;
+        }
+        string product = match.Groups[1].Value;
+        int depth = 0;
+        for (int i = 0; i < product.Length; i++)
+        {
+            depth += product[i] == '(' ? 1 : product[i] == ')' ? -1 : 0;
+            if (depth == 0 && i > 3 && i < product.Length - 1)
+            {
+                return null;
+            }
+        }
+        return (product, match.Groups[2].Value);
     }
 
     /// <summary>

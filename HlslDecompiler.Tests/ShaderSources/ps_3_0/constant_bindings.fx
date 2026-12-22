@@ -15,7 +15,7 @@ struct PS_IN
 
 float4 main(PS_IN i) : COLOR
 {
-	float t0 = dot(transpose(basis)[2], i.texcoord1);
+	float t0 = mul(i.texcoord1, basis).z;
 	float t1 = saturate(dot(lightColor.xyz, float3(mul(i.texcoord1, (float3x2)basis), t0))) * lightColor.w;
 	float2 t2 = i.texcoord * scales[0] + scales[1];
 	float4 t3 = tex2D(albedo, t2) * tint;

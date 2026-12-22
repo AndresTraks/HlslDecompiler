@@ -4523,16 +4523,20 @@ public sealed class NodeCompiler
         }
         for (int i = 0; i < 2; i++)
         {
-            if (IsColorScale(multiply.Inputs[i], rows)
+            // A whole multiple of the rows is the source's own factor: `bones[i.z * 3]`
+            // of a float4 array a bone's three rows apart.
+            int factor = Enumerable.Range(1, 4).FirstOrDefault(times => IsColorScale(multiply.Inputs[i], rows * times));
+            if (factor != 0
                 && multiply.Inputs[1 - i] is RegisterInputNode
                 && System.Text.RegularExpressions.Regex.Match(
                     Compile(multiply.Inputs[1 - i]), @"^(.+)\.([xyzw])$") is { Success: true } lane)
             {
                 // The intrinsic reads a D3DCOLOR's bgra: x and z trade places.
                 char component = lane.Groups[2].Value[0] switch { 'x' => 'z', 'z' => 'x', char c => c };
+                string scaled = factor == 1 ? "" : $" * {factor}";
                 return ColorIndexVariables.TryGetValue(lane.Groups[1].Value, out string variable)
-                    ? $"{variable}.{component}"
-                    : $"D3DCOLORtoUBYTE4({lane.Groups[1].Value}).{component}";
+                    ? $"{variable}.{component}{scaled}"
+                    : $"D3DCOLORtoUBYTE4({lane.Groups[1].Value}).{component}{scaled}";
             }
             // A rerolled loop's `blendindices[i]`: the lanes z, y, x, w in turn.
             if (IsColorScale(multiply.Inputs[i], rows)

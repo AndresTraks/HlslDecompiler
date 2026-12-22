@@ -26,5 +26,5 @@ float4 main(PS_IN i) : COLOR
 		t2 += t4 * lightColor[i_].xyz * t5;
 	}
 	float t6 = saturate((i.texcoord3 - fogParams.x) * fogParams.y);
-	return float4(-t6 >= 0 ? t0.xyz * t2 : lerp(t0.xyz * t2, fogColor, t6 * fogParams.z), t0.w);
+	return float4(t6 <= 0 ? t0.xyz * t2 : lerp(t0.xyz * t2, fogColor, t6 * fogParams.z), t0.w);
 }

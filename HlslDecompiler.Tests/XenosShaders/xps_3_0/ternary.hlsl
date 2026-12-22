@@ -6,5 +6,5 @@ struct PS_IN
 
 float4 main(PS_IN i) : COLOR
 {
-	return -((i.texcoord1 < i.texcoord) ? 1 : 0) >= 0 ? i.texcoord1 : i.texcoord;
+	return ((i.texcoord1 < i.texcoord) ? 1 : 0) <= 0 ? i.texcoord1 : i.texcoord;
 }

@@ -68,7 +68,7 @@ public class LoopCarriedOneSidedIfTests
             			t0 -= 0.5;
             			t2 += t1.z * dot(float3(0.25, 0.5, 0.75), t1.xyw);
             			t1 += float4(0.25, 0.5, 1, 0.75);
-            			t4 = -t0 >= 0 ? 0 : 1;
+            			t4 = t0 <= 0 ? 0 : 1;
             		}
             	}
             	if (t3 != 0) {
@@ -117,7 +117,7 @@ public class LoopCarriedOneSidedIfTests
             	for (int i = 0; i < 255 && t0 != 0; i++) {
             		if (t0 != 0) {
             			t2 += float2(-0.5, 1);
-            			t0 = -t2.x >= 0 ? 0 : 1;
+            			t0 = t2.x <= 0 ? 0 : 1;
             		}
             	}
             	if (t1 != 0) {
@@ -165,7 +165,7 @@ public class LoopCarriedOneSidedIfTests
             	for (int i = 0; i < 255 && t0 != 0; i++) {
             		if (t0 != 0) {
             			t1 -= 0.5;
-            			t0 = -t1 >= 0 ? 0 : 1;
+            			t0 = t1 <= 0 ? 0 : 1;
             		}
             	}
             	return t1;

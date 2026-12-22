@@ -17,5 +17,5 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 	} else {
 		t1 = float4(1, 0, 3, 4);
 	}
-	return -texcoord.x >= 0 ? tex2D(sampler0, t1.xy + t2) + t1 : t1 + float4(1, 0, 3, 4);
+	return texcoord.x <= 0 ? tex2D(sampler0, t1.xy + t2) + t1 : t1 + float4(1, 0, 3, 4);
 }

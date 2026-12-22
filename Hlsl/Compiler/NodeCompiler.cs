@@ -1269,7 +1269,9 @@ public sealed class NodeCompiler
             && !float.IsNaN(taken.Value)
             && ConstantMatcher.IsZero(select.LessValue)))
         {
-            return HalfDifferenceCondition(components) ?? $"{CompileCondition(components)} >= 0";
+            return HalfDifferenceCondition(components)
+                ?? ComparedCondition(components, negated: false)
+                ?? $"{CompileCondition(components)} >= 0";
         }
         return Compile(components);
     }
@@ -1289,6 +1291,68 @@ public sealed class NodeCompiler
         string right = CompileOperand(differences.Select(difference => difference.Subtrahend));
         // The constant on the right, as CompareConstantTemplate puts it.
         return minuends.All(ConstantMatcher.IsConstant) ? $"{right} <= {left}" : $"{left} >= {right}";
+    }
+
+    /// <summary>
+    /// A cmp's test of `a - b`, or of `-x`, written as the comparison fxc compiled
+    /// it from: `a >= b` and `x <= 0`, or where negated, the test failing, `b > a`
+    /// and `x > 0`. Either spelling is one add and one cmp; null for any other
+    /// value, which stays `v >= 0`.
+    /// </summary>
+    private string ComparedCondition(List<HlslTreeNode> components, bool negated)
+    {
+        List<HlslTreeNode> values = [.. components.Select(g => g.Inputs[0])];
+        // A difference the select also takes, `d >= 0 ? d : d + 1`, is one value:
+        // spelled as a comparison it would be written twice.
+        if (components.Any(g => Contains(g.Inputs[1], g.Inputs[0]) || Contains(g.Inputs[2], g.Inputs[0])))
+        {
+            return null;
+        }
+        if (values.All(value => value is NegateOperation))
+        {
+            string negatedValue = CompileOperand(values.Select(value => value.Inputs[0]));
+            return negated ? $"{negatedValue} > 0" : $"{negatedValue} <= 0";
+        }
+        if (!values.All(value => value is SubtractOperation))
+        {
+            return null;
+        }
+        List<HlslTreeNode> minuends = [.. values.Select(value => ((SubtractOperation)value).Minuend)];
+        List<HlslTreeNode> subtrahends = [.. values.Select(value => ((SubtractOperation)value).Subtrahend)];
+        string left = CompileOperand(minuends);
+        string right = CompileOperand(subtrahends);
+        // The constant on the right, as CompareConstantTemplate puts it.
+        bool constantLeft = minuends.All(ConstantMatcher.IsConstant) && !subtrahends.All(ConstantMatcher.IsConstant);
+        return (negated, constantLeft) switch
+        {
+            (false, false) => $"{left} >= {right}",
+            (false, true) => $"{right} <= {left}",
+            (true, false) => $"{left} < {right}",
+            (true, true) => $"{right} > {left}",
+        };
+    }
+
+    private static bool Contains(HlslTreeNode node, HlslTreeNode value)
+    {
+        HashSet<HlslTreeNode> visited = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>([node]);
+        while (pending.Count != 0)
+        {
+            HlslTreeNode next = pending.Pop();
+            if (!visited.Add(next))
+            {
+                continue;
+            }
+            if (NodeGrouper.AreNodesEquivalent(next, value))
+            {
+                return true;
+            }
+            foreach (HlslTreeNode input in next.Inputs)
+            {
+                pending.Push(input);
+            }
+        }
+        return false;
     }
 
     // A permutation that sorts both operands' distinct lanes together, or null if
@@ -3574,9 +3638,19 @@ public sealed class NodeCompiler
                     {
                         return step;
                     }
-                    var value1 = HalfDifferenceCondition(components) ?? $"{CompileCondition(components)} >= 0";
                     var value2 = Compile(components.Select(g => g.Inputs[1]), components.Count);
                     var value3 = Compile(components.Select(g => g.Inputs[2]), components.Count);
+                    // `c.a > 0.5 ? c : 0`, as written, not `0.5 - c.a >= 0 ? 0 : c`:
+                    // the value first and the default last.
+                    if (components.All(g => ConstantMatcher.IsZero(g.Inputs[1]))
+                        && !components.All(g => ConstantMatcher.IsConstant(g.Inputs[2]))
+                        && ComparedCondition(components, negated: true) is string less)
+                    {
+                        return $"{less} ? {value3} : {value2}";
+                    }
+                    var value1 = HalfDifferenceCondition(components)
+                        ?? ComparedCondition(components, negated: false)
+                        ?? $"{CompileCondition(components)} >= 0";
 
                     return $"{value1} ? {value2} : {value3}";
                 }

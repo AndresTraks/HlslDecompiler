@@ -16,5 +16,5 @@ float4 main(PS_IN i) : COLOR
 	float2 t1 = i.texcoord2.xy / i.texcoord2.w;
 	float3 t2 = tex2D(s1, t0).xyz;
 	float4 t3 = tex2D(s2, t1);
-	return float4(0.5 - t3.xyz >= 0 ? 1 - t2 : lerp(float3(0.899999976, 0.800000012, 0.699999988), t2 * i.color.xyz, t3.xyz), 2 * t3.w * i.color.w);
+	return float4(t3.xyz <= 0.5 ? 1 - t2 : lerp(float3(0.899999976, 0.800000012, 0.699999988), t2 * i.color.xyz, t3.xyz), 2 * t3.w * i.color.w);
 }

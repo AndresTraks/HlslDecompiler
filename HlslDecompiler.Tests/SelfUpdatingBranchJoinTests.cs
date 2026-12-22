@@ -68,7 +68,7 @@ public class SelfUpdatingBranchJoinTests
             			t2 = float3(4, 5, 6);
             		}
             	} else {
-            		t2 = -t0 >= 0 ? float3(0, 1, 2) : float3(4, 5, 6);
+            		t2 = t0 <= 0 ? float3(0, 1, 2) : float3(4, 5, 6);
             	}
             	return float4(t2 * i.texcoord.xyz, t1);
             }
@@ -115,8 +115,8 @@ public class SelfUpdatingBranchJoinTests
             	float t1 = t0 * i.texcoord1.x;
             	float2 t2;
             	if (i.texcoord1.x > 0) {
-            		t2 = -t0 >= 0 ? float2(1, 2) : float2(5, 6);
-            		t0 = -t0 >= 0 ? 0 : 4;
+            		t2 = t0 <= 0 ? float2(1, 2) : float2(5, 6);
+            		t0 = t0 <= 0 ? 0 : 4;
             	} else {
             		if (i.texcoord1.y > 0) {
             			t0 = 0;
@@ -173,7 +173,7 @@ public class SelfUpdatingBranchJoinTests
             		if (i.texcoord1.x > 0) {
             			t1 = float4(0, 1, 2, 3);
             		} else {
-            			t1 = -t1.x >= 0 ? float4(0, 1, 2, 3) : float4(4, 5, 6, 7);
+            			t1 = t1.x <= 0 ? float4(0, 1, 2, 3) : float4(4, 5, 6, 7);
             		}
             	}
             	return t0 + t1;

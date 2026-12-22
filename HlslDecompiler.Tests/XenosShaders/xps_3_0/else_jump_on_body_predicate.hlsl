@@ -5,8 +5,8 @@ sampler2D s;
 float4 main(float2 texcoord : TEXCOORD) : COLOR
 {
 	float4 t0 = tex2D(s, texcoord);
-	float3 t1 = -texcoord.x >= 0 ? t0.zyx : tex2D(s, texcoord.yx).zyx;
-	float t2 = -texcoord.x >= 0 ? t0.w : 1;
+	float3 t1 = texcoord.x <= 0 ? t0.zyx : tex2D(s, texcoord.yx).zyx;
+	float t2 = texcoord.x <= 0 ? t0.w : 1;
 	float t3 = t2;
 	[branch]
 	if (t3 >= 0) {

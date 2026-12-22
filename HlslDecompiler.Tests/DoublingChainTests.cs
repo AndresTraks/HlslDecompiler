@@ -41,12 +41,12 @@ public class DoublingChainTests
         // One variable per link, the last returned.
         var expected = new System.Text.StringBuilder();
         expected.Append("float4 main(float4 texcoord : TEXCOORD) : COLOR\n{\n");
-        expected.Append("\tfloat t0 = (-texcoord.x >= 0 ? 0 : texcoord.x) - 1;\n");
+        expected.Append("\tfloat t0 = (texcoord.x > 0 ? texcoord.x : 0) - 1;\n");
         for (int i = 1; i < Links - 1; i++)
         {
-            expected.Append($"\tfloat t{i} = (-t{i - 1} >= 0 ? 0 : t{i - 1}) - 1;\n");
+            expected.Append($"\tfloat t{i} = (t{i - 1} > 0 ? t{i - 1} : 0) - 1;\n");
         }
-        expected.Append($"\treturn (-t{Links - 2} >= 0 ? 0 : t{Links - 2}) - 1;\n}}\n");
+        expected.Append($"\treturn (t{Links - 2} > 0 ? t{Links - 2} : 0) - 1;\n}}\n");
         SelfUpdatingBranchJoinTests.AssertDecompiles(shader, expected.ToString());
     }
 }

@@ -18,7 +18,7 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 		if (t5 != 0) {
 			if (t9 != 0) {
 				t7 -= 0.5;
-				t4 = -t7 >= 0 ? 0 : 1;
+				t4 = t7 <= 0 ? 0 : 1;
 				t6 += t8 * dot(float3(0.75, 0.25, 0.5), float3(t2, t0, t1));
 				t8++;
 				t0 += 0.25;

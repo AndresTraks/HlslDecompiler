@@ -5288,6 +5288,7 @@ public class HlslAstWriter : HlslWriter
                     ?? RootOfSeveralRegisters(registerGroups, recording)
                     ?? RootReadAgain(registerGroups, recording, named.Concat(assignments).ToList())
                     ?? LaneWrittenInsideOthers(registerGroups, recording)
+                    ?? LanesWrittenInsideOthers(registerGroups, recording)
                     ?? DroppedHalfCast(readers, roots, named.Concat(assignments), recording)
                     ?? SplitRead(readers, grouped, roots, measurement)
                     ?? SharedRoots(registerGroups, readers, recording, groupMatches)
@@ -6176,6 +6177,40 @@ public class HlslAstWriter : HlslWriter
             if (writes.Count > 1 && (writes.Count - 1) * writes.Min(text => text.Length) >= RepeatedTextBudget)
             {
                 return [[lane]];
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Several lanes of a register written out again inside its other lanes, as
+    /// LaneWrittenInsideOthers one: an sRGB select's three lanes, returned
+    /// beside their luma, `float4(c ? a : b, dot(c ? a : b, w))`, named once.
+    /// </summary>
+    private static List<HlslTreeNode[]> LanesWrittenInsideOthers(
+        IList<HlslTreeNode[]> registerGroups,
+        List<(HlslTreeNode[] Nodes, string Text)> recording)
+    {
+        foreach (HlslTreeNode[] group in registerGroups)
+        {
+            HashSet<HlslTreeNode> lanes = HlslTreeNode.NewNodeSet();
+            lanes.UnionWith(group);
+            foreach ((HlslTreeNode[] nodes, string text) in recording)
+            {
+                if (nodes.Length < 2 || nodes.Length >= group.Length
+                    || !nodes.All(node => lanes.Contains(node) && node is Operation && IsNameable(node)
+                        && !node.Outputs.Any(reader => reader is TempAssignmentNode)
+                        && !(node is MultiplyOperation
+                            && node.Outputs.Any(reader => reader is AddOperation or SubtractOperation)))
+                    || nodes.Distinct(ReferenceEqualityComparer.Instance).Count() != nodes.Length)
+                {
+                    continue;
+                }
+                List<string> writes = [.. recording.Where(r => IsWrittenAs(r.Nodes, nodes)).Select(r => r.Text)];
+                if (writes.Count > 1 && (writes.Count - 1) * writes.Min(written => written.Length) >= RepeatedTextBudget)
+                {
+                    return [nodes];
+                }
             }
         }
         return null;

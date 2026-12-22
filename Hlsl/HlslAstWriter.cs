@@ -634,16 +634,26 @@ public class HlslAstWriter : HlslWriter
         {
             for (int j = i + 1; j < group.Length; j++)
             {
-                bool sameStatements = updates[i].Select(u => u.Statement).SequenceEqual(updates[j].Select(u => u.Statement));
+                // Nothing carried to the next pass updates either: nothing tells
+                // them apart.
+                bool neitherUpdated = updates[i].Count == 0 && updates[j].Count == 0;
                 bool sharedInstruction = updates[i].Any(a => updates[j].Any(b => a.Statement == b.Statement
-                    && HlslTreeNode.IsSameInstruction(a.Value, b.Value)));
-                // An if/else fxc flattened, each side setting a different one
-                // (`if (c) lo = mid + 1; else hi = mid;`), updates two variables.
+                    && HlslTreeNode.IsSameInstruction(Instructed(a.Value), Instructed(b.Value))));
+                // Or the same statements by the same operation, as fxc writes a
+                // vector a lane at a time (four dp4s transforming a position). A
+                // parallax march's height (a sample), depth (an add) and position
+                // (a subtract) are three variables, whatever register holds them.
+                // Not two selects on one condition each keeping its own variable on
+                // the other side: an if/else fxc flattened, each side setting a
+                // different one (`if (c) lo = mid + 1; else hi = mid;`).
                 TempVariableNode laneI = ((TempAssignmentNode)group[i]).TempVariable;
                 TempVariableNode laneJ = ((TempAssignmentNode)group[j]).TempVariable;
-                bool crossedSelects = updates[i].Any(a => updates[j].Any(b => a.Statement == b.Statement
-                    && AreCrossedSelects(a.Value, laneI, b.Value, laneJ)));
-                if ((sameStatements && !crossedSelects) || sharedInstruction)
+                bool sameOperations = updates[i].Count == updates[j].Count
+                    && laneI.IsInteger == laneJ.IsInteger && laneI.IsUnsigned == laneJ.IsUnsigned
+                    && updates[i].Zip(updates[j]).All(pair => pair.First.Statement == pair.Second.Statement
+                        && OperationShape(pair.First.Value) == OperationShape(pair.Second.Value)
+                        && !AreCrossedSelects(pair.First.Value, laneI, pair.Second.Value, laneJ));
+                if (neitherUpdated || sharedInstruction || sameOperations)
                 {
                     parent[Find(j)] = Find(i);
                 }
@@ -654,41 +664,57 @@ public class HlslAstWriter : HlslWriter
             .Select(lanes => lanes.Select(i => group[i]).ToArray());
     }
 
+    // The instruction's own node under the moves and _pp half conversions the
+    // parser wraps around it.
+    private static HlslTreeNode Instructed(HlslTreeNode node)
+    {
+        while (node is MoveOperation || node is ConvertOperation { TargetType: "half", SourceInstruction: 0 })
+        {
+            node = node.Inputs[0];
+        }
+        return node;
+    }
+
+    // An update's operation and its operands' kinds: an add of two variables is
+    // not a mad's add of a product.
+    private static string OperationShape(HlslTreeNode value)
+    {
+        HlslTreeNode node = Instructed(value);
+        return node.GetType().Name + "(" + string.Join(",", node.Inputs.Select(input => Instructed(input).GetType().Name)) + ")";
+    }
+
     // Two selects on one condition, each keeping its own variable on the other side.
     private static bool AreCrossedSelects(HlslTreeNode a, TempVariableNode aVariable,
         HlslTreeNode b, TempVariableNode bVariable)
     {
-        static HlslTreeNode Unmoved(HlslTreeNode node)
-        {
-            while (node is MoveOperation move)
-            {
-                node = move.Inputs[0];
-            }
-            return node;
-        }
-        if (Unmoved(a) is not MoveConditionalOperation aSelect
-            || Unmoved(b) is not MoveConditionalOperation bSelect
-            || !ReferenceEquals(Unmoved(aSelect.Condition), Unmoved(bSelect.Condition)))
+        if (Instructed(a) is not MoveConditionalOperation aSelect
+            || Instructed(b) is not MoveConditionalOperation bSelect
+            || !ReferenceEquals(Instructed(aSelect.Condition), Instructed(bSelect.Condition)))
         {
             return false;
         }
-        bool Keeps(HlslTreeNode source, TempVariableNode variable) => ReferenceEquals(Unmoved(source), variable);
+        bool Keeps(HlslTreeNode source, TempVariableNode variable) => ReferenceEquals(Instructed(source), variable);
         return Keeps(aSelect.Source2, aVariable) && Keeps(bSelect.Source1, bVariable)
             || Keeps(aSelect.Source1, aVariable) && Keeps(bSelect.Source2, bVariable);
     }
 
-    // Per loop variable lane, the statements in its loop that assign it.
+    // Per loop variable lane, the statements in its loop that assign it for the
+    // next pass: not an if side ending in a break or return, which leaves.
     private Dictionary<HlslTreeNode, List<(int Statement, HlslTreeNode Value)>> LaneUpdates()
     {
         var updates = new Dictionary<HlslTreeNode, List<(int, HlslTreeNode)>>(ReferenceEqualityComparer.Instance);
         int position = 0;
-        void Visit(IList<IStatement> statements, HashSet<HlslTreeNode> loopLanes)
+        static bool EndsInExit(IList<IStatement> body) =>
+            body.Count != 0 && body[^1] is BreakStatement { Comparison: null } or ReturnStatement { Comparison: null };
+        void Visit(IList<IStatement> statements, HashSet<HlslTreeNode> loopLanes, bool exits = false)
         {
             foreach (IStatement statement in statements)
             {
                 position++;
                 switch (statement)
                 {
+                    case AssignmentStatement when exits:
+                        break;
                     case AssignmentStatement:
                         foreach (TempAssignmentNode assignment in statement.Outputs.Values.OfType<TempAssignmentNode>()
                             .Where(assignment => loopLanes.Contains(assignment.TempVariable))
@@ -702,10 +728,10 @@ public class HlslAstWriter : HlslWriter
                         }
                         break;
                     case IfStatement ifStatement:
-                        Visit(ifStatement.TrueBody, loopLanes);
+                        Visit(ifStatement.TrueBody, loopLanes, exits || EndsInExit(ifStatement.TrueBody));
                         if (ifStatement.FalseBody != null)
                         {
-                            Visit(ifStatement.FalseBody, loopLanes);
+                            Visit(ifStatement.FalseBody, loopLanes, exits || EndsInExit(ifStatement.FalseBody));
                         }
                         break;
                     case LoopStatement loop:

@@ -16,15 +16,16 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	if (any(sv_dispatchthreadid >= gridSize)) return;
 	float3 t0 = normalize(2 * (((float3)sv_dispatchthreadid + 0.5) / (float3)gridSize) - 1);
-	float4 t1 = float4(0, 0, 0, 1);
-	for (uint t2 = 0; t2 < 16; t2++) {
-		float t3 = noise.SampleLevel(linearSampler, 0.100000001 * ((float)t2 * stepSize * t0 + cameraPos), 0).x;
-		float t4 = saturate(t3) * density;
-		t1.xyz += t4 * fogColour * t1.w * stepSize;
-		t1.w *= exp(-t4 * stepSize);
-		if (t1.w < 0.00999999978) {
+	float3 t1 = 0;
+	float t2 = 1;
+	for (uint t3 = 0; t3 < 16; t3++) {
+		float t4 = noise.SampleLevel(linearSampler, 0.100000001 * ((float)t3 * stepSize * t0 + cameraPos), 0).x;
+		float t5 = saturate(t4) * density;
+		t1 += t5 * fogColour * t2 * stepSize;
+		t2 *= exp(-t5 * stepSize);
+		if (t2 < 0.00999999978) {
 			break;
 		}
 	}
-	fogVolume[sv_dispatchthreadid] = t1;
+	fogVolume[sv_dispatchthreadid] = float4(t1, t2);
 }

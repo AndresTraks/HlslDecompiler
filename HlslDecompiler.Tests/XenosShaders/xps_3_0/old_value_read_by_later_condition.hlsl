@@ -11,23 +11,26 @@ struct PS_IN
 
 float4 main(PS_IN i) : COLOR
 {
-	float4 t0 = 0;
-	float3 t1 = normalize(i.texcoord);
+	float t0 = 0;
+	float3 t1 = 0;
+	float3 t2 = normalize(i.texcoord);
 	[loop]
 	for (int i_ = 0; i_ < 2; i_++) {
-		float3 t2;
-		if (t0.y != 0) {
-			t2 = -second.xyz * step(1, t0.y);
+		float3 t3;
+		if (t0 != 0) {
+			t3 = -second.xyz * step(1, t0);
 		} else {
-			t2 = -first.xyz;
+			t3 = -first.xyz;
 		}
-		float t3 = dot(t1, t2.zxy);
-		t2 = normalize(t2.zxy + i.texcoord1.zxy);
-		float t4 = abs(t1.x) >= 0 ? 0 : 1;
-		if (t3 > 0) {
-			t4 = pow(saturate(dot(t2, t1)), power);
+		float t4 = dot(t2, t3.zxy);
+		t3 = normalize(t3.zxy + i.texcoord1.zxy);
+		float t5 = abs(t2.x) >= 0 ? 0 : 1;
+		if (t4 > 0) {
+			t5 = pow(saturate(dot(t3, t2)), power);
 		}
-		t0 += float4(t4 * tint.x, 1, t4 * tint.yz);
+		t0++;
+		t1.x += t5 * tint.x;
+		t1.yz += t5 * tint.yz;
 	}
-	return float4(t0.xzw + t1, 1);
+	return float4(t1 + t2, 1);
 }

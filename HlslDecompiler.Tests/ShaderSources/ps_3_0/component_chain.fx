@@ -3,11 +3,13 @@ float4 c;
 
 float4 main() : COLOR
 {
-	float3 t0 = c.xyw;
+	float t0 = c.x;
+	float t1 = c.y;
+	float t2 = c.w;
 	for (int i = 0; i < n; i++) {
-		t0.y = 2 * t0.y + 1;
-		t0.x = t0.y + c.z;
-		t0.z = t0.x - c.w;
+		t1 = 2 * t1 + 1;
+		t0 = t1 + c.z;
+		t2 = t0 - c.w;
 	}
-	return float4(t0.xy, c.z, t0.z);
+	return float4(t0, t1, c.z, t2);
 }

@@ -50,6 +50,10 @@ public class FlowAttributeTests
             "The break_lt of ps_3_0/while_condition, spelled as an if around a "
             + "break at the top of the rep; the AST writer makes it the while "
             + "loop's condition.")],
+        ["ps_3_0/parallax_while_two_tests"] = [("instruction",
+            "The break_ne of the mask fxc builds for `a < b && c < d`, spelled as "
+            + "`if (r1.z != -r1.z) break;`, an if around a break; the AST writer "
+            + "makes the two tests the while loop's condition.")],
         ["ps_3_0/counted_loop_condition"] = [("instruction",
             "The same break_ge as ps_3_0/while_condition, spelled as an if around "
             + "a break in a loop of twelve; the AST writer makes it the for loop's "

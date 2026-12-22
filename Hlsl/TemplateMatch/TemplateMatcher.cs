@@ -227,6 +227,8 @@ public class TemplateMatcher
                 new StepTemplate(),
                 new FirstBitHighTemplate(),
                 new ConstantArraySelectTemplate(this),
+                new ShaderModel3LogicalMaskTemplate(),
+                new SelectTestedTemplate(this),
                 new ClampTemplate(),
                 new IntegerVectorComponentTemplate()),
 

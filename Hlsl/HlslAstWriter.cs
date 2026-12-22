@@ -2292,14 +2292,25 @@ public class HlslAstWriter : HlslWriter
             {
                 continue;
             }
-            // A D3D9 break_<rel> repeats its one test per component.
-            if (statement is not BreakStatement breakStatement
-                || (breakStatement.Comparison is GroupNode group
-                    && group.Inputs.All(c => NodeGrouper.AreNodesEquivalent(c, group.Inputs[0]))
-                    ? group.Inputs[0]
-                    : breakStatement.Comparison) is not ComparisonNode comparison
-                || ConstantMatcher.TryEvaluateComparison(comparison) != null
-                || comparison.Inverted() is not ComparisonNode opposite)
+            // A D3D9 break_<rel> repeats its one test per component. A shader
+            // model 3 `a < b && c < d` breaks on the or of the opposites
+            // (ShaderModel3LogicalMaskTemplate).
+            if (statement is not BreakStatement breakStatement)
+            {
+                return false;
+            }
+            HlslTreeNode exit = breakStatement.Comparison is GroupNode group
+                && group.Inputs.All(c => NodeGrouper.AreNodesEquivalent(c, group.Inputs[0]))
+                ? group.Inputs[0]
+                : breakStatement.Comparison;
+            HlslTreeNode opposite = exit switch
+            {
+                ComparisonNode comparison when ConstantMatcher.TryEvaluateComparison(comparison) == null
+                    => comparison.Inverted(),
+                LogicalAndOperation or LogicalOrOperation => ShaderModel3LogicalMaskTemplate.Inverted(exit),
+                _ => null,
+            };
+            if (opposite == null)
             {
                 return false;
             }

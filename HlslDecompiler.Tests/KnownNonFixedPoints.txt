@@ -69,3 +69,4 @@ reworded cs_5_0/break_value_before_body_reset
 reordered ps_5_0/parallax_while_and
 reordered ps_3_0/light_arrays_indexed_by_counter
 reordered ps_3_0/gaussian_weight_by_scaled_exp
+reordered ps_3_0/parallax_while_two_tests

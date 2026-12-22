@@ -8,7 +8,8 @@ namespace HlslDecompiler.Hlsl.FlowControl;
 /// <summary>
 /// Lets templates see through a variable to its value, e.g. a reciprocal fxc hoisted
 /// into a temp. Only for a variable written once at top level, read by no phi, whose
-/// value reads nothing an intervening statement could change.
+/// value reads nothing an intervening statement could change; or written once in a
+/// body and read only by the test of the if or break right after.
 /// </summary>
 public class TempResolver
 {
@@ -46,6 +47,8 @@ public class TempResolver
             }
         });
         HashSet<IStatement> topLevel = [.. statements];
+        Dictionary<IStatement, HlslTreeNode[]> testedNext = new(ReferenceEqualityComparer.Instance);
+        FindTestedNext(statements, testedNext);
 
         // One write, at top level so every read follows it, and no phi reading it.
         var eligible = new List<(TempVariableNode Variable, TempAssignmentNode Assignment)>();
@@ -58,9 +61,19 @@ public class TempResolver
                 continue;
             }
             (IStatement statement, TempAssignmentNode assignment) = variableWrites[0];
-            if (!topLevel.Contains(statement)
-                || variable.Outputs.Any(output => output is PhiNode))
+            if (variable.Outputs.Any(output => output is PhiNode))
             {
+                continue;
+            }
+            // Nothing between the write and its test can change what the value
+            // reads, loop variables included.
+            if (!topLevel.Contains(statement))
+            {
+                if (IsOnlyTestedNext(variable, statement, testedNext) && assignment.Value is not PhiNode)
+                {
+                    _values[variable] = assignment.Value;
+                    _assignments[variable] = assignment;
+                }
                 continue;
             }
             eligible.Add((variable, assignment));
@@ -82,6 +95,70 @@ public class TempResolver
             }
         }
         while (joined);
+    }
+
+    // The tests of the if or break right after each statement, in any body: a
+    // value nothing comes between and its test.
+    private static void FindTestedNext(IList<IStatement> statements, Dictionary<IStatement, HlslTreeNode[]> testedNext)
+    {
+        for (int i = 0; i < statements.Count; i++)
+        {
+            HlslTreeNode[] tests = i + 1 < statements.Count
+                ? statements[i + 1] switch
+                {
+                    IfStatement ifStatement => ifStatement.Comparison,
+                    BreakStatement { Comparison: HlslTreeNode comparison } => [comparison],
+                    _ => null,
+                }
+                : null;
+            if (tests != null)
+            {
+                testedNext[statements[i]] = tests;
+            }
+            switch (statements[i])
+            {
+                case IfStatement ifStatement:
+                    FindTestedNext(ifStatement.TrueBody, testedNext);
+                    if (ifStatement.FalseBody != null)
+                    {
+                        FindTestedNext(ifStatement.FalseBody, testedNext);
+                    }
+                    break;
+                case LoopStatement loop:
+                    FindTestedNext(loop.Body, testedNext);
+                    break;
+                case SwitchStatement switchStatement:
+                    foreach (SwitchCase switchCase in switchStatement.Cases)
+                    {
+                        FindTestedNext(switchCase.Body, testedNext);
+                    }
+                    break;
+            }
+        }
+    }
+
+    // Written in a body and read only by the test of the if or break after it.
+    private static bool IsOnlyTestedNext(TempVariableNode variable, IStatement statement,
+        Dictionary<IStatement, HlslTreeNode[]> testedNext)
+    {
+        if (!testedNext.TryGetValue(statement, out HlslTreeNode[] tests) || variable.Outputs.Count == 0)
+        {
+            return false;
+        }
+        HashSet<HlslTreeNode> tested = new(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<HlslTreeNode>(tests);
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (tested.Add(node))
+            {
+                foreach (HlslTreeNode input in node.Inputs)
+                {
+                    pending.Push(input);
+                }
+            }
+        }
+        return variable.Outputs.All(tested.Contains);
     }
 
     private static IEnumerable<TempAssignmentNode> WritesOf(IStatement statement)

@@ -3175,6 +3175,11 @@ public class HlslAstWriter : HlslWriter
 
         // After reducing: naming hides a subexpression from the templates.
         groups.AddRange(HoistSharedSubexpressions(registerGroups, atTopLevel));
+        // After hoisting, which folds aliases a lane may read.
+        for (int g = 0; g < registerGroups.Count; g++)
+        {
+            registerGroups[g] = InLanesRead(registerGroups[g]);
+        }
         int hoistedCount = groups.Count;
 
         foreach (var registerGroup in registerGroups)
@@ -3205,6 +3210,51 @@ public class HlslAstWriter : HlslWriter
         List<HlslTreeNode[]> result = cyclic.Count == 0 ? ordered : [.. cyclic, .. ordered];
         NumberInWritingOrder(result, firstFresh);
         return result;
+    }
+
+    /// <summary>
+    /// A whole variable one instruction wrote in another order than the lanes it
+    /// reads (`mul r1.xyzw, r0.xwyz, v1.xwyz`) is laid out as it reads them, so it
+    /// and its readers lose the swizzle: `float4 t1 = t0 * i.color;` returned as
+    /// `t1`, not `t0.xwyz * i.color.xwyz` returned as `t1.xzwy`. Its lanes are
+    /// renumbered, which every reader of the variable reads.
+    /// </summary>
+    private HlslTreeNode[] InLanesRead(HlslTreeNode[] group)
+    {
+        if (group.Length < 2
+            || !group.All(node => node is TempAssignmentNode assignment
+                && assignment.Value is Operation
+                && assignment.Value.SourceInstruction != 0
+                && HlslTreeNode.IsSameInstruction(assignment.Value, ((TempAssignmentNode)group[0]).Value)
+                && (assignment.TempVariable.VariableSize ?? group.Length) == group.Length
+                && assignment.TempVariable.WritingInstructions.Count == 1
+                && !assignment.TempVariable.Outputs.Any(reader => reader is PhiNode)
+                && ReferenceEquals(SingleAssignedValue(assignment.TempVariable), assignment.Value)))
+        {
+            return group;
+        }
+        TempAssignmentNode[] assignments = [.. group.Cast<TempAssignmentNode>()];
+        // Unnumbered, a variable's lanes are its places in the group it is first
+        // compiled in, this one.
+        bool numbered = assignments.All(assignment => assignment.TempVariable.DeclarationIndex != null);
+        if (!numbered && assignments.Any(assignment => assignment.TempVariable.DeclarationIndex != null)
+            || numbered && assignments.Select(assignment => assignment.TempVariable.ComponentIndex).Distinct().Count() != group.Length
+            || LanesRead([.. assignments.Select(assignment => assignment.Value)]) is not int?[] lanes
+            || lanes.Any(lane => lane is not int read || read >= group.Length)
+            || lanes.Distinct().Count() != group.Length
+            || lanes.Select((lane, i) => lane == (numbered ? assignments[i].TempVariable.ComponentIndex : i)).All(same => same))
+        {
+            return group;
+        }
+        if (numbered)
+        {
+            for (int i = 0; i < assignments.Length; i++)
+            {
+                assignments[i].TempVariable.ComponentIndex = lanes[i].Value;
+            }
+        }
+        return [.. assignments.Select((assignment, i) => (assignment, lanes[i].Value))
+            .OrderBy(pair => pair.Value).Select(pair => (HlslTreeNode)pair.assignment)];
     }
 
     /// <summary>
@@ -5381,7 +5431,10 @@ public class HlslAstWriter : HlslWriter
         for (int g = registerGroups.Count - 1; g >= 0; g--)
         {
             HlslTreeNode[] group = registerGroups[g];
-            HlslTreeNode[] aliases = [.. group.Where(node => node is TempAssignmentNode { IsReassignment: false, Value: TempVariableNode lane } assignment
+            // A reassignment counts where it is the variable's only assignment: the
+            // finalizer marks one so, and the writer declares it when it writes it.
+            HlslTreeNode[] aliases = [.. group.Where(node => node is TempAssignmentNode { Value: TempVariableNode lane } assignment
+                && (!assignment.IsReassignment || ReferenceEquals(SingleAssignedValue(assignment.TempVariable), lane))
                 && assigned.Contains(lane)
                 && !heldUnnamed.Contains(assignment.TempVariable)
                 && lane.TypeName == assignment.TempVariable.TypeName

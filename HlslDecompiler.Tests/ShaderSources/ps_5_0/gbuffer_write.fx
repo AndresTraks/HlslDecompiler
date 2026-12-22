@@ -41,7 +41,7 @@ PS_OUT main(PS_IN i)
 			clip(t1 * baseColor.w - alphaCutoff);
 			break;
 		case 1:
-			t2 = t2 * t3.x;
+			t2 *= t3.x;
 			break;
 		case 2:
 			t2 += t3.w * (-t0 * baseColor.xyz + t3.xyz);

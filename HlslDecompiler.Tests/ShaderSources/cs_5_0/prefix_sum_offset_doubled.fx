@@ -26,7 +26,7 @@ void main(CS_IN i)
 			uint t7 = t4 * t5 - 1;
 			g0[t7] = g0[t2 * t5 - 1] + g0[t7];
 		}
-		t5 = t5 * 2;
+		t5 *= 2;
 	}
 	GroupMemoryBarrierWithGroupSync();
 	output[t1] = g0[t0];

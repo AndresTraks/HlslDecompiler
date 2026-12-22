@@ -4440,6 +4440,12 @@ public sealed class NodeCompiler
                 AddOperation add when IsOwn(add.Inputs[0]) && !IsOwn(add.Inputs[1]) => ("+", add.Inputs[1]),
                 AddOperation add when IsOwn(add.Inputs[1]) && !IsOwn(add.Inputs[0]) => ("+", add.Inputs[0]),
                 SubtractOperation subtract when IsOwn(subtract.Inputs[0]) && !IsOwn(subtract.Inputs[1]) => ("-", subtract.Inputs[1]),
+                MultiplyOperation multiply when IsOwn(multiply.Inputs[0]) && !IsOwn(multiply.Inputs[1]) => ("*", multiply.Inputs[1]),
+                MultiplyOperation multiply when IsOwn(multiply.Inputs[1]) && !IsOwn(multiply.Inputs[0]) => ("*", multiply.Inputs[0]),
+                // ishl by a constant prints as a multiply, so `t *= 2` for `t <<= 1`.
+                ShiftLeftOperation { Amount: ConstantNode { IntegerValue: int amount } } shift
+                    when IsOwn(shift.Value) && IsWrittenAsMultiply([shift])
+                    => ("*", new ConstantNode(1 << amount)),
                 _ => (null, null),
             };
             if (laneOp == null || op != null && op != laneOp

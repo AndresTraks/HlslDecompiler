@@ -23,7 +23,7 @@ VS_OUT main(VS_IN i)
 	if (doubled) {
 		float4 t0 = i.color;
 		for (int i_ = 0; i_ < repeats; i_++) {
-			t0 = 2 * t0;
+			t0 *= 2;
 		}
 		o.color = t0;
 	} else {

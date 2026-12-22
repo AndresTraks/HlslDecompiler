@@ -14,7 +14,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	float3 t0 = inp[sv_dispatchthreadid.x].pos;
 	int t1 = inp[sv_dispatchthreadid.x].id;
 	if ((t1 & 1) != 0) {
-		t0 = 2 * t0;
+		t0 *= 2;
 		float t2 = asfloat(t1);
 		P t3;
 		t3.pos = t0;

@@ -801,6 +801,7 @@ public class DecompileDxbcTests
     [TestCase("ps_4_0", "switch_reads_product_kept_swizzled")]
     [TestCase("ps_5_0", "gathered_lanes_clamped_by_their_bounds")]
     [TestCase("ps_5_0", "cascade_rows_written_apart_named_once")]
+    [TestCase("ps_4_0", "rounded_rect_max_of_lanes_under_min")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

@@ -41,6 +41,14 @@ public class ClampTemplate : NodeTemplate<MinimumOperation>
         {
             maximum = second;
         }
+        // The larger of two lanes of one value (`min(max(q.x, q.y), 0)` of a box's
+        // distance) is no value held between bounds.
+        if (maximum != null && maximum.Value1 is not ConstantNode && maximum.Value2 is not ConstantNode
+            && HlslTreeNode.IsSameInstruction(maximum.Value1, maximum.Value2)
+            && maximum.Value1.SourceComponent != maximum.Value2.SourceComponent)
+        {
+            return null;
+        }
         return maximum?.IsUnsigned == minimum.IsUnsigned ? maximum : null;
     }
 

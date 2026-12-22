@@ -13,15 +13,13 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	int2 t0;
 	switch (mode) {
 		case 0:
-			t0 = int2(sv_groupindex, 0);
-			while (t0.y < binCount) {
+			t0.x = sv_groupindex;
+			for (t0.y = 0; t0.y < binCount; t0.y++) {
 				if (samples[t0.y] < 0) {
-					t0 = t0 + int2(0, 1);
 					continue;
 				}
 				t0.x += t0.y;
 				bins[t0.x] = t0.x;
-				t0.y++;
 			}
 			break;
 		case 1:

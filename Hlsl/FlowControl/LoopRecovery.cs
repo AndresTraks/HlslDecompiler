@@ -46,12 +46,6 @@ public static class LoopRecovery
             return;
         }
 
-        // A for loop's `continue` runs the increment; the bytecode's skips it.
-        if (ContainsContinue(loop.Body))
-        {
-            return;
-        }
-
         // Assignments before the guard compute its comparison.
         int guardIndex = 0;
         while (guardIndex < loop.Body.Count && loop.Body[guardIndex] is AssignmentStatement)
@@ -76,12 +70,13 @@ public static class LoopRecovery
             return;
         }
 
-        // `v = v op const` (add, shift or multiply) on a variable the break tests.
+        // `v = v op const` (add, shift or multiply) on a variable the break tests,
+        // perhaps moved into place (`iadd r0.y, r0.y, 1` then `mov r0.xy, r0.zy`).
         var increment = lastStatement.Outputs
             .Where(o => o.Value is TempAssignmentNode assignment
-                && assignment.Value is AddOperation or ShiftRightOperation or ShiftLeftOperation or MultiplyOperation
-                && assignment.Value.Inputs.Any(a => ReferenceEquals(a, assignment.TempVariable))
-                && assignment.Value.Inputs.Any(a => a is ConstantNode))
+                && Unmoved(assignment.Value) is AddOperation or ShiftRightOperation or ShiftLeftOperation or MultiplyOperation
+                && Unmoved(assignment.Value).Inputs.Any(a => ReferenceEquals(a, assignment.TempVariable))
+                && Unmoved(assignment.Value).Inputs.Any(a => a is ConstantNode))
             .Select(o => (Key: o.Key, Assignment: (TempAssignmentNode)o.Value))
             .FirstOrDefault(o => IsTestedBy(o.Assignment.TempVariable, breakCondition));
         // fxc may compute the step early (`w = v + 1`, fused into another iadd) and
@@ -141,6 +136,16 @@ public static class LoopRecovery
             return;
         }
 
+        // A for loop's `continue` runs the increment; the bytecode's skips it, so
+        // each continue must take the same step itself just before: `t0++; continue;`.
+        List<(AssignmentStatement Statement, RegisterComponentKey Key)> continueSteps = [];
+        if (ContainsContinue(loop.Body)
+            && (stepStatement != null
+                || !FindContinueSteps(loop.Body, increment.Key, increment.Assignment, continueSteps)))
+        {
+            return;
+        }
+
         TempVariableNode inductionVariable = increment.Assignment.TempVariable;
 
         // Initialized right before the loop and unread after it: the for header
@@ -165,7 +170,100 @@ public static class LoopRecovery
         initializerStatement.Outputs.Remove(increment.Key);
         lastStatement.Outputs.Remove(increment.Key);
         stepStatement?.Outputs.Remove(stepKey);
+        foreach ((AssignmentStatement continueStep, RegisterComponentKey key) in continueSteps)
+        {
+            continueStep.Outputs.Remove(key);
+            // The other lanes of a vector step (`t0 = t0 + int2(0, 1)`) keep their value.
+            foreach (var lane in continueStep.Outputs.ToList())
+            {
+                if (lane.Value is TempAssignmentNode { IsReassignment: true } kept
+                    && ReferenceEquals(Unmoved(kept.Value), kept.TempVariable)
+                    && kept.Outputs.Count == 0)
+                {
+                    continueStep.Outputs.Remove(lane.Key);
+                }
+            }
+        }
         loop.Body.RemoveAt(guardIndex);
+    }
+
+    /// <summary>
+    /// The loop's own continues (not an inner loop's), each unconditional and right
+    /// after an assignment taking the increment's step, which nothing else there reads.
+    /// </summary>
+    private static bool FindContinueSteps(IList<IStatement> body, RegisterComponentKey key,
+        TempAssignmentNode increment, List<(AssignmentStatement, RegisterComponentKey)> steps)
+    {
+        for (int i = 0; i < body.Count; i++)
+        {
+            switch (body[i])
+            {
+                case ContinueStatement continueStatement:
+                    if (continueStatement.Comparison != null
+                        || i == 0
+                        || body[i - 1] is not AssignmentStatement before
+                        || !before.Outputs.TryGetValue(key, out HlslTreeNode value)
+                        || value is not TempAssignmentNode step
+                        || !IsSameStep(step, increment)
+                        || before.Outputs.Values.Any(other => !ReferenceEquals(other, step) && step.IsInputOf(other)))
+                    {
+                        return false;
+                    }
+                    steps.Add((before, key));
+                    break;
+                case IfStatement ifStatement:
+                    if (!FindContinueSteps(ifStatement.TrueBody, key, increment, steps)
+                        || (ifStatement.FalseBody != null
+                            && !FindContinueSteps(ifStatement.FalseBody, key, increment, steps)))
+                    {
+                        return false;
+                    }
+                    break;
+                case SwitchStatement switchStatement:
+                    if (switchStatement.Cases.Any(c => !FindContinueSteps(c.Body, key, increment, steps)))
+                    {
+                        return false;
+                    }
+                    break;
+            }
+        }
+        return true;
+    }
+
+    private static HlslTreeNode Unmoved(HlslTreeNode value)
+    {
+        while (value is MoveOperation move)
+        {
+            value = move.Value;
+        }
+        return value;
+    }
+
+    // The same operation on the variable by the same constants, operand for operand.
+    // fxc may step into another register and move it back: `iadd r2.x, r0.x, 1`,
+    // `mov r0.x, r2.x`.
+    private static bool IsSameStep(TempAssignmentNode step, TempAssignmentNode increment)
+    {
+        HlslTreeNode stepValue = Unmoved(step.Value);
+        HlslTreeNode incrementValue = Unmoved(increment.Value);
+        if (!ReferenceEquals(step.TempVariable, increment.TempVariable)
+            || stepValue.GetType() != incrementValue.GetType()
+            || stepValue.Inputs.Count != incrementValue.Inputs.Count)
+        {
+            return false;
+        }
+        for (int i = 0; i < stepValue.Inputs.Count; i++)
+        {
+            HlslTreeNode a = stepValue.Inputs[i];
+            HlslTreeNode b = incrementValue.Inputs[i];
+            bool same = ReferenceEquals(a, step.TempVariable) && ReferenceEquals(b, increment.TempVariable)
+                || a is ConstantNode ca && b is ConstantNode cb && ca.Value == cb.Value;
+            if (!same)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// <summary>

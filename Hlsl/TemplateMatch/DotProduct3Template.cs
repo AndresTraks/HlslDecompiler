@@ -27,6 +27,10 @@ public class DotProduct3Template : IGroupTemplate
         {
             return null;
         }
+        if (MatchLengthSquaredWithConstant(addition) is DotProductContext withConstant)
+        {
+            return withConstant;
+        }
 
         HlslTreeNode third;
         if (addition.Addend1 is DotProductOperation dot && dot.X.Length == 2)
@@ -116,6 +120,52 @@ public class DotProduct3Template : IGroupTemplate
         return null;
     }
 
+
+    /// <summary>
+    /// A dp3 of a vector with itself where one lane is a constant, `float3(x, 1,
+    /// z)` (a normal from a height, fxc's `mov r.y, 1` before it): the parser folds
+    /// that lane's 1 * 1, leaving `x * x + 1 + z * z`. Lanes in the sum's order;
+    /// only a constant whose root squares back to it exactly.
+    /// </summary>
+    private static DotProductContext MatchLengthSquaredWithConstant(AddOperation addition)
+    {
+        var terms = new List<HlslTreeNode>();
+        foreach (HlslTreeNode addend in addition.Inputs)
+        {
+            if (addend is AddOperation inner && inner.Outputs.Count == 1)
+            {
+                terms.AddRange(inner.Inputs);
+            }
+            else
+            {
+                terms.Add(addend);
+            }
+        }
+        if (terms.Count != 3 || terms.Count(term => term is ConstantNode) != 1)
+        {
+            return null;
+        }
+        var lanes = new List<HlslTreeNode>();
+        foreach (HlslTreeNode term in terms)
+        {
+            switch (term)
+            {
+                case ConstantNode { Value: > 0 } squared
+                    when System.MathF.Sqrt(squared.Value) is float root && root * root == squared.Value:
+                    lanes.Add(new ConstantNode(root));
+                    break;
+                case MultiplyOperation square
+                    when square.Factor1 is not ConstantNode
+                        && (ReferenceEquals(square.Factor1, square.Factor2)
+                            || NodeGrouper.AreNodesEquivalent(square.Factor1, square.Factor2)):
+                    lanes.Add(square.Factor1);
+                    break;
+                default:
+                    return null;
+            }
+        }
+        return new DotProductContext(new GroupNode([.. lanes]), new GroupNode([.. lanes]));
+    }
 
     /// <summary>
     /// Whether these are the same component of several values: a transpose, which

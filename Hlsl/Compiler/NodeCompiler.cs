@@ -3421,6 +3421,19 @@ public sealed class NodeCompiler
                     var operand2 = components.Select(g => g.Inputs[1]);
                     string text1 = CompileIntegerOperand(operand1, _assigningToUnsigned);
                     string text2 = CompileIntegerOperand(operand2, _assigningToUnsigned);
+                    // A mask beside a uint is the uint it converts to: `key ^ 0x80000000`,
+                    // not `key ^ -2147483648`.
+                    if (components.Count == 1)
+                    {
+                        if (IsUnsignedAlready(operand1.First()) && UnsignedLiteral(operand2.First()) is string literal2)
+                        {
+                            text2 = literal2;
+                        }
+                        else if (IsUnsignedAlready(operand2.First()) && UnsignedLiteral(operand1.First()) is string literal1)
+                        {
+                            text1 = literal1;
+                        }
+                    }
                     // An accumulation names its variable first, `t1 = t1 | bit`; other
                     // operands go in canonical order, since fxc's schedule varies.
                     bool accumulates = _compileDepth == _topDepth && _assignedVariables != null;
@@ -6621,6 +6634,7 @@ public sealed class NodeCompiler
                 return IsUnsignedRegister(register);
             // A uint buffer element: `x / (int)s[i]` is signed only through the cast.
             case LoadStructuredNode { IsUnsignedElement: true }:
+            case ConsumeNode { IsUnsignedElement: true }:
             case ResourceLoadNode { IsUnsignedTexel: true }:
                 return true;
             // udiv's halves are compiled with a uint operand (UnsignedOperands casts

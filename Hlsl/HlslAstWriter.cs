@@ -6783,7 +6783,14 @@ public class HlslAstWriter : HlslWriter
                 within.Add(node);
             }
         }
-        foreach (HlslTreeNode sibling in candidate[0].Inputs[0].Outputs)
+        // A typed load's lanes each read their own copy of the resource operand:
+        // their one instruction is what makes them siblings.
+        IEnumerable<HlslTreeNode> siblings = candidate[0] is ResourceLoadNode
+            ? candidate[0].Inputs[0].Outputs.Concat(readers.Where(node => node is ResourceLoadNode
+                && HlslTreeNode.IsSameInstruction(node, candidate[0])))
+                .Distinct(ReferenceEqualityComparer.Instance).Cast<HlslTreeNode>()
+            : candidate[0].Inputs[0].Outputs;
+        foreach (HlslTreeNode sibling in siblings.ToList())
         {
             if (sibling is not IHasComponentIndex component
                 || sibling.GetType() != candidate[0].GetType()
@@ -8141,6 +8148,7 @@ public class HlslAstWriter : HlslWriter
     {
         return node is Operation
             or TextureLoadOutputNode
+            or ResourceLoadNode
             or NormalizeOutputNode
             or ReflectOutputNode
             or MatrixMultiplyOutputNode

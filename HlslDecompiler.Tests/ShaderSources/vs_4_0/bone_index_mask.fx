@@ -12,6 +12,5 @@ struct VS_IN
 
 float4 main(VS_IN i) : SV_Position
 {
-	int t0 = i.blendindices.z + i.blendindices.w;
-	return i.blendweight.x * mul(i.position, bones[i.blendindices.x]) + i.blendweight.y * mul(i.position, bones[(i.blendindices.y & 7)]) + i.blendweight.z * mul(i.position, bones[t0 & -2147483648 ? -(abs(t0) & 7) : abs(t0) & 7]);
+	return i.blendweight.x * mul(i.position, bones[i.blendindices.x]) + i.blendweight.y * mul(i.position, bones[(i.blendindices.y & 7)]) + i.blendweight.z * mul(i.position, bones[(i.blendindices.z + i.blendindices.w) % 8]);
 }

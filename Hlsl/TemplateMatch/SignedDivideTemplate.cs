@@ -42,13 +42,21 @@ public class SignedDivideTemplate : NodeTemplate<MoveConditionalOperation>
             return null;
         }
 
-        if (move.Source2 is DivisionOperation division)
+        HlslTreeNode result = move.Source2;
+        if (result is DivisionOperation division)
         {
             return TryRebuild(tested, division.Dividend, division.Divisor, isDivision: true);
         }
-        if (move.Source2 is ModuloOperation modulo)
+        if (result is ModuloOperation modulo)
         {
             return TryRebuild(tested, modulo.Dividend, modulo.Divisor, isDivision: false);
+        }
+        // A power-of-two remainder is a mask of the absolute value: `x % 16` is
+        // `abs(x) & 15`, negated by x's sign.
+        if (result is BitwiseAndOperation masked
+            && TryGetLowMask(masked, out HlslTreeNode maskedValue, out int mask))
+        {
+            return TryRebuild(tested, maskedValue, new ConstantNode(mask + 1), isDivision: false);
         }
         return null;
     }
@@ -113,6 +121,17 @@ public class SignedDivideTemplate : NodeTemplate<MoveConditionalOperation>
             return null;
         }
         return new ModuloOperation(signedDividend, signedDivisor) { IsSigned = true };
+    }
+
+    private static bool TryGetLowMask(BitwiseAndOperation and, out HlslTreeNode value, out int mask)
+    {
+        (value, mask) = (and.Inputs[0], and.Inputs[1]) switch
+        {
+            (var v, ConstantNode { IntegerValue: int m }) => (v, m),
+            (ConstantNode { IntegerValue: int m }, var v) => (v, m),
+            _ => (null, 0),
+        };
+        return value != null && mask is > 0 and < int.MaxValue && (mask & (mask + 1)) == 0;
     }
 
     private static HlslTreeNode TryGetAbsoluteValue(HlslTreeNode node)

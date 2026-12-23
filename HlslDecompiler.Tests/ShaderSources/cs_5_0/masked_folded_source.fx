@@ -9,5 +9,5 @@ RWStructuredBuffer<uint4> output : register(u0);
 [numthreads(64, 1, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
-	output[sv_dispatchthreadid.x] = msad4(reference, uint2(-235736076, 10921896), accum);
+	output[sv_dispatchthreadid.x] = msad4(reference, uint2(4059231220u, 10921896), accum);
 }

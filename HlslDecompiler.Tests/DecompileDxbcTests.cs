@@ -809,6 +809,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "nibble_search_typed_by_loop_counter")]
     [TestCase("ps_4_0", "early_return_flag_in_loop_is_bool")]
     [TestCase("ps_5_0", "insertion_sort_reads_key_in_condition")]
+    [TestCase("ps_5_0", "pcf_taps_read_their_base_by_name")]
     [TestCase("cs_5_0", "double_maximum_not_copied_after_loop")]
     [TestCase("gs_5_0", "vertices_appended_by_unrolled_loop")]
     [TestCase("gs_5_0", "vertex_pairs_emitted_in_a_loop")]

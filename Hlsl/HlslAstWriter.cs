@@ -195,6 +195,7 @@ public partial class HlslAstWriter : HlslWriter
     {
         _doubleValues = _ast.DoubleValues;
         _functionStatements = statements;
+        ResetNamedStructures(statements);
         _statementOrder = null;
         _laneUpdates = null;
         _statementReads.Clear();
@@ -1164,6 +1165,7 @@ public partial class HlslAstWriter : HlslWriter
     // Compiles an assignment group, declaring the variable where nothing else does.
     private string CompileAssignment(HlslTreeNode[] group)
     {
+        ReadNamedStructures(group);
         MarkPartialPrecision(group);
         MarkMinimumPrecision(group);
         // Lanes declared here may share the group with lanes nothing declares.
@@ -1219,6 +1221,7 @@ public partial class HlslAstWriter : HlslWriter
                 compiled = compiled[..equals] + ";";
             }
         }
+        RecordNamedStructures(group);
         return compiled;
     }
 
@@ -3564,9 +3567,23 @@ public partial class HlslAstWriter : HlslWriter
             : _compiler.CompileAsFloat(values);
     }
 
+    // Whether the names being compiled are written in the order compiled.
+    private bool _hoistedInOrder;
+
     private void WriteSharedSubexpressions(IList<HlslTreeNode[]> roots)
     {
-        foreach ((_, string text) in CompileSharedSubexpressions(roots))
+        bool wasInOrder = _hoistedInOrder;
+        _hoistedInOrder = true;
+        List<(HlslTreeNode[] Nodes, string Text)> hoisted;
+        try
+        {
+            hoisted = CompileSharedSubexpressions(roots);
+        }
+        finally
+        {
+            _hoistedInOrder = wasInOrder;
+        }
+        foreach ((_, string text) in hoisted)
         {
             WriteLine(text);
         }
@@ -3584,9 +3601,15 @@ public partial class HlslAstWriter : HlslWriter
             InChannelOrder(HoistSharedSubexpressions(roots)));
         foreach (HlslTreeNode[] assignment in assignments)
         {
+            ReadNamedStructures(assignment);
             MarkPartialPrecision(assignment);
             MarkMinimumPrecision(assignment);
             compiled.Add((assignment, _compiler.Compile(assignment)));
+            // Written in this order: a later one may read it by structure.
+            if (_hoistedInOrder)
+            {
+                RecordNamedStructures(assignment);
+            }
         }
         return compiled;
     }

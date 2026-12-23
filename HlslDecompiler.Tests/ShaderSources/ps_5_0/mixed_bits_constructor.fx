@@ -10,7 +10,7 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
-	int3 t0 = int3((int2)i.sv_position.xy, 0);
-	uint2 t1 = stencil.Load(t0).xy;
+	int2 t0 = (int2)i.sv_position.xy;
+	uint2 t1 = stencil.Load(int3(t0, 0)).xy;
 	return float4(depth.SampleCmpLevelZero(cmp, i.uv, asfloat(t1.y)).x, (float)(t1.x & 255), asfloat(t1.x >> 8), 1);
 }

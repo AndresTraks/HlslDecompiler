@@ -818,6 +818,7 @@ public class DecompileDxbcTests
     [TestCase("vs_5_0", "instance_grid_offset_one_add")]
     [TestCase("ps_4_0", "negated_offset_across_clip")]
     [TestCase("cs_5_0", "firstbithigh_with_own_fallback")]
+    [TestCase("cs_5_0", "address_named_without_its_literal_lane")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

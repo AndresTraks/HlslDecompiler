@@ -84,3 +84,4 @@ reordered ps_5_0/ssao_unrolled_kernel
 reordered ps_5_0/transposed_basis
 reworded cs_5_0/hashed_seed_kept_unsigned
 reworded cs_4_0/load_named_after_its_index
+reworded cs_5_0/address_named_without_its_literal_lane

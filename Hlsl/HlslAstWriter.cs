@@ -6559,6 +6559,12 @@ public class HlslAstWriter : HlslWriter
                 _lastRecording = recording;
                 return assignments;
             }
+            // A literal lane stays where it is read: `int2 t1 = 2 * id.xy` read as
+            // `int3(t1, 0)`, not `int3 t1 = int3(2 * id.xy, 0)` read as `t1.xy`.
+            if (occurrences.Any(o => o.Length > 1 && o.Any(n => n is ConstantNode) && !o.All(n => n is ConstantNode)))
+            {
+                occurrences = [.. occurrences.Select(o => o.All(n => n is ConstantNode) ? o : o.Where(n => n is not ConstantNode).ToArray())];
+            }
             candidate = occurrences[0];
 
             // A load fxc made twice, once as a lane of a wider read whose other lanes

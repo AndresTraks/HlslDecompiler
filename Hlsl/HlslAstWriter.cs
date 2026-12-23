@@ -45,6 +45,9 @@ public class HlslAstWriter : HlslWriter
     {
     }
 
+    // Statements fxc unrolled from a loop over literals are the loop again.
+    protected override string Finish(string text) => StatementRerolling.Reroll(text);
+
     protected override void WriteMethodBody()
     {
         // Selects on one condition read back as the if/else fxc flattened (see

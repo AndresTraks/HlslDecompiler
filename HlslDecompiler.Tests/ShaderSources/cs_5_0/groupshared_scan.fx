@@ -14,36 +14,15 @@ void main(CS_IN i)
 {
 	uint t0 = input[i.sv_dispatchthreadid.x];
 	g0[i.sv_groupindex] = t0;
-	GroupMemoryBarrierWithGroupSync();
-	if (i.sv_groupindex >= 1) {
-		t0 += g0[i.sv_groupindex - 1];
+	[unroll]
+	for (int k = 1; k <= 16; k <<= 1) {
+		GroupMemoryBarrierWithGroupSync();
+		if (i.sv_groupindex >= k) {
+			t0 += g0[i.sv_groupindex - k];
+		}
+		GroupMemoryBarrierWithGroupSync();
+		g0[i.sv_groupindex] = t0;
 	}
-	GroupMemoryBarrierWithGroupSync();
-	g0[i.sv_groupindex] = t0;
-	GroupMemoryBarrierWithGroupSync();
-	if (i.sv_groupindex >= 2) {
-		t0 += g0[i.sv_groupindex - 2];
-	}
-	GroupMemoryBarrierWithGroupSync();
-	g0[i.sv_groupindex] = t0;
-	GroupMemoryBarrierWithGroupSync();
-	if (i.sv_groupindex >= 4) {
-		t0 += g0[i.sv_groupindex - 4];
-	}
-	GroupMemoryBarrierWithGroupSync();
-	g0[i.sv_groupindex] = t0;
-	GroupMemoryBarrierWithGroupSync();
-	if (i.sv_groupindex >= 8) {
-		t0 += g0[i.sv_groupindex - 8];
-	}
-	GroupMemoryBarrierWithGroupSync();
-	g0[i.sv_groupindex] = t0;
-	GroupMemoryBarrierWithGroupSync();
-	if (i.sv_groupindex >= 16) {
-		t0 += g0[i.sv_groupindex - 16];
-	}
-	GroupMemoryBarrierWithGroupSync();
-	g0[i.sv_groupindex] = t0;
 	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupindex >= 32) {
 		t0 += g0[i.sv_groupindex - 32];

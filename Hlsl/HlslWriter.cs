@@ -250,6 +250,9 @@ public abstract class HlslWriter
 
     protected abstract void WriteMethodBody();
 
+    /// <summary>The written text, rewritten as a whole (statements rerolled).</summary>
+    protected virtual string Finish(string text) => text;
+
     /// <summary>
     /// Whether this writer mirrors instructions one by one rather than the value
     /// graph, so it still needs declarations the graph dropped.
@@ -288,8 +291,10 @@ public abstract class HlslWriter
     {
         // Always CRLF, so output is the same on every host.
         writer.NewLine = "\r\n";
-        internalWriter = writer;
+        var buffer = new StringWriter { NewLine = "\r\n" };
+        internalWriter = buffer;
         WriteInternal();
+        writer.Write(Finish(buffer.ToString()));
     }
 
     private void WriteInternal()

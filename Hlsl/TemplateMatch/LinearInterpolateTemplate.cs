@@ -1,4 +1,6 @@
-﻿namespace HlslDecompiler.Hlsl.TemplateMatch;
+﻿using System.Linq;
+
+namespace HlslDecompiler.Hlsl.TemplateMatch;
 
 /// <summary>
 /// Recovers lerp(a, b, s) from DXBC's `s * (b - a) + a` (SM3 has lrp).
@@ -19,7 +21,37 @@ public class LinearInterpolateTemplate : NodeTemplate<AddOperation>
     private static (HlslTreeNode Amount, HlslTreeNode To, HlslTreeNode From)? TryGetContext(
         AddOperation add)
     {
-        return TryGetContext(add.Addend1, add.Addend2) ?? TryGetContext(add.Addend2, add.Addend1);
+        var context = TryGetContext(add.Addend1, add.Addend2) ?? TryGetContext(add.Addend2, add.Addend1);
+        return context != null && IsOneLaneOfMad(add, context.Value.From) ? null : context;
+    }
+
+    /// <summary>
+    /// A lane of a mad whose other lanes share its factor and add something else:
+    /// `mad r2.xyzw, r2.xyzw, (1 - r0.w).xxxx, r0.xyzw` is `c * (1 - acc.w) + acc`,
+    /// a lerp in w alone. Taken as one, it split the vector into
+    /// `float4(c.xyz * (1 - acc.w) + acc.xyz, lerp(acc.w, 1, c.w))`.
+    /// </summary>
+    private static bool IsOneLaneOfMad(AddOperation add, HlslTreeNode from)
+    {
+        if (add.SourceInstruction == 0)
+        {
+            return false;
+        }
+        foreach (HlslTreeNode factor in add.Inputs.OfType<MultiplyOperation>().SelectMany(product => product.Inputs))
+        {
+            foreach (HlslTreeNode product in factor.Outputs.OfType<MultiplyOperation>())
+            {
+                foreach (AddOperation lane in product.Outputs.OfType<AddOperation>())
+                {
+                    if (!ReferenceEquals(lane, add) && HlslTreeNode.IsSameInstruction(lane, add)
+                        && !lane.Inputs.Contains(from))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     // `amount * (to - from)` beside the same `from` it took away.

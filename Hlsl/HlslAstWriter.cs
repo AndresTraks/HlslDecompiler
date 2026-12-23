@@ -1536,6 +1536,9 @@ public partial class HlslAstWriter : HlslWriter
             HlslTreeNode node = load;
             while (!held.Contains(node)
                 && parents.TryGetValue(node, out HashSet<HlslTreeNode> readBy) && readBy.Count == 1
+                // Not where this statement reads it too: named as the later reader,
+                // the load is written twice, once here and once in the name.
+                && node.Outputs.All(readBy.Contains)
                 && readBy.Single() is { SourceInstruction: not 0 } reader
                 and not (LoadStructuredNode or ResourceLoadNode or TempVariableNode or RegisterInputNode)
                 && reader.SourceInstruction < firstWrite)
@@ -1545,7 +1548,9 @@ public partial class HlslAstWriter : HlslWriter
             return node;
         }
         HlslTreeNode[] named = [.. loads.Select(Named).Distinct(ReferenceEqualityComparer.Instance).Cast<HlslTreeNode>()];
-        foreach (IGrouping<int, HlslTreeNode> load in named.GroupBy(node => node.SourceInstruction))
+        // In the original's order: found by the walk, `count` went first and fxc
+        // loaded it with the vector beside it, a move more.
+        foreach (IGrouping<int, HlslTreeNode> load in named.GroupBy(node => node.SourceInstruction).OrderBy(load => load.Key))
         {
             NameLanesAhead([.. load.OrderBy(node => node.SourceComponent)], readers, order.Skip(position + 1));
         }
@@ -1557,7 +1562,18 @@ public partial class HlslAstWriter : HlslWriter
     {
         lanes = InLoadOrder(lanes);
         TempVariableNode[] variables = CreateTempVariables(lanes);
-        HlslTreeNode[] group = [.. lanes.Select((node, i) => (HlslTreeNode)NameSubexpression(node, variables[i]))];
+        // Later statements' nodes are as parsed: a lane named as its reader can be a
+        // raw `mad`, which only reduced is something to write.
+        HlslTreeNode[] group = [.. lanes.Select((node, i) =>
+        {
+            HlslTreeNode value = Reduce(node);
+            if (ReferenceEquals(value, node))
+            {
+                return (HlslTreeNode)NameSubexpression(node, variables[i]);
+            }
+            Rewire(node, variables[i]);
+            return new TempAssignmentNode(variables[i], value);
+        })];
         // By the inputs walked, not the loads' reader lists, which the finalizer
         // may have cleared.
         foreach (HlslTreeNode reader in readers)

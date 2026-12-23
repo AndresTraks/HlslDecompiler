@@ -24,11 +24,11 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	GroupMemoryBarrierWithGroupSync();
 	if (sv_groupindex < 32) {
 		bool t3 = asfloat(g0[sv_groupindex + 32].m4.x) < t2;
-		uint4 t4 = max(t1, uint4(g0[sv_groupindex + 32].m4.y, g0[sv_groupindex + 32].m4.z, g0[sv_groupindex + 32].m4.w, g0[sv_groupindex + 32].m8));
-		uint4 t5 = min(t0, g0[sv_groupindex + 32].m0);
-		g0[sv_groupindex].m0 = t3 ? t4 : t5;
-		g0[sv_groupindex].m4.yzw = t3 ? t5.xyz : t4.xyz;
-		g0[sv_groupindex].m8 = t3 ? t5.w : t4.w;
+		uint4 t4 = min(t0, g0[sv_groupindex + 32].m0);
+		uint4 t5 = max(t1, uint4(g0[sv_groupindex + 32].m4.y, g0[sv_groupindex + 32].m4.z, g0[sv_groupindex + 32].m4.w, g0[sv_groupindex + 32].m8));
+		g0[sv_groupindex].m0 = t3 ? t5 : t4;
+		g0[sv_groupindex].m4.yzw = t3 ? t4.xyz : t5.xyz;
+		g0[sv_groupindex].m8 = t3 ? t4.w : t5.w;
 	}
 	GroupMemoryBarrierWithGroupSync();
 	int t6 = g0[sv_groupindex ^ 1].m4.x;

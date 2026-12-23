@@ -125,6 +125,16 @@ public class FirstBitHighTemplate : NodeTemplate<MoveConditionalOperation>
             return new FirstBitHighOperation(unsignedHigh.Value, isUnsigned: true);
         }
 
+        // Unsigned, under the source's own guard with another fallback: fxc merges
+        // its guard into `x ? firstbithigh(x) : 0`, and where x is not zero the arm
+        // is the function's answer.
+        if (Position(select.Source1) is FirstBitHighOperation { IsUnsigned: true } guardedHigh
+            && TestsNonZero(select.Condition, guardedHigh.Value))
+        {
+            return new MoveConditionalOperation(select.Condition,
+                new FirstBitHighOperation(guardedHigh.Value, isUnsigned: true), select.Source2);
+        }
+
         return null;
     }
 

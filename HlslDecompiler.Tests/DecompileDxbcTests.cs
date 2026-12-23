@@ -826,6 +826,8 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "struct_element_updated_in_place")]
     [TestCase("cs_5_0", "load_named_ahead_of_its_mad")]
     [TestCase("cs_5_0", "array_member_load_named_once")]
+    [TestCase("cs_5_0", "struct_element_stored_at_another_index")]
+    [TestCase("cs_5_0", "struct_element_updated_into_another_buffer")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

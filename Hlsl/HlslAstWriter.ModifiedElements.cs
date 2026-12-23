@@ -174,35 +174,53 @@ public partial class HlslAstWriter
         Dictionary<int, List<int>> storeDwords)
     {
         int words = values.Length;
-        // The element as this function reads it before the store.
-        var loads = new HlslTreeNode[words];
-        int declare = -1;
+        // The element as this function reads it before the store: the one stored
+        // to, or another of the same struct (`ps[i + n] = p`, `dst[i] = p`).
+        List<(RegisterKey Key, HlslTreeNode Address, HlslTreeNode[] Loads, int First, bool Valid)> elements = [];
         for (int s = 0; s <= lastStore; s++)
         {
             foreach (LoadStructuredNode load in reads[s].OfType<LoadStructuredNode>())
             {
-                if (load.Inputs[2] is not RegisterInputNode resource
-                    || !resource.RegisterComponentKey.RegisterKey.Equals(key)
-                    || !NodeGrouper.AreNodesEquivalent(load.Address, address))
+                if (load is not { IsRaw: false, IsGroupShared: false }
+                    || load.Inputs[2] is not RegisterInputNode resource
+                    || _registers.GetStructuredElementWords(resource.RegisterComponentKey.RegisterKey) != words)
                 {
                     continue;
                 }
-                int dword = load.ElementByteOffset / 4 + resource.RegisterComponentKey.ComponentIndex;
-                if (dword >= words || loads[dword] != null && !ReferenceEquals(loads[dword], load))
+                RegisterKey loadKey = resource.RegisterComponentKey.RegisterKey;
+                int e = elements.FindIndex(element => element.Key.Equals(loadKey)
+                    && NodeGrouper.AreNodesEquivalent(element.Address, load.Address));
+                if (e < 0)
                 {
-                    return null;
+                    elements.Add((loadKey, load.Address, new HlslTreeNode[words], s, true));
+                    e = elements.Count - 1;
                 }
-                loads[dword] = load;
-                declare = declare < 0 ? s : declare;
+                int dword = load.ElementByteOffset / 4 + resource.RegisterComponentKey.ComponentIndex;
+                HlslTreeNode[] lanes = elements[e].Loads;
+                if (dword >= words || lanes[dword] != null && !ReferenceEquals(lanes[dword], load))
+                {
+                    elements[e] = elements[e] with { Valid = false };
+                    continue;
+                }
+                lanes[dword] = load;
             }
         }
-        if (declare < 0
-            || loads.Any(load => load == null)
-            || _compiler.WholeStructuredElement(loads) == null
-            || _elementDeclarations.ContainsKey(statements[declare]))
+        string typeName = GetStructuredElementTypeName(_registers.FindStructuredBuffer(key));
+        var whole = elements.Where(element => element.Valid
+            && element.Loads.All(load => load != null)
+            && _compiler.WholeStructuredElement(element.Loads) is RegisterKey source
+            && GetStructuredElementTypeName(_registers.FindStructuredBuffer(source)) == typeName).ToList();
+        var inPlace = whole.Where(element => element.Key.Equals(key)
+            && NodeGrouper.AreNodesEquivalent(element.Address, address)).ToList();
+        if ((inPlace.Count == 1 ? inPlace : whole) is not [var chosen]
+            // A copy writes the whole element: one the store leaves keeps what it held.
+            || inPlace.Count == 0 && values.Any(value => value == null)
+            || _elementDeclarations.ContainsKey(statements[chosen.First]))
         {
             return null;
         }
+        HlslTreeNode[] loads = chosen.Loads;
+        int declare = chosen.First;
         // Between the first read and the store, plain assignments only: nothing
         // else writes the buffer or reads inside a block.
         for (int s = declare; s < firstStore; s++)

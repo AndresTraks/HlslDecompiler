@@ -676,6 +676,10 @@ public sealed class NodeCompiler
                 {
                     return offset;
                 }
+                if (TryCompileMovedLanes(components) is string moved)
+                {
+                    return moved;
+                }
                 return CompileVectorConstructor(components, componentGroups);
             }
 
@@ -989,6 +993,78 @@ public sealed class NodeCompiler
         }));
         return $"{Compile(bases)} + float{components.Count}({offsets})";
     }
+
+    /// <summary>
+    /// Leading lanes of one vector each moved by its own value or not at all:
+    /// `float4(a + p.x, p.y, b + p.z, 1)` is `float4(p.xyz + float3(a, 0, b), 1)`,
+    /// the one vector add fxc made of it (an instance's grid offset); lane by lane
+    /// it costs a mad and a mov per lane.
+    /// </summary>
+    private string TryCompileMovedLanes(List<HlslTreeNode> components)
+    {
+        if (components.Any(IsDoubleValued))
+        {
+            return null;
+        }
+        var bases = new List<HlslTreeNode>();
+        var moves = new List<HlslTreeNode[]>();
+        foreach (HlslTreeNode component in components)
+        {
+            // The move as its factors: one node, or a product's two.
+            (HlslTreeNode value, HlslTreeNode[] move) = component switch
+            {
+                AddOperation { Addend2: RegisterInputNode } add when add.Addend1 is not ConstantNode
+                    => (add.Addend2, Factors(add.Addend1)),
+                AddOperation { Addend1: RegisterInputNode } add when add.Addend2 is not ConstantNode
+                    => (add.Addend1, Factors(add.Addend2)),
+                MultiplyAddOperation { Addend: RegisterInputNode } mad => (mad.Addend, [mad.Factor1, mad.Factor2]),
+                RegisterInputNode => (component, null),
+                _ => (null, null),
+            };
+            if (value == null || IsIntegerValued(component)
+                || _nodeGrouper.GroupComponents([.. bases, value]).Count != 1)
+            {
+                break;
+            }
+            bases.Add(value);
+            moves.Add(move);
+        }
+        // Only an unmoved lane between moved ones: around them a constructor splits
+        // cleanly (`float4(b.xy + d, b.zw)`), and reads better than a zero-padded add.
+        int firstMoved = moves.FindIndex(m => m != null);
+        int lastMoved = moves.FindLastIndex(m => m != null);
+        if (bases.Count < 3 || firstMoved < 0 || firstMoved == lastMoved
+            || !moves.Skip(firstMoved).Take(lastMoved - firstMoved).Contains(null)
+            || bases.Distinct(ReferenceEqualityComparer.Instance).Count() != bases.Count)
+        {
+            return null;
+        }
+        bases = bases.Take(lastMoved + 1).ToList();
+        moves = moves.Take(lastMoved + 1).ToList();
+        // A literal factor every moved lane shares goes outside: `2 * float3(a, 0, b)`,
+        // one mad, where `float3(2 * a, 0, 2 * b)` is a mul per lane first.
+        ConstantNode common = moves.Where(m => m != null).Select(m => m.Length == 2
+                ? m.OfType<ConstantNode>().FirstOrDefault() : null)
+            .Aggregate((a, b) => a != null && b != null && a.Value == b.Value ? a : null);
+        string Move(HlslTreeNode[] move) => move == null
+            ? "0"
+            : common != null ? Compile([move[0] is ConstantNode k && k.Value == common.Value ? move[1] : move[0]])
+            : move.Length == 1 ? Compile([move[0]])
+            : $"{CompileOperand([move[0]])} * {CompileOperand([move[1]])}";
+        string offsets = $"float{bases.Count}({string.Join(", ", moves.Select(Move))})";
+        string moved = common != null
+            ? $"{Compile(bases)} + {Compile([common])} * {offsets}"
+            : $"{Compile(bases)} + {offsets}";
+        if (bases.Count == components.Count)
+        {
+            return moved;
+        }
+        string rest = Compile(components.Skip(bases.Count).ToList());
+        return $"float{components.Count}({moved}, {rest})";
+    }
+
+    private static HlslTreeNode[] Factors(HlslTreeNode node) =>
+        node is MultiplyOperation product ? [product.Factor1, product.Factor2] : [node];
 
     /// <summary>
     /// `float4(a * b.xyz, b.w)` as `float4(a, 1) * b`: one mul, which fxc can fuse

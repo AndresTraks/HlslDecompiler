@@ -6423,8 +6423,10 @@ public sealed class NodeCompiler
     // dividend as a huge one.
     private string SignedOperand(IEnumerable<HlslTreeNode> operand, string compiled)
     {
-        HlslTreeNode first = operand.First();
-        if (!IsUnsignedAlready(first))
+        // Lanes of both kinds are joined in an int constructor: `t0 + int2(t3 %
+        // 18, t4)` with t3 a uint and t4 an int is an int2 already. Assigning to
+        // a uint, the constructor is a uint's.
+        if (_assigningToUnsigned ? !IsUnsignedAlready(operand.First()) : !operand.All(IsUnsignedAlready))
         {
             return compiled;
         }

@@ -7100,6 +7100,9 @@ public class HlslAstWriter : HlslWriter
         {
             if (ReferenceEquals(sibling, candidate[0])
                 || roots.Contains(sibling)
+                // An input read as it is computes nothing to name: beside `tid.y + 1`
+                // it made `uint2 t3 = tid.xy + uint2(0, 1)`, an add fxc then kept.
+                || sibling is RegisterInputNode
                 || !_templateMatcher.CanGroupComponents(sibling, candidate[0], false)
                 // Same type only: a uint lane in a float vector loses its bits.
                 || ValueTypes.IsIntegerValue(sibling) != ValueTypes.IsIntegerValue(candidate[0])

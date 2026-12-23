@@ -21,5 +21,5 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	uint t0 = sv_groupindex & 48;
 	uint t1 = (sv_groupindex & ~15) | (1 & 15);
 	uint2 t2 = g0[t0].m8.xy;
-	o[sv_groupindex] = uint4(((g0[t0 + 2].m8.y << 25) & ~536870911) | (((t2.x << 1) & 480) + 1 + ((g0[t1].m8.x << 5) & 7680) & 536870911), ((g0[t1].m8.z << 9) & 122880) + ((t2.y >> 7) & 1), asuint(asfloat(g0[t0].m4.x) + 1), g0[t0].m0.x);
+	o[sv_groupindex] = uint4(((g0[t0 + 2].m8.y << 25) & ~0x1fffffff) | (((t2.x << 1) & 0x1e0) + 1 + ((g0[t1].m8.x << 5) & 0x1e00) & 0x1fffffff), ((g0[t1].m8.z << 9) & 0x1e000) + ((t2.y >> 7) & 1), asuint(asfloat(g0[t0].m4.x) + 1), g0[t0].m0.x);
 }

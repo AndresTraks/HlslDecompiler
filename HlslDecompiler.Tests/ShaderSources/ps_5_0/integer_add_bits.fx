@@ -15,7 +15,7 @@ PS_OUT main(PS_IN i)
 	PS_OUT o;
 
 	o.sv_target = asfloat(asint(i.texcoord) + i.u);
-	o.sv_depth = i.texcoord.x > 0 ? asfloat((i.u & 8388607) | 1056964608) : i.texcoord.y;
+	o.sv_depth = i.texcoord.x > 0 ? asfloat((i.u & 0x7fffff) | 1056964608) : i.texcoord.y;
 
 	return o;
 }

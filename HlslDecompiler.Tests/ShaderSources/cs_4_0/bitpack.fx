@@ -11,5 +11,5 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	uint t1 = source.Load(t0);
 	uint t2 = 77 * (t1 >> 24) + 151 * ((t1 >> 16) & 255) + 28 * ((t1 >> 8) & 255);
 	uint t3 = t2 >> 8;
-	target.Store(t0, t3 * 65536 + t3 * 16777216 + (t2 & 65280) + (t1 & 255));
+	target.Store(t0, t3 * 65536 + t3 * 16777216 + (t2 & 0xff00) + (t1 & 255));
 }

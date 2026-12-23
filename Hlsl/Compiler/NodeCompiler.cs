@@ -1732,13 +1732,16 @@ public sealed class NodeCompiler
         if (AllIntegers(widths, out int[] width) && AllIntegers(offsets, out int[] offset))
         {
             int[] mask = [.. width.Zip(offset, (w, o) => (w >= 32 ? -1 : (1 << w) - 1) << o)];
-            string maskText = CompileIntegers(mask);
+            // Hex only where the operand is a uint already: fxc types hex literals uint.
+            bool unsignedInsert = components.All(c => IsUnsignedAlready(c.Inputs[2]));
+            bool unsignedBase = components.All(c => IsUnsignedAlready(c.Inputs[3]));
+            string maskText = unsignedInsert ? CompileMask(mask) : CompileIntegers(mask);
             string shifted = offset.All(o => o == 0) ? insert : $"({insert} << {CompileIntegers(offset)})";
             // Bracketed, since & binds loosely. Kept bits as a positive number where
             // possible: `& 16777215`, but `& ~65280` rather than `& -65281`.
             string keptText = mask.All(m => ~m >= 0)
-                ? CompileIntegers([.. mask.Select(m => ~m)])
-                : $"~{maskText}";
+                ? unsignedBase ? CompileMask([.. mask.Select(m => ~m)]) : CompileIntegers([.. mask.Select(m => ~m)])
+                : $"~{(unsignedBase ? CompileMask(mask) : CompileIntegers(mask))}";
             // A field reaching bit 31 loses nothing to its shift but what the
             // mask would: `x << 2`, not `(x << 2) & -4`.
             string field = width.Zip(offset, (w, o) => w + o >= 32).All(top => top)
@@ -1837,6 +1840,13 @@ public sealed class NodeCompiler
     private string CompileIntegers(int[] values)
     {
         return _constantCompiler.Compile([.. values.Select(v => new ConstantNode(v))]);
+    }
+
+    private string CompileMask(int[] values)
+    {
+        return values.Length == 1 && HexMask(new ConstantNode(values[0])) is string hex
+            ? hex
+            : CompileIntegers(values);
     }
 
     // Compiles a sub-expression, parenthesised when its operator binds more loosely.
@@ -2363,6 +2373,18 @@ public sealed class NodeCompiler
     // reinterpretUnsigned: a float's bits go in as asuint, for a bitwise operand
     // of a uint, where asint would make a mixed int and uint expression.
     // A negative integer literal as the uint it converts to, in hex; null for others.
+    /// <summary>
+    /// A bit mask literal in hex where its bits say more than its value:
+    /// `& 0xff00`, `& 0x7f800000`. Low masks (255, 1023, 65535) read as they are.
+    /// </summary>
+    private static string HexMask(HlslTreeNode node)
+    {
+        return node is ConstantNode { IntegerValue: int value } && value > 0
+            && (value > 65535 || value >= 256 && (value & 1) == 0)
+            ? $"0x{value:x}"
+            : null;
+    }
+
     private static string UnsignedLiteral(HlslTreeNode node)
     {
         return node is ConstantNode { IntegerValue: int value } && value < 0
@@ -3474,6 +3496,16 @@ public sealed class NodeCompiler
                     // not `key ^ -2147483648`.
                     if (components.Count == 1)
                     {
+                        // fxc types a hex literal uint, whatever its value: only beside
+                        // a uint, or `(asint(f) & 0x7f800000) - bias` shifts unsigned.
+                        if (IsUnsignedAlready(operand1.First()))
+                        {
+                            text2 = HexMask(operand2.First()) ?? text2;
+                        }
+                        if (IsUnsignedAlready(operand2.First()))
+                        {
+                            text1 = HexMask(operand1.First()) ?? text1;
+                        }
                         if (IsUnsignedAlready(operand1.First()) && UnsignedLiteral(operand2.First()) is string literal2)
                         {
                             text2 = literal2;

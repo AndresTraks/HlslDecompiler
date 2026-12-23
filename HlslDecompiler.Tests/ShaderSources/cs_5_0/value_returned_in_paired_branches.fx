@@ -24,7 +24,7 @@ RWStructuredBuffer<uint> o : register(u0);
 [numthreads(64, 1, 1)]
 void main(uint sv_groupindex : SV_GroupIndex)
 {
-	int2 t0 = int2(i[sv_groupindex].x & 3, i[sv_groupindex].z & 3);
+	uint2 t0 = uint2(i[sv_groupindex].x & 3, i[sv_groupindex].z & 3);
 	uint3 t1 = i[sv_groupindex + 64].xyz & 255;
 	uint3 t2 = i[sv_groupindex + 128].xyz & 255;
 	uint3 t3;

@@ -16,7 +16,7 @@ RWStructuredBuffer<uint> o : register(u0);
 [numthreads(8, 1, 1)]
 void main(uint sv_groupindex : SV_GroupIndex)
 {
-	int t0 = i[sv_groupindex] & 7;
+	uint t0 = i[sv_groupindex] & 7;
 	uint t1 = sv_groupindex + 8;
 	uint t2 = i[t1];
 	o[sv_groupindex] = t2 * icb[t0].x;

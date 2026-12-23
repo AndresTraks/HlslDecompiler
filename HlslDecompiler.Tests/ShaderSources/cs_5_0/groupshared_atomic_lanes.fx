@@ -17,7 +17,7 @@ void main(CS_IN i)
 	}
 	GroupMemoryBarrierWithGroupSync();
 	uint t0 = v.Load(64 * i.sv_groupid.x + i.sv_groupthreadid.x).x;
-	int t1 = t0 & 7;
+	uint t1 = t0 & 7;
 	InterlockedAdd(g0[t1].x, 1);
 	InterlockedMax(g0[t1].y, t0);
 	GroupMemoryBarrierWithGroupSync();

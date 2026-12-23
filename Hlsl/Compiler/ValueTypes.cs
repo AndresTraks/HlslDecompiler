@@ -392,8 +392,32 @@ internal static class ValueTypes
             ResourceLoadNode { IsUnsignedTexel: true } => true,
             DoubleBitsNode => true,
             MoveConditionalOperation select => SelectsUnsigned(select),
+            BitwiseAndOperation or BitwiseOrOperation or BitwiseXorOperation or ShiftLeftOperation
+                or AddOperation or MultiplyOperation => CombinesUnsigned(value),
             _ => null,
         };
+    }
+
+    // `(v >> j) & 15` of a uint v: an operation the same either way, of values
+    // made unsigned and literals no sign tells apart. The shift amount is no
+    // part of the value.
+    private static bool? CombinesUnsigned(HlslTreeNode value, int depth = 0)
+    {
+        if (IsIntegerValue(value) != true || depth > 8)
+        {
+            return null;
+        }
+        HlslTreeNode[] operands = value is ShiftLeftOperation shift ? [shift.Value] : [.. value.Inputs];
+        HlslTreeNode[] values = [.. operands.Where(operand => operand is not ConstantNode)];
+        return values.Length != 0
+            && operands.OfType<ConstantNode>().All(constant => constant.IntegerValue is >= 0)
+            && values.All(operand => (operand is BitwiseAndOperation or BitwiseOrOperation or BitwiseXorOperation
+                    or ShiftLeftOperation or AddOperation or MultiplyOperation
+                    ? CombinesUnsigned(operand, depth + 1)
+                    : operand is TempVariableNode { IsInteger: true, IsUnsigned: true } ? true
+                    : MadeUnsigned(operand)) == true)
+            ? true
+            : null;
     }
 
     // A select of an unsigned value or a literal no sign distinguishes: `c ? t1 : 0`.

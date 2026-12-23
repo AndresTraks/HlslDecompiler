@@ -42,7 +42,7 @@ float4 main(PS_IN i) : SV_Target
 	float t0 = depthMap.SampleLevel(pointSampler, i.texcoord, 0).x;
 	float3 t1 = normalMap.SampleLevel(pointSampler, i.texcoord, 0).xyz;
 	float3 t2 = 2 * t1 - 1;
-	int t3 = (uint)i.sv_position.x & 3;
+	uint t3 = (uint)i.sv_position.x & 3;
 	float t4 = 0;
 	for (uint t5 = 0; t5 < sampleCount; t5++) {
 		float t6 = depthMap.SampleLevel(pointSampler, float2(icb0[t3].x * icb1[t5 & 7].x - icb0[t3].y * icb1[t5 & 7].y, dot(icb1[t5 & 7].yx, icb0[t3].xy)) * radius * inverseSize + i.texcoord, 0).x;

@@ -7,7 +7,7 @@ RWStructuredBuffer<uint> outBuf : register(u0);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	float t0 = inBuf[sv_dispatchthreadid.x];
-	int t1;
+	uint t1;
 	if (mode == 0) {
 		t1 = (uint)t0 + 1;
 	} else {

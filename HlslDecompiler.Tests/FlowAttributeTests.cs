@@ -68,6 +68,10 @@ public class FlowAttributeTests
             + "`r2.x = 0; if (r2.y != 0) break;` as the original has it, and fxc "
             + "carries the flag out of the loop by setting it at the break, so the "
             + "breakc becomes if_nz/mov/break.")],
+        ["ps_4_0/early_return_flag_in_loop_is_bool"] = [("instruction",
+            "fxc's, as in cs_5_0/loop_flag_declared_before: a function's early "
+            + "return in a loop leaves `r1.y = 0; if (r1.z != 0) break;`, which fxc "
+            + "recompiles as if_nz/mov/break, twice.")],
     };
 
     public static IEnumerable<TestCaseData> Shaders()

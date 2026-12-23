@@ -249,6 +249,7 @@ public class HlslAstWriter : HlslWriter
         ReduceAll(statements);
         resolver.RemoveUnreadAssignments(statements, _templateMatcher.Current);
         TypeUnsignedByValues(statements);
+        TypeBoolByValues(statements);
 
         WriteColorIndexVariables(statements);
         _linkageReturnRegister = returnRegister;
@@ -298,6 +299,92 @@ public class HlslAstWriter : HlslWriter
                 variable.IsUnsigned = true;
             }
         }
+    }
+
+    /// <summary>
+    /// A variable that only ever holds masks and is only tested is a bool: a
+    /// function's early return in a loop leaves a flag fxc sets to 0 before the
+    /// loop, -1 where it returns and a comparison where it goes on, read by the
+    /// select after the loop. Its first value, the 0, typed it a float, which
+    /// wrote `t0 = asfloat(c ? -1 : 0)` and tested it as a float.
+    /// </summary>
+    private void TypeBoolByValues(IList<IStatement> statements)
+    {
+        var values = new Dictionary<TempVariableNode, List<HlslTreeNode>>(ReferenceEqualityComparer.Instance);
+        var held = HlslTreeNode.NewNodeSet();
+        new StatementVisitor(statements).Visit(statement =>
+        {
+            foreach (TempAssignmentNode assignment in statement.Outputs.Values.OfType<TempAssignmentNode>())
+            {
+                TempVariableNode variable = assignment.TempVariable;
+                if (!values.TryGetValue(variable, out List<HlslTreeNode> assigned))
+                {
+                    values[variable] = assigned = [];
+                }
+                assigned.Add(assignment.Value);
+            }
+            // A condition tests; anything else held (a store, a call) takes the value.
+            if (statement is not IfStatement)
+            {
+                held.UnionWith(statement.HeldNodes.Where(node => node != null));
+            }
+        });
+        foreach ((TempVariableNode variable, List<HlslTreeNode> assigned) in values)
+        {
+            if (variable.IsBool || variable.IsDouble || variable.VariableSize is > 1
+                || held.Contains(variable)
+                || !assigned.All(IsMaskValue)
+                || !assigned.Any(value => value is not ConstantNode { Value: 0 })
+                || !IsOnlyTested(variable))
+            {
+                continue;
+            }
+            variable.IsBool = true;
+            variable.IsInteger = false;
+            variable.IsBits = false;
+            variable.IsUnsigned = false;
+        }
+    }
+
+    private static bool IsMaskValue(HlslTreeNode value)
+    {
+        return value is ComparisonNode or GreaterEqualOperation or LogicalAndOperation or LogicalOrOperation
+            || value is ConstantNode constant && (constant.Value == 0 || constant.IntegerValue == -1)
+            || value is MoveConditionalOperation select
+                && select.Inputs.Skip(1).All(arm => arm is ConstantNode armConstant
+                    && (armConstant.Value == 0 || armConstant.IntegerValue == -1));
+    }
+
+    // Read only as a condition, through the joins that carry it.
+    private static bool IsOnlyTested(TempVariableNode variable)
+    {
+        var seen = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>([variable]);
+        bool read = false;
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (!seen.Add(node))
+            {
+                continue;
+            }
+            foreach (HlslTreeNode reader in node.Outputs)
+            {
+                if (reader is PhiNode or TempAssignmentNode or MoveOperation)
+                {
+                    pending.Push(reader);
+                    continue;
+                }
+                if (!(reader is MoveConditionalOperation select && ReferenceEquals(select.Condition, node)
+                    && !ReferenceEquals(select.Inputs[1], node) && !ReferenceEquals(select.Inputs[2], node)
+                    || reader is LogicalAndOperation or LogicalOrOperation))
+                {
+                    return false;
+                }
+                read = true;
+            }
+        }
+        return read;
     }
 
     /// <summary>

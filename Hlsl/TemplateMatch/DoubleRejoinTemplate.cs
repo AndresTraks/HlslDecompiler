@@ -17,7 +17,7 @@ public class DoubleRejoinTemplate : NodeTemplate<BitsToDoubleOperation>
         return Rejoined(node);
     }
 
-    private static HlslTreeNode Rejoined(BitsToDoubleOperation join)
+    public static HlslTreeNode Rejoined(BitsToDoubleOperation join)
     {
         if (join.High is not DoubleBitsNode { ComponentIndex: 1 } high)
         {

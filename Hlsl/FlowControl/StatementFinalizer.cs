@@ -705,13 +705,26 @@ public class StatementFinalizer
         return HlslTreeNode.IsSameInstruction(a, b) || (a is ConstantNode && b is ConstantNode);
     }
 
+    // Through moves, and a double put back together from its own two words
+    // (`dmov r0.zw, r1.xyxy` of a loop-carried double).
     private static HlslTreeNode Unmoved(HlslTreeNode node)
     {
-        while (node is MoveOperation move)
+        while (true)
         {
-            node = move.Inputs[0];
+            if (node is MoveOperation move)
+            {
+                node = move.Inputs[0];
+            }
+            else if (node is BitsToDoubleOperation join
+                && TemplateMatch.DoubleRejoinTemplate.Rejoined(join) is HlslTreeNode value)
+            {
+                node = value;
+            }
+            else
+            {
+                return node;
+            }
         }
-        return node;
     }
 
     private bool CanCoalesce(TempVariableNode copy, TempVariableNode source, IStatement copyStatement,

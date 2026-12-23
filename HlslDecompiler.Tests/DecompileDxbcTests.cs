@@ -814,6 +814,7 @@ public class DecompileDxbcTests
     [TestCase("hs_5_0", "edge_factors_named_per_instance")]
     [TestCase("cs_5_0", "hashed_seed_kept_unsigned")]
     [TestCase("cs_5_0", "groupshared_tile_box_filter")]
+    [TestCase("cs_4_0", "load_named_after_its_index")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

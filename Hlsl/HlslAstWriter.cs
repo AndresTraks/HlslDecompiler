@@ -1575,8 +1575,12 @@ public class HlslAstWriter : HlslWriter
                 .OrderBy(node => node.SourceComponent)];
             // Read whole here as well as later, it is named here too: else the later
             // statement names it and this one loads it again (integer_store_bits).
+            // Nor ahead of a variable its address reads that is not declared yet:
+            // the statement assigns it after this line (`particles[t1].xyz` above
+            // `uint t1 = id.x * 2`).
             if (lanes.Length < 2
-                || !lanes.Any(here.Contains))
+                || !lanes.Any(here.Contains)
+                || Reachable(lanes).Any(node => node is TempVariableNode { DeclarationIndex: null }))
             {
                 continue;
             }

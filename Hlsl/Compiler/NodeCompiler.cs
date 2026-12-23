@@ -1754,6 +1754,14 @@ public sealed class NodeCompiler
                     return $"{field} | {CompileIntegers(kept)}";
                 }
             }
+            // A base with no bits inside the field keeps all of them: fxc packs bytes
+            // by inserting each into the last, `(t & 16777215) | (w << 24)` where t
+            // only ever held the low three bytes.
+            if (!insertsIntoNothing
+                && components.Select((c, i) => PossibleBits(c.Inputs[3], 0) & mask[i]).All(bits => bits == 0))
+            {
+                return $"{value} | {field}";
+            }
             return insertsIntoNothing
                 ? field
                 : $"({value} & {keptText}) | {field}";
@@ -1769,6 +1777,47 @@ public sealed class NodeCompiler
         return insertsIntoNothing
             ? inserted
             : $"({value} & ~{maskExpression}) | {inserted}";
+    }
+
+    /// <summary>
+    /// The bits an integer value can have set, as far as literal masks, shifts
+    /// and inserts tell; all of them where nothing does.
+    /// </summary>
+    private static int PossibleBits(HlslTreeNode node, int depth)
+    {
+        if (depth > 8)
+        {
+            return -1;
+        }
+        static int? Literal(HlslTreeNode n) => n is ConstantNode { IntegerValue: int v } ? v : null;
+        switch (node)
+        {
+            case ConstantNode { IntegerValue: int value }:
+                return value;
+            case BitwiseAndOperation:
+                return PossibleBits(node.Inputs[0], depth + 1) & PossibleBits(node.Inputs[1], depth + 1);
+            case BitwiseOrOperation or BitwiseXorOperation:
+                return PossibleBits(node.Inputs[0], depth + 1) | PossibleBits(node.Inputs[1], depth + 1);
+            case AddOperation:
+                {
+                    int a = PossibleBits(node.Inputs[0], depth + 1);
+                    int b = PossibleBits(node.Inputs[1], depth + 1);
+                    // Disjoint bits add without a carry.
+                    return (a & b) == 0 ? a | b : -1;
+                }
+            case ShiftLeftOperation shift when Literal(shift.Amount) is int amount:
+                return PossibleBits(shift.Value, depth + 1) << (amount & 31);
+            case ShiftRightOperation { IsUnsigned: true } shift when Literal(shift.Amount) is int amount:
+                return (int)((uint)PossibleBits(shift.Value, depth + 1) >> (amount & 31));
+            case BitFieldInsertOperation when Literal(node.Inputs[0]) is int width
+                    && Literal(node.Inputs[1]) is int offset:
+                {
+                    int mask = (width >= 32 ? -1 : (1 << width) - 1) << offset;
+                    return mask | (PossibleBits(node.Inputs[3], depth + 1) & ~mask);
+                }
+            default:
+                return -1;
+        }
     }
 
     private static bool AllIntegers(List<HlslTreeNode> nodes, out int[] values)

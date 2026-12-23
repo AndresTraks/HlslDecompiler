@@ -3277,6 +3277,23 @@ public class HlslAstWriter : HlslWriter
         }
     }
 
+    // Registers whose lanes are all one texture read, each its own channel.
+    private static HashSet<RegisterKey> WholeTextureReads(IDictionary<RegisterComponentKey, HlslTreeNode> outputs)
+    {
+        var registers = new HashSet<RegisterKey>();
+        foreach (var register in outputs.GroupBy(o => o.Key.RegisterKey))
+        {
+            List<TextureLoadOutputNode> reads = [.. register.Select(o => o.Value is TempAssignmentNode { Value: TextureLoadOutputNode read } ? read : null)];
+            if (reads.Count > 1 && reads.All(read => read != null
+                    && HlslTreeNode.IsSameInstruction(read, reads[0])
+                    && (read.Texture?.RegisterComponentKey.ComponentIndex ?? read.ComponentIndex) == register.First(o => ReferenceEquals(((TempAssignmentNode)o.Value).Value, read)).Key.ComponentIndex))
+            {
+                registers.Add(register.Key);
+            }
+        }
+        return registers;
+    }
+
     private static bool IsPhiRead(HlslTreeNode value)
     {
         return value is TempAssignmentNode assignment
@@ -3291,11 +3308,14 @@ public class HlslAstWriter : HlslWriter
 
         var groups = new List<HlslTreeNode[]>();
         // By register, but a component a phi reads (a loop counter's start) is kept
-        // apart, or the counter becomes one lane of an unrelated vector.
+        // apart, or the counter becomes one lane of an unrelated vector. Not a
+        // lane of a whole texture read: `float4 t0 = tex2D(s, uv);` with `t0.xyz`
+        // changed under an if, not the sample written twice, once for its w.
+        HashSet<RegisterKey> wholeReads = WholeTextureReads(outputs);
         var registerGroups = outputs
             .Where(o => o.Key.RegisterKey.IsTempRegister || o.Key.RegisterKey.IsOutput)
             .OrderBy(o => o.Key.ComponentIndex)
-            .GroupBy(o => (o.Key.RegisterKey, IsPhiRead(o.Value)))
+            .GroupBy(o => (o.Key.RegisterKey, !wholeReads.Contains(o.Key.RegisterKey) && IsPhiRead(o.Value)))
             .Select(o => o.Select(c => Reduce(c.Value)).ToArray())
             .SelectMany(SplitByLoopUpdates)
             .ToList();

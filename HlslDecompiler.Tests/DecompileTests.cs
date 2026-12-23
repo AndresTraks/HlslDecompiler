@@ -261,6 +261,7 @@ public class DecompileTests
     [TestCase("ps_3_0", "dissolve_edge_clip_of_broadcast_value")]
     [TestCase("vs_2_0", "skinning_color_indices_times_rows")]
     [TestCase("ps_3_0", "weighted_taps_up_to_float_bound")]
+    [TestCase("ps_3_0", "fogged_sample_kept_whole")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

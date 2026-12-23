@@ -4384,7 +4384,9 @@ public class HlslAstWriter : HlslWriter
     private sealed record TapLane(HlslTreeNode Base, HlslTreeNode Offset, int Axis, float Factor);
 
     // Starts and Counts by axis: [columns] or [columns, rows].
-    private sealed record TapGrid(TextureLoadOutputNode First, TapLane[] Lanes, int[] Starts, int[] Counts);
+    // First is a texture sample, or a groupshared vector element whose lanes are
+    // its column (Inputs[1]) and row (Inputs[0]).
+    private sealed record TapGrid(HlslTreeNode First, TapLane[] Lanes, int[] Starts, int[] Counts);
 
     /// <summary>
     /// Writes a sum fxc unrolled from a loop over constant arrays as the loop again:
@@ -5189,7 +5191,7 @@ public class HlslAstWriter : HlslWriter
     {
         if (terms.FirstOrDefault(term => term is TextureLoadOutputNode) is not TextureLoadOutputNode first)
         {
-            return null;
+            return TryGroupSharedGrid(top, chain, terms);
         }
         int lanes = first.TextureCoordinateInputs.Count();
         List<TextureLoadOutputNode> taps = [.. terms.OfType<TextureLoadOutputNode>().Where(tap => IsSameTap(first, tap, lanes))];
@@ -5241,6 +5243,72 @@ public class HlslAstWriter : HlslWriter
         // loop where it is work.
         List<HlslTreeNode> shared = [.. first.Inputs.Where((input, i) => i == 0 || i > lanes),
             .. bases, .. offsets.Where(offset => offset != null)];
+        List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves = [.. taps.Select(tap =>
+            shared.Select(leaf => (leaf, leaf)).ToList())];
+        return new UnrolledSum(top, chain, [.. taps.Cast<HlslTreeNode>()], leaves, [],
+            [.. terms.Where(t => !iterations.Contains(t))])
+        {
+            Grid = new TapGrid(first, tapLanes, starts, counts),
+        };
+    }
+
+    /// <summary>
+    /// A sum of groupshared vector elements around one, `tile[y + i][x + j]` for a
+    /// 3x3 box: fxc unrolls it into reads at constant row and column offsets from
+    /// one base, which make a grid as a texture's taps do.
+    /// </summary>
+    private UnrolledSum TryGroupSharedGrid(HlslTreeNode top, List<HlslTreeNode> chain, List<HlslTreeNode> terms)
+    {
+        bool IsVectorElement(HlslTreeNode term) => term is LoadStructuredNode { VectorLane: >= 0, Inputs: [_, _, RegisterInputNode resource] }
+            && _registers.IsDwordAddressedThreadGroupSharedMemory(resource.RegisterComponentKey.RegisterKey);
+        if (terms.FirstOrDefault(IsVectorElement) is not LoadStructuredNode first)
+        {
+            return null;
+        }
+        List<LoadStructuredNode> taps = [.. terms.Where(IsVectorElement).Cast<LoadStructuredNode>()
+            .Where(tap => tap.VectorLane == first.VectorLane && NodeGrouper.AreNodesEquivalent(tap.Inputs[2], first.Inputs[2]))];
+        if (taps.Count < RerollMinimumCount)
+        {
+            return null;
+        }
+        // An index as a variable part and a constant: `x + 2` is (x, 2), `2` (null, 2).
+        static (HlslTreeNode Variable, int Constant) Split(HlslTreeNode index) => index switch
+        {
+            ConstantNode { IntegerValue: int k } => (null, k),
+            AddOperation { Addend2: ConstantNode { IntegerValue: int k } } add => (add.Addend1, k),
+            AddOperation { Addend1: ConstantNode { IntegerValue: int k } } add => (add.Addend2, k),
+            _ => (index, 0),
+        };
+        const int lanes = 2;
+        int[] laneInputs = [1, 0];
+        var bases = new HlslTreeNode[lanes];
+        var factors = new float[taps.Count, lanes];
+        for (int l = 0; l < lanes; l++)
+        {
+            var split = taps.Select(tap => Split(tap.Inputs[laneInputs[l]])).ToList();
+            HlslTreeNode variable = split[0].Variable;
+            if (!split.All(s => s.Variable == null ? variable == null
+                : variable != null && NodeGrouper.AreNodesEquivalent(s.Variable, variable)))
+            {
+                return null;
+            }
+            bases[l] = variable;
+            for (int t = 0; t < taps.Count; t++)
+            {
+                factors[t, l] = split[t].Constant;
+            }
+        }
+        if (GridOf(factors, taps.Count, lanes) is not var (axes, laneFactors, starts, counts)
+            || Enumerable.Range(0, lanes).Any(l => axes[l] != -1 && laneFactors[l] != 1))
+        {
+            return null;
+        }
+        // A lane no tap moves keeps its whole index.
+        TapLane[] tapLanes = [.. Enumerable.Range(0, lanes).Select(l => new TapLane(
+            axes[l] == -1 ? first.Inputs[laneInputs[l]] : bases[l], null, axes[l], 1))];
+        HashSet<HlslTreeNode> iterations = HlslTreeNode.NewNodeSet();
+        iterations.UnionWith(taps);
+        List<HlslTreeNode> shared = [first.Inputs[2], .. tapLanes.Select(lane => lane.Base).Where(b => b != null)];
         List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves = [.. taps.Select(tap =>
             shared.Select(leaf => (leaf, leaf)).ToList())];
         return new UnrolledSum(top, chain, [.. taps.Cast<HlslTreeNode>()], leaves, [],
@@ -5433,9 +5501,39 @@ public class HlslAstWriter : HlslWriter
 
     // The first tap taken at the counters' offset: each moved lane its base plus
     // the counter times its factor times its offset.
+    private readonly Dictionary<(HlslTreeNode, RerolledLoop), HlslTreeNode> _tapIndices = new(
+        new TupleReferenceComparer());
+
+    private sealed class TupleReferenceComparer : IEqualityComparer<(HlslTreeNode, RerolledLoop)>
+    {
+        public bool Equals((HlslTreeNode, RerolledLoop) x, (HlslTreeNode, RerolledLoop) y) =>
+            ReferenceEquals(x.Item1, y.Item1) && ReferenceEquals(x.Item2, y.Item2);
+
+        public int GetHashCode((HlslTreeNode, RerolledLoop) obj) => HashCode.Combine(
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Item1),
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Item2));
+    }
+
     private HlslTreeNode TapTerm(TapGrid grid, LoopCounterNode columns, LoopCounterNode rows)
     {
-        TextureLoadOutputNode first = grid.First;
+        if (grid.First is LoadStructuredNode element)
+        {
+            // Column then row: `tile[y + i][x + j]`.
+            var indices = element.Inputs.ToList();
+            for (int l = 0; l < grid.Lanes.Length; l++)
+            {
+                TapLane lane = grid.Lanes[l];
+                LoopCounterNode counter = lane.Axis == 0 ? columns : rows;
+                // One index node per base and loop, shared by the element's lanes:
+                // a copy each reads as repeated text and is named in the loop.
+                indices[l == 0 ? 1 : 0] = lane.Axis == -1 ? lane.Base
+                    : lane.Base == null ? counter
+                    : _tapIndices.TryGetValue((lane.Base, counter.Loop), out HlslTreeNode index) ? index
+                    : _tapIndices[(lane.Base, counter.Loop)] = new AddOperation(lane.Base, counter);
+            }
+            return element.CloneReading(indices);
+        }
+        var first = (TextureLoadOutputNode)grid.First;
         int lanes = grid.Lanes.Length;
         var inputs = first.Inputs.ToList();
         for (int l = 0; l < lanes; l++)

@@ -3815,24 +3815,33 @@ public class HlslAstWriter : HlslWriter
     /// </summary>
     private static List<HlslTreeNode> ClusterByInstruction(List<HlslTreeNode> nodes)
     {
-        if (!nodes.All(node => node is TempAssignmentNode { IsReassignment: false }))
+        if (!nodes.All(node => node is TempAssignmentNode))
         {
             return nodes;
         }
         var clustered = new List<HlslTreeNode>();
         var placed = HlslTreeNode.NewNodeSet();
-        foreach (HlslTreeNode node in nodes)
+        for (int n = 0; n < nodes.Count; n++)
         {
+            HlslTreeNode node = nodes[n];
             if (!placed.Add(node))
             {
                 continue;
             }
             clustered.Add(node);
             HlslTreeNode value = ((TempAssignmentNode)node).Value;
-            foreach (HlslTreeNode other in nodes)
+            for (int o = n + 1; o < nodes.Count; o++)
             {
+                var other = (TempAssignmentNode)nodes[o];
                 if (!placed.Contains(other)
-                    && HlslTreeNode.IsSameInstruction(((TempAssignmentNode)other).Value, value)
+                    && HlslTreeNode.IsSameInstruction(other.Value, value)
+                    // A reassignment moved ahead of the ones between may not read
+                    // what they assign, nor they its old value: `mad r0.xz` beside
+                    // `add r0.y` is `t0 += t3 * w.xy`, not a statement per lane.
+                    && (!nodes.Any(x => x is TempAssignmentNode { IsReassignment: true })
+                        || nodes.Skip(n + 1).Take(o - n - 1).Where(mid => !placed.Contains(mid))
+                            .All(mid => !ReadsAssignment(other, (TempAssignmentNode)mid)
+                                && !ReadsAssignment((TempAssignmentNode)mid, other)))
                     && placed.Add(other))
                 {
                     clustered.Add(other);
@@ -3840,6 +3849,13 @@ public class HlslAstWriter : HlslWriter
             }
         }
         return clustered;
+    }
+
+    // Whether the reader's value reads the assignment or the variable it assigns.
+    private static bool ReadsAssignment(TempAssignmentNode reader, TempAssignmentNode assignment)
+    {
+        return Reachable([reader.Value]).Any(node => ReferenceEquals(node, assignment)
+            || ReferenceEquals(node, assignment.TempVariable));
     }
 
     /// <summary>

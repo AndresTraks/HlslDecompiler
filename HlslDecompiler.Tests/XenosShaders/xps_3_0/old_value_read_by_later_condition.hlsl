@@ -29,8 +29,7 @@ float4 main(PS_IN i) : COLOR
 			t5 = pow(saturate(dot(t3, t2)), power);
 		}
 		t0++;
-		t1.x += t5 * tint.x;
-		t1.yz += t5 * tint.yz;
+		t1 += t5 * tint.xyz;
 	}
 	return float4(t1 + t2, 1);
 }

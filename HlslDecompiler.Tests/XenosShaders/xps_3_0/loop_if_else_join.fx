@@ -15,8 +15,7 @@ float4 main(float3 texcoord : TEXCOORD) : COLOR
 			t2 = c0;
 		}
 		t0++;
-		t1.x += t2.x * texcoord.x;
-		t1.yz += t2.yz * texcoord.yz;
+		t1 += t2 * texcoord;
 	}
 	return float4(t1, 1);
 }

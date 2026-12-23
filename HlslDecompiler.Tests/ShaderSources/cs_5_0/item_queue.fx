@@ -13,11 +13,10 @@ AppendStructuredBuffer<Item> outItems : register(u1);
 void main()
 {
 	Item t0 = inItems.Consume();
-	int t1 = asint(t0.id);
 	if (cut < t0.p.y) {
-		Item t2;
-		t2.p = t0.p;
-		t2.id = t1 + 1000;
-		outItems.Append(t2);
+		Item t1;
+		t1.p = t0.p;
+		t1.id = t0.id + 1000;
+		outItems.Append(t1);
 	}
 }

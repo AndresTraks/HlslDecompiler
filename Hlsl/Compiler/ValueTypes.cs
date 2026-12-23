@@ -399,6 +399,7 @@ internal static class ValueTypes
             NegateOperation => false,
             // Asked of the maker: an atomic reads through a statement, not an edge.
             LoadStructuredNode load => load.IsUnsignedElement,
+            ConsumeNode consume => consume.IsUnsignedElement,
             Msad4Node => true,
             // f32tof16 has only uint overloads, and a uint texture's texels are uint.
             FloatToHalfOperation => true,

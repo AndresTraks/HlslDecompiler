@@ -8540,8 +8540,12 @@ public class HlslAstWriter : HlslWriter
                 variables = _compiler.CreateTempVariables(Math.Max(
                     _registers.GetStructuredBufferComponents(consumeBuffer),
                     _registers.GetStructuredElementWords(consumeBuffer)));
-                // Typed from the components read, so float readers reinterpret bits.
-                ApplyValueTypes(variables, [.. call]);
+                // Each member typed from the component read, so float readers
+                // reinterpret bits; together, a float member made a uint one `asint`.
+                foreach (ConsumeNode component in call)
+                {
+                    ApplyValueTypes([variables[component.ComponentIndex]], [component]);
+                }
                 RegisterKey consumedKey = consume.Buffer.RegisterComponentKey.RegisterKey;
                 if (_registers.FindStructuredMemberRuns(consumedKey, "t", 0, [0]) != null)
                 {

@@ -28,6 +28,9 @@ public class ConsumeNode : HlslTreeNode, IHasComponentIndex
     // From the buffer's declared element type; the slot itself is always an integer.
     public bool? IsIntegerElement { get; init; }
 
+    // As the member is declared, as a structured load's IsUnsignedElement.
+    public bool? IsUnsignedElement { get; init; }
+
     public override string ToString()
     {
         return $"consume({Buffer}).{"xyzw"[ComponentIndex]}";

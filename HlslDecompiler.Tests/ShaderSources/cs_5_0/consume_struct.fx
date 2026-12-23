@@ -11,5 +11,5 @@ RWStructuredBuffer<float4> o : register(u1);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	P t0 = inq.Consume();
-	o[sv_dispatchthreadid.x] = t0.c * (float)asint(t0.n);
+	o[sv_dispatchthreadid.x] = t0.c * (float)t0.n;
 }

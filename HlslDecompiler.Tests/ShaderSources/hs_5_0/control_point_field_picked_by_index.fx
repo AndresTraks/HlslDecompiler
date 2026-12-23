@@ -33,14 +33,14 @@ HS_CONST constants(InputPatch<HS_IN, 16> patch)
 	o.edges[3] = Factor;
 	o.inside[0] = Factor;
 	o.inside[1] = Factor;
-	o.tangent[0] = patch[0].tangent;
-	o.tangent[1] = patch[1].tangent;
-	o.tangent[2] = patch[2].tangent;
-	o.tangent[3] = patch[3].tangent;
-	o.texcoord[0] = patch[0].texcoord;
-	o.texcoord[1] = patch[1].texcoord;
-	o.texcoord[2] = patch[2].texcoord;
-	o.texcoord[3] = patch[3].texcoord;
+	[unroll]
+	for (int k = 0; k <= 3; k++) {
+		o.tangent[k] = patch[k].tangent;
+	}
+	[unroll]
+	for (int n = 0; n <= 3; n++) {
+		o.texcoord[n] = patch[n].texcoord;
+	}
 
 	return o;
 }

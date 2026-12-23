@@ -18,6 +18,9 @@ namespace HlslDecompiler.Hlsl;
 public static class StatementRerolling
 {
     private const int MinimumRepeats = 3;
+    // Statements a round: a geometry shader's emitted vertex is a line per
+    // output, an Append and a RestartStrip.
+    private const int MaximumPeriod = 12;
 
     private static readonly Regex Token = new(
         @"0[xX][0-9a-fA-F]+u?|[A-Za-z_][A-Za-z_0-9]*|\d+\.\d*(?:[eE][+-]?\d+)?f?|\d+(?:[eE][+-]?\d+)f?|\d+u?|\S",
@@ -42,7 +45,26 @@ public static class StatementRerolling
                 break;
             }
             List<string> body = lines.GetRange(i + 1, end - i - 1);
-            List<string> rerolled = RerollBlock(body, names);
+            // A blank line parts a body (`GS_OUT o;`, then the work): each part
+            // is rerolled alone.
+            List<string> rerolled = [];
+            int start = 0;
+            for (int b = 0; b <= body.Count; b++)
+            {
+                if (b < body.Count && body[b].Trim().Length != 0)
+                {
+                    continue;
+                }
+                if (b > start)
+                {
+                    rerolled.AddRange(RerollBlock(body.GetRange(start, b - start), names));
+                }
+                if (b < body.Count)
+                {
+                    rerolled.Add(body[b]);
+                }
+                start = b + 1;
+            }
             lines.RemoveRange(i + 1, end - i - 1);
             lines.InsertRange(i + 1, rerolled);
             i += rerolled.Count;
@@ -145,7 +167,7 @@ public static class StatementRerolling
     // stepping, and the loop written for it.
     private static (int Consumed, List<string> Loop)? TryRun(List<List<string>> statements, int index, HashSet<string> names)
     {
-        for (int period = 1; period <= 4 && index + period * MinimumRepeats <= statements.Count; period++)
+        for (int period = 1; period <= MaximumPeriod && index + period * MinimumRepeats <= statements.Count; period++)
         {
             List<string>[] tokens = [.. Enumerable.Range(0, (statements.Count - index) / period)
                 .Select(r => TokensOf(statements.Skip(index + r * period).Take(period)))];
@@ -156,12 +178,23 @@ public static class StatementRerolling
                 repeats++;
             }
             // The longest prefix whose literals step together.
-            for (int count = repeats; count >= MinimumRepeats; count--)
+            // A one-line round three times (`o.edges[0] = t0;` ...) reads better
+            // as it is than as a loop.
+            int minimum = period == 1 && statements[index].Count == 1 ? MinimumRepeats + 1 : MinimumRepeats;
+            for (int count = repeats; count >= minimum; count--)
             {
                 if (Progression(tokens, count) is var (positions, driver, step, geometric, fits))
                 {
                     List<string> loop = Write(statements.Skip(index).Take(period).SelectMany(s => s).ToList(),
                         positions, driver, step, geometric, fits, count, names);
+                    // A one-line round is a loop where it reads by the counter too
+                    // (`o.corner[k] = patch[k].wpos - eye`), not where the counter
+                    // only picks what is filled (`o.edges[k] = factor`).
+                    if (loop != null && minimum > MinimumRepeats
+                        && !ReadsCounter(loop))
+                    {
+                        continue;
+                    }
                     if (loop != null)
                     {
                         return (period * count, loop);
@@ -170,6 +203,13 @@ public static class StatementRerolling
             }
         }
         return null;
+    }
+
+    private static bool ReadsCounter(List<string> loop)
+    {
+        string counter = Regex.Match(string.Join("\n", loop), @"for \(int (\w+)").Groups[1].Value;
+        string body = loop.FirstOrDefault(line => line.Contains(" = ") && !line.Contains("for ("));
+        return body != null && Regex.IsMatch(body[(body.IndexOf(" = ") + 3)..], $@"\b{counter}\b");
     }
 
     private static List<string> TokensOf(IEnumerable<List<string>> statements) =>

@@ -35,10 +35,10 @@ HS_CONST constants(InputPatch<HS_IN, 4> patch)
 	o.edges[1] = t1;
 	o.edges[2] = t2;
 	o.edges[3] = t3;
-	o.corner[0] = patch[0].wpos - eye;
-	o.corner[1] = patch[1].wpos - eye;
-	o.corner[2] = patch[2].wpos - eye;
-	o.corner[3] = patch[3].wpos - eye;
+	[unroll]
+	for (int n = 0; n <= 3; n++) {
+		o.corner[n] = patch[n].wpos - eye;
+	}
 	o.inside[0] = 0.5 * (o.edges[1] + o.edges[3]);
 	o.inside[1] = 0.5 * (o.edges[0] + o.edges[2]);
 

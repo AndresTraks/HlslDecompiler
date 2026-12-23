@@ -4011,13 +4011,111 @@ public class HlslAstWriter : HlslWriter
                 continue;
             }
             // A variable per group and depth, of at most four lanes, all in one
-            // loop: what their iterations share is computed once.
-            assignments.AddRange(Reroll([.. lanes
+            // loop: what their iterations share is computed once. Or per vector
+            // the sums are read as, where those cut across the groups.
+            List<List<UnrolledSum>> variables = [.. lanes
                 .GroupBy(lane => (origins[lane], lane.Subtracted))
                 .SelectMany(variable => variable.Chunk(4))
-                .Select(chunk => chunk.ToList())], registerGroups));
+                .Select(chunk => chunk.ToList())];
+            if (ReadVectors(lanes, variables) is { } read)
+            {
+                variables = [.. lanes
+                    .GroupBy(lane => read.TryGetValue(lane, out var vector)
+                        ? (-1, -1, vector.Vector, lane.Subtracted)
+                        : (origins[lane].Group, origins[lane].Depth, -1, lane.Subtracted))
+                    .SelectMany(variable => variable
+                        .OrderBy(lane => read.TryGetValue(lane, out var vector) ? vector.Lane : 0)
+                        .Chunk(4))
+                    .Select(chunk => chunk.ToList())];
+            }
+            assignments.AddRange(Reroll(variables, registerGroups));
         }
         return assignments;
+    }
+
+    /// <summary>
+    /// The vectors a loop's sums are read as after it, each sum's vector and lane,
+    /// when they split the sums otherwise than the register groups: fxc packs
+    /// `dx` and `dz` of `cross(dz, dx)` across two registers by its own choice,
+    /// and lanes named after the registers read as `cross(float3(t2.y, t1.xw),
+    /// ...)`. A vector is a group of the sums alone, or either side of a cross
+    /// of them; one inside another is the same vector. Null where they agree
+    /// with the variables made from the groups, or not with each other.
+    /// </summary>
+    private Dictionary<UnrolledSum, (int Vector, int Lane)> ReadVectors(List<UnrolledSum> lanes,
+        List<List<UnrolledSum>> variables)
+    {
+        var sumOf = new Dictionary<HlslTreeNode, UnrolledSum>(ReferenceEqualityComparer.Instance);
+        foreach (UnrolledSum lane in lanes)
+        {
+            sumOf[lane.Top] = lane;
+        }
+        bool AreSums(IList<HlslTreeNode> vector) => vector.Count >= 2
+            && vector.All(sumOf.ContainsKey)
+            && vector.Distinct(ReferenceEqualityComparer.Instance).Count() == vector.Count;
+        var vectors = new List<HlslTreeNode[]>();
+        HashSet<HlslTreeNode> seen = HlslTreeNode.NewNodeSet();
+        foreach (HlslTreeNode top in sumOf.Keys)
+        {
+            foreach (HlslTreeNode reader in top.Outputs)
+            {
+                if (reader is GroupNode group && seen.Add(group) && AreSums(group.Inputs))
+                {
+                    vectors.Add([.. group.Inputs]);
+                }
+                if (reader is not MultiplyOperation)
+                {
+                    continue;
+                }
+                foreach (GroupNode crossed in reader.Outputs.OfType<SubtractOperation>()
+                    .SelectMany(subtract => subtract.Outputs).OfType<GroupNode>())
+                {
+                    if (!seen.Add(crossed))
+                    {
+                        continue;
+                    }
+                    for (int i = 0; i + 3 <= crossed.Inputs.Count; i++)
+                    {
+                        if (_grouper.CrossProductGrouper.TryGetContext([.. crossed.Inputs.Skip(i).Take(3)]) is var (a, b)
+                            && AreSums(a) && AreSums(b))
+                        {
+                            vectors.Add(a);
+                            vectors.Add(b);
+                        }
+                    }
+                }
+            }
+        }
+        var read = new Dictionary<UnrolledSum, (int Vector, int Lane)>(ReferenceEqualityComparer.Instance);
+        var members = new List<HlslTreeNode[]>();
+        foreach (HlslTreeNode[] vector in vectors.OrderByDescending(vector => vector.Length))
+        {
+            // One with a lane taken is inside the vector taking it, else the
+            // vectors disagree.
+            if (read.TryGetValue(sumOf[vector[0]], out var taken))
+            {
+                if (!vector.All(members[taken.Vector].Contains))
+                {
+                    return null;
+                }
+                continue;
+            }
+            if (vector.Any(top => read.ContainsKey(sumOf[top])))
+            {
+                return null;
+            }
+            for (int lane = 0; lane < vector.Length; lane++)
+            {
+                read[sumOf[vector[lane]]] = (members.Count, lane);
+            }
+            members.Add(vector);
+        }
+        // Only where a vector spans two of the variables: else the lanes keep
+        // the order their groups give them.
+        return members.Any(vector => vector.Select(top => variables.FindIndex(variable => variable.Contains(sumOf[top])))
+                .Distinct().Count() > 1)
+            ? read
+            : null;
     }
 
     // The sums under the roots, top-down, whose iterations reroll; not those

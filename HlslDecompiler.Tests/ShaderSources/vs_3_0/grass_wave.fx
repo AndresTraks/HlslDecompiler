@@ -23,7 +23,7 @@ VS_OUT main(VS_IN i)
 	float2 t1 = i.position.xz + i.texcoord1.yz + t0 * wind.xy;
 	o.position = mul(float4(t1.x, i.position.y, t1.y, i.position.w), worldViewProjection);
 	o.texcoord = i.texcoord.xy;
-	o.fog = saturate(-i.texcoord1.w * length(float3(t1.x, i.position.y, t1.y)) + 1);
+	o.fog = saturate(1 - i.texcoord1.w * length(float3(t1.x, i.position.y, t1.y)));
 
 	return o;
 }

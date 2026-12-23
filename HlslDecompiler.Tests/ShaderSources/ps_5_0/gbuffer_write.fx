@@ -44,14 +44,14 @@ PS_OUT main(PS_IN i)
 			t2 *= t3.x;
 			break;
 		case 2:
-			t2 += t3.w * (-t0 * baseColor.xyz + t3.xyz);
+			t2 += t3.w * (t3.xyz - t0 * baseColor.xyz);
 			break;
 		default:
 			break;
 	}
 	float3 t4 = normalize(i.normal);
 	float t5 = dot(i.tangent.xyz, t4);
-	float3 t6 = t5 * -t4 + i.tangent.xyz;
+	float3 t6 = i.tangent.xyz - t5 * t4;
 	float3 t7 = normalize(t6);
 	float2 t8 = normalMap.Sample(anisoSampler, i.texcoord).xy;
 	float2 t9 = 2 * t8 - 1;

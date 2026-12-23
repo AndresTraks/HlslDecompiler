@@ -211,7 +211,7 @@ public class NestedIfLaneJoinTests
             {
             	float4 t0 = 0;
             	if (i.texcoord.x != 0) {
-            		t0.xw = i.texcoord2.xw * -i.texcoord1.xw + 1;
+            		t0.xw = 1 - i.texcoord2.xw * i.texcoord1.xw;
             		if (i.texcoord.y != 0) {
             			t0.yz = i.texcoord1.yx + i.texcoord2.wz;
             		} else {

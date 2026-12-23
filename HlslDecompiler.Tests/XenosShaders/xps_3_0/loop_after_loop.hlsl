@@ -12,7 +12,7 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 	[loop]
 	for (int j = 0; j < 4; j++) {
 		t0 += tex2D(s, t1).x;
-		t1 = t0 * -k.yx + texcoord;
+		t1 = texcoord - t0 * k.yx;
 	}
 	return tex2D(s, t1);
 }

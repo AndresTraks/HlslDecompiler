@@ -22,7 +22,7 @@ float4 main(PS_IN i) : COLOR
 	float3 t0 = 2 * tex2D(normalMap, i.texcoord3 * uvScale).xyz - 1;
 	float3 t1 = normalize(i.texcoord1);
 	float t2 = dot(i.texcoord2, t1);
-	float3 t3 = t1 * -t2 + i.texcoord2;
+	float3 t3 = i.texcoord2 - t1 * t2;
 	float3 t4 = normalize(t3);
 	float3 t5 = 0.100000001;
 	float t6 = 0;

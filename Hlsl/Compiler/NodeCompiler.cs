@@ -3238,6 +3238,22 @@ public sealed class NodeCompiler
                     bool isAssociative = AssociativityTester.TestForMultiplication(input.First())
                         && input.First() is not ModuloOperation
                         && !(input.First() is DivisionOperation && !IsFloatValued(input.First()));
+                    if (components.All(_skippedNegations.Contains))
+                    {
+                        // The value stands as the product's operand: an integer
+                        // variable in it is bits, asfloat as for any float operand.
+                        int wasOperandDepth = _floatArithmeticOperandDepth;
+                        _floatArithmeticOperandDepth = _compileDepth + 1;
+                        try
+                        {
+                            string unsigned = Compile(input);
+                            return isAssociative ? unsigned : $"({unsigned})";
+                        }
+                        finally
+                        {
+                            _floatArithmeticOperandDepth = wasOperandDepth;
+                        }
+                    }
                     string value = Compile(input);
                     return isAssociative
                         ? $"-{value}"
@@ -3430,6 +3446,10 @@ public sealed class NodeCompiler
                     }
                     var addend1 = components.Select(g => g.Inputs[0]);
                     var addend2 = components.Select(g => g.Inputs[1]);
+                    if (TryCompileNegatedProductAdd(components) is string difference)
+                    {
+                        return difference;
+                    }
                     bool decided = true;
                     // A sum written as one call, `cross(a, b)`, needs no brackets: it
                     // is no sum for the order either.
@@ -4819,6 +4839,82 @@ public sealed class NodeCompiler
             return ("-", [.. operands.Select(Unnegated)]);
         }
         return (op, operands);
+    }
+
+    /// <summary>
+    /// `1 - a * b`, not `a * -b + 1`: fxc's mad of a negated operand, the other
+    /// addend no product of a negation itself. Negation is exact. The product is
+    /// compiled from its own nodes, its factor's negation skipped, so what the
+    /// writer records of the text is the graph's.
+    /// </summary>
+    private string TryCompileNegatedProductAdd(List<HlslTreeNode> components)
+    {
+        if (ValueTypes.ComputesInIntegers((Operation)components[0]) == true)
+        {
+            return null;
+        }
+        for (int side = 0; side < 2; side++)
+        {
+            List<HlslTreeNode> products = [.. components.Select(c => c.Inputs[side])];
+            List<HlslTreeNode> others = [.. components.Select(c => c.Inputs[1 - side])];
+            List<HlslTreeNode> negations = [.. products.Select(NegatedFactor)];
+            if (negations.Any(n => n == null) || others.Any(o => NegatedFactor(o) != null || o is NegateOperation))
+            {
+                continue;
+            }
+            string minuend = CompileArithmeticOperand(others, false);
+            foreach (HlslTreeNode negation in negations)
+            {
+                _skippedNegations.Add(negation);
+            }
+            int recorded = Recording?.Count ?? 0;
+            try
+            {
+                string product = CompileArithmeticOperand(products, false);
+                return $"{minuend} - {product}";
+            }
+            finally
+            {
+                // Their text here lacks the sign: named by it, the sign would be lost.
+                HashSet<HlslTreeNode> unsigned = new(ReferenceEqualityComparer.Instance);
+                unsigned.UnionWith(products);
+                unsigned.UnionWith(negations);
+                if (Recording != null)
+                {
+                    for (int k = Recording.Count - 1; k >= recorded; k--)
+                    {
+                        if (Recording[k].Nodes.Any(unsigned.Contains))
+                        {
+                            Recording.RemoveAt(k);
+                        }
+                    }
+                }
+                foreach (HlslTreeNode negation in negations)
+                {
+                    _skippedNegations.Remove(negation);
+                }
+            }
+        }
+        return null;
+    }
+
+    // Negations compiled as their values: TryCompileNegatedProductAdd.
+    private readonly HashSet<HlslTreeNode> _skippedNegations = new(ReferenceEqualityComparer.Instance);
+
+    // The negated factor of `x * -c`, one factor only; else null.
+    private static HlslTreeNode NegatedFactor(HlslTreeNode operand)
+    {
+        if (operand is MultiplyOperation multiply)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                if (multiply.Inputs[i] is NegateOperation factor && multiply.Inputs[1 - i] is not NegateOperation)
+                {
+                    return factor;
+                }
+            }
+        }
+        return null;
     }
 
     // `-c` as `c`, `x * -c` as `x * c`; else null.

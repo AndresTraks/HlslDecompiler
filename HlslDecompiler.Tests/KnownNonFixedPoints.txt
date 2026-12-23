@@ -73,3 +73,12 @@ reworded ps_5_0/gathered_lanes_clamped_by_their_bounds
 reworded vs_4_0/wave_tangents_crossed_as_written
 reordered cs_5_0/nibble_search_typed_by_loop_counter
 reworded ps_4_0/early_return_flag_in_loop_is_bool
+reordered hs_5_0/constant_register_beside_an_equal_float
+reordered ps_4_0/gbuffer_decode
+reordered ps_4_0/precedence_mix
+reordered ps_5_0/alpha_clip_beside_depth
+reordered ps_5_0/gbuffer_write
+reordered ps_5_0/normal_map_basis
+reordered ps_5_0/tangent_lighting
+reordered ps_5_0/ssao_unrolled_kernel
+reordered ps_5_0/transposed_basis

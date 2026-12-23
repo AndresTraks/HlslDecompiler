@@ -22,7 +22,7 @@ float4 main(PS_IN i) : COLOR
 	for (int i_ = 0; i_ < lightCount; i_++) {
 		float3 t3 = lightPos[i_].xyz - i.texcoord1;
 		float t4 = saturate(dot(t1, normalize(t3)));
-		float t5 = saturate(-lightPos[i_].w * dot(t3, t3) + 1);
+		float t5 = saturate(1 - dot(t3, t3) * lightPos[i_].w);
 		t2 += t4 * lightColor[i_].xyz * t5;
 	}
 	float t6 = saturate((i.texcoord3 - fogParams.x) * fogParams.y);

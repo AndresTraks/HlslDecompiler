@@ -25,7 +25,7 @@ float4 main(PS_IN i) : SV_Target
 {
 	float3 t0 = normalize(i.normal);
 	float t1 = dot(i.tangent, t0);
-	float3 t2 = t1 * -t0 + i.tangent;
+	float3 t2 = i.tangent - t1 * t0;
 	float3 t3 = normalize(t2);
 	float3 t4 = cameraPosition - i.position;
 	float t5 = saturate((length(t4) - fogRange.x) / (fogRange.y - fogRange.x));

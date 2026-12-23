@@ -26,7 +26,7 @@ float main(PS_IN i) : SV_Target
 	float2 t3 = noiseTex.SampleLevel(pointClamp, i.texcoord * noiseScale, 0).xy;
 	float3 t4 = normalTex.SampleLevel(pointClamp, i.texcoord, 0).xyz;
 	float3 t5 = normalize(2 * t4 - 1);
-	float3 t6 = normalize(float3(-t5.xy * dot(t3, t5.xy) + t3, -t5.z * dot(t3, t5.xy)));
+	float3 t6 = normalize(float3(t3 - dot(t3, t5.xy) * t5.xy, -t5.z * dot(t3, t5.xy)));
 	float3 t7 = cross(t5, t6);
 	float t8 = 0;
 	[unroll]

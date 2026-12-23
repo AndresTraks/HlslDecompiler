@@ -29,7 +29,7 @@ VS_OUT main(VS_IN i)
 	for (int i_ = 0; i_ < 4; i_++) {
 		float2 t3 = normalize(wave[i_].xy);
 		float t4 = 6.28318548 / wave[i_].w;
-		float t5 = t4 * (-sqrt(9.80000019 / t4) * time + dot(t3, i.position.xz));
+		float t5 = t4 * (dot(t3, i.position.xz) - sqrt(9.80000019 / t4) * time);
 		float t6 = sin(t5);
 		float t7 = cos(t5);
 		float t8 = wave[i_].z / t4;

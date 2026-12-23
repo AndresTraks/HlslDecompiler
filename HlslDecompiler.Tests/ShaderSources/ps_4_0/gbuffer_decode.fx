@@ -21,7 +21,7 @@ float4 main(PS_IN i) : SV_Target
 	float t4 = 1 - abs(t3.x) - abs(t3.y);
 	float t5 = max(-t4, 0);
 	float2 t6 = t3 + (t3 >= 0 ? -t5 : t5);
-	float3 t7 = asfloat(t2.y) * -i.texcoord1 + lightPosition.xyz;
+	float3 t7 = lightPosition.xyz - asfloat(t2.y) * i.texcoord1;
 	float t8 = saturate(1 - length(t7) / lightPosition.w);
 	float t9 = t8 * t8 * saturate(dot(normalize(float3(t6, t4)), normalize(t7)));
 	return float4(t1 * lightColour.xyz * t9, 1);

@@ -75,14 +75,15 @@ public class AbsoluteEqualityTests
         SelfUpdatingBranchJoinTests.AssertDecompiles(shader, """
             float4 main(float4 position : POSITION) : POSITION
             {
-            	float t0 = max(position.x, 0) == 0 ? 1.0 : 0;
-            	float t1;
-            	if (max(position.x, 0) == 0) {
-            		t1 = 1;
+            	float t0 = max(position.x, 0);
+            	float t1 = t0 == 0 ? 1.0 : 0;
+            	float t2;
+            	if (t0 == 0) {
+            		t2 = 1;
             	} else {
-            		t1 = 2;
+            		t2 = 2;
             	}
-            	return float4(t0, t1, 2, 3);
+            	return float4(t1, t2, 2, 3);
             }
 
             """);

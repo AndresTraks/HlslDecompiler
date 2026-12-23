@@ -5903,6 +5903,52 @@ public class HlslAstWriter : HlslWriter
         }
     }
 
+    // Values named for later statements to read too (SharedWithLaterStatements).
+    private readonly HashSet<HlslTreeNode> _namedForLater = HlslTreeNode.NewNodeSet();
+
+    /// <summary>
+    /// A computation this statement writes that a later statement of its block
+    /// reads as well: named here, once, and read by name there. Named only there,
+    /// it was written out in full here first: `uint t7 = c ? t4 ^ (t4 >> 16) : t2;
+    /// uint t8 = t4 ^ (t4 >> 16);`.
+    /// </summary>
+    private List<HlslTreeNode[]> SharedWithLaterStatements(
+        List<(HlslTreeNode[] Nodes, string Text)> recording,
+        HashSet<HlslTreeNode> grouped,
+        HashSet<HlslTreeNode> roots)
+    {
+        if (_currentStatement == null
+            || FindPlace(_functionStatements, _currentStatement) is not (IList<IStatement> body, int index)
+            || index + 1 >= body.Count)
+        {
+            return null;
+        }
+        HashSet<HlslTreeNode> later = null;
+        foreach ((HlslTreeNode[] nodes, string text) in recording.OrderByDescending(r => r.Text.Length))
+        {
+            // Read three times or more, and no address: an index or a byte offset
+            // stays in its subscript, and the member lookup needs it there.
+            if (nodes is not [Operation node] || text.Length < 12
+                || !IsNameable(node) || roots.Contains(node) || grouped.Contains(node)
+                // A cast of a constant or an input is a read, not a computation.
+                || node is ConvertOperation { Value: not Operation }
+                || node.Outputs.Distinct(ReferenceEqualityComparer.Instance).Count() < 3
+                || node.Outputs.Any(reader => reader is TempAssignmentNode
+                    or LoadStructuredNode or ResourceLoadNode or TextureLoadOutputNode
+                    or RelativeAddressNode or IndexableTempLoadNode))
+            {
+                continue;
+            }
+            later ??= ValuesOf(body.Skip(index + 1));
+            if (later.Contains(node))
+            {
+                _namedForLater.Add(node);
+                return [[node]];
+            }
+        }
+        return null;
+    }
+
     private void RecordNames(List<HlslTreeNode[]> named)
     {
         if (_currentStatement == null)
@@ -5913,7 +5959,8 @@ public class HlslAstWriter : HlslWriter
         {
             // Or a fetch named half (DroppedHalfCast's): later readers read the cast.
             if ((assignment.Value is LoadStructuredNode or TextureLoadOutputNode or ResourceLoadNode
-                    || assignment.Value is ConvertOperation { TargetType: "half", Value: TextureLoadOutputNode })
+                    || assignment.Value is ConvertOperation { TargetType: "half", Value: TextureLoadOutputNode }
+                    || _namedForLater.Contains(assignment.Value))
                 && !_namedLoads.ContainsKey(assignment.Value))
             {
                 _namedLoads[assignment.Value] = (assignment.TempVariable, _currentStatement);
@@ -6500,6 +6547,7 @@ public class HlslAstWriter : HlslWriter
                     ?? LoadWrittenApart(readers, recording, grouped, roots)
                     ?? ProductWrittenApart(readers, recording, grouped, roots)
                     ?? LaneBesideItsVector(recording, grouped, roots)
+                    ?? SharedWithLaterStatements(recording, grouped, roots)
                     ?? PackedDerivatives(readers, roots, named.Concat(assignments))
                     ?? DroppedHalfCast(readers, roots, named.Concat(assignments));
             if (occurrences == null)

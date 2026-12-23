@@ -26,15 +26,11 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 		int t4 = t3 - 1;
 		float t5 = x0[t3].x;
 		t3++;
-		while (true) {
+		while (t4 >= 0 && t5 < x0[t4].x) {
 			float t6 = x0[t4].x;
-			bool t7 = t4 >= 0 && t5 < t6;
-			if (!t7) {
-				break;
-			}
-			int t8 = t4 + 1;
+			int t7 = t4 + 1;
 			t4--;
-			x0[t8].x = t6;
+			x0[t7].x = t6;
 		}
 		x0[t4 + 1].x = t5;
 	}

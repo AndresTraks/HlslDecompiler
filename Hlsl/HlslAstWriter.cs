@@ -1723,6 +1723,11 @@ public class HlslAstWriter : HlslWriter
                     {
                         return false;
                     }
+                    // A loop condition written in the loop's header.
+                    if (_unwrittenAssignments.Contains(o.Value))
+                    {
+                        return false;
+                    }
                     // Nothing reads a temp after a return; one left unnamed has no assignment form.
                     if (statement is ReturnStatement && o.Value is not TempAssignmentNode)
                     {
@@ -2354,7 +2359,7 @@ public class HlslAstWriter : HlslWriter
             && TryGetExitTest(loop, out HlslTreeNode whileCondition, out IStatement[] whileExitTest))
         {
             // fxc's rep for a while loop: a break opening it is the condition again.
-            WriteLine($"while ({_compiler.CompilePredicate([Reduce(whileCondition)])}) {{");
+            WriteLine($"while ({CompileExitCondition(whileCondition)}) {{");
             body = [.. loop.Body.Where(statement => !whileExitTest.Contains(statement))];
         }
         else if (loop.RepeatCount is uint || loop.RepeatCountNode != null)
@@ -2369,7 +2374,7 @@ public class HlslAstWriter : HlslWriter
             if (TryGetExitTest(loop, out HlslTreeNode exitCondition, out IStatement[] exitTest)
                 || TryGetTrailingExitTest(loop, out exitCondition, out exitTest))
             {
-                string exit = _compiler.CompilePredicate([Reduce(exitCondition)]);
+                string exit = CompileExitCondition(exitCondition);
                 condition += exit.Contains("||") ? $" && ({exit})" : $" && {exit}";
                 body = [.. loop.Body.Where(statement => !exitTest.Contains(statement))];
             }
@@ -2385,7 +2390,7 @@ public class HlslAstWriter : HlslWriter
         {
             // A break at the top as the while condition recompiles to one breakc,
             // not if/break/endif.
-            string condition = _compiler.CompilePredicate([Reduce(continueCondition)]);
+            string condition = CompileExitCondition(continueCondition);
             WriteLine($"while ({condition}) {{");
             body = [.. loop.Body.Where(statement => !exitTest.Contains(statement))];
         }
@@ -2432,6 +2437,23 @@ public class HlslAstWriter : HlslWriter
             {
                 continueCondition = value;
                 exitTest = [named, loop.Body[index + 1]];
+                return true;
+            }
+            // `float v = x[i].x; bool c = i >= 0 && k < v; if (!c) break;`: the
+            // load is the condition's too. Written in the condition and declared
+            // again in the body, fxc loads once; kept apart, the loop is
+            // while(true) and an if/break, a breakc more.
+            if (statement is AssignmentStatement declaring
+                && index + 1 < loop.Body.Count
+                && loop.Body[index + 1] is BreakStatement { Comparison: ComparisonNode test } exitBreak
+                && test.Comparison == IfComparison.EQ
+                && ConstantMatcher.IsZero(test.Right)
+                && TestedVariable(test.Left) is TempVariableNode testedVariable
+                && ConditionBesideLoads(declaring, testedVariable) is var (condition, testedAssignment, loads)
+                && !IsReadElsewhere(loop, testedVariable, declaring, exitBreak))
+            {
+                continueCondition = new InlinedLoadsCondition(condition, testedAssignment, loads);
+                exitTest = [exitBreak];
                 return true;
             }
             // Skip statements that write nothing: phis and values read inline later.
@@ -2560,6 +2582,77 @@ public class HlslAstWriter : HlslWriter
             && assigned[0] is TempAssignmentNode { Value: LogicalAndOperation or LogicalOrOperation or ComparisonNode } assignment
             ? assignment.Value
             : null;
+    }
+
+    /// <summary>
+    /// A loop condition read beside loads declared in the same statement: the
+    /// loads are written inline in it, and the condition's own assignment is not
+    /// written in the body.
+    /// </summary>
+    private sealed class InlinedLoadsCondition(
+        HlslTreeNode condition, TempAssignmentNode tested, TempAssignmentNode[] loads) : HlslTreeNode
+    {
+        public HlslTreeNode Condition { get; } = condition;
+        public TempAssignmentNode Tested { get; } = tested;
+        public TempAssignmentNode[] Loads { get; } = loads;
+    }
+
+    private string CompileExitCondition(HlslTreeNode condition)
+    {
+        if (condition is not InlinedLoadsCondition inlined)
+        {
+            return _compiler.CompilePredicate([Reduce(condition)]);
+        }
+        _unwrittenAssignments.Add(inlined.Tested);
+        Dictionary<TempVariableNode, HlslTreeNode> enclosing = _compiler.InlinedVariables;
+        _compiler.InlinedVariables = inlined.Loads.ToDictionary(load => load.TempVariable, load => Reduce(load.Value));
+        try
+        {
+            return _compiler.CompilePredicate([Reduce(inlined.Condition)]);
+        }
+        finally
+        {
+            _compiler.InlinedVariables = enclosing;
+        }
+    }
+
+    // Assignments a loop's condition took: CompileExitCondition.
+    private readonly HashSet<HlslTreeNode> _unwrittenAssignments = new(ReferenceEqualityComparer.Instance);
+
+    // The condition a statement assigns to the tested variable beside declarations
+    // of loads it reads, which is all the statement assigns.
+    private static (HlslTreeNode Condition, TempAssignmentNode Tested, TempAssignmentNode[] Loads)?
+        ConditionBesideLoads(AssignmentStatement statement, TempVariableNode variable)
+    {
+        List<HlslTreeNode> assigned = [.. statement.Outputs
+            .Where(o => !(statement.Inputs.TryGetValue(o.Key, out HlslTreeNode input) && ReferenceEquals(input, o.Value)))
+            .Where(o => o.Value is not PhiNode
+                && !(o.Key.RegisterKey.IsTempRegister && o.Value is not TempAssignmentNode))
+            .Select(o => o.Value)];
+        if (assigned.Count < 2
+            || assigned.Count(v => v is TempAssignmentNode a && ReferenceEquals(a.TempVariable, variable)) != 1
+            || assigned.First(v => v is TempAssignmentNode a && ReferenceEquals(a.TempVariable, variable))
+                is not TempAssignmentNode { Value: LogicalAndOperation or LogicalOrOperation or ComparisonNode } tested)
+        {
+            return null;
+        }
+        List<TempAssignmentNode> loads = [];
+        foreach (HlslTreeNode value in assigned)
+        {
+            if (ReferenceEquals(value, tested))
+            {
+                continue;
+            }
+            // An indexed read, written again in the condition: nothing else is a
+            // single term, nor costs nothing to repeat.
+            if (value is not TempAssignmentNode { IsReassignment: false, Value: IndexableTempLoadNode } load
+                || !load.TempVariable.IsInputOf(tested.Value))
+            {
+                return null;
+            }
+            loads.Add(load);
+        }
+        return (tested.Value, tested, [.. loads]);
     }
 
     // Whether anything in the loop but the break reads the statement's variable.

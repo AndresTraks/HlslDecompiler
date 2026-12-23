@@ -118,6 +118,10 @@ public sealed class NodeCompiler
     // The innermost counted loop's variable, which aL refers to; set by the writer.
     public string LoopVariableName { get; set; }
 
+    // Variables written as their values: a loop condition reading loads declared
+    // beside it, set by the writer.
+    public Dictionary<TempVariableNode, HlslTreeNode> InlinedVariables { get; set; }
+
     public NodeCompiler(RegisterState registers, ISet<HlslTreeNode> doubleValues = null)
     {
         _registers = registers;
@@ -5816,6 +5820,11 @@ public sealed class NodeCompiler
 
         if (first is TempVariableNode tempVariable)
         {
+            if (InlinedVariables != null
+                && components.All(c => c is TempVariableNode v && InlinedVariables.ContainsKey(v)))
+            {
+                return Compile(components.Select(c => InlinedVariables[(TempVariableNode)c]), promoteToVectorSize);
+            }
             if (tempVariable.DeclarationIndex == null)
             {
                 int index = _tempAssignmentindexCounter;

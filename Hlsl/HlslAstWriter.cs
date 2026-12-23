@@ -4171,9 +4171,13 @@ public class HlslAstWriter : HlslWriter
             // A variable per group and depth, of at most four lanes, all in one
             // loop: what their iterations share is computed once. Or per vector
             // the sums are read as, where those cut across the groups.
+            // Within a group, by the group's lanes reaching each: a lane's own sum
+            // in the lane's place, and one they share (`wsum` under every lane's
+            // `sum / max(wsum, e)`) apart from them.
+            Dictionary<UnrolledSum, (string Reach, int Place)> reach = ReachingLanes(lanes, origins, registerGroups);
             List<List<UnrolledSum>> variables = [.. lanes
-                .GroupBy(lane => (origins[lane], lane.Subtracted))
-                .SelectMany(variable => variable.Chunk(4))
+                .GroupBy(lane => (origins[lane], lane.Subtracted, reach[lane].Reach))
+                .SelectMany(variable => variable.OrderBy(lane => reach[lane].Place).Chunk(4))
                 .Select(chunk => chunk.ToList())];
             if (ReadVectors(lanes, variables) is { } read)
             {
@@ -4189,6 +4193,36 @@ public class HlslAstWriter : HlslWriter
             assignments.AddRange(Reroll(variables, registerGroups));
         }
         return assignments;
+    }
+
+    // For each sum, which lanes of its register group reach it: "one" for a sum
+    // only one lane reaches, placed at that lane, else the lanes themselves.
+    private static Dictionary<UnrolledSum, (string Reach, int Place)> ReachingLanes(List<UnrolledSum> lanes,
+        Dictionary<UnrolledSum, (int Group, int Depth)> origins, IList<HlslTreeNode[]> registerGroups)
+    {
+        var reach = new Dictionary<UnrolledSum, (string, int)>(ReferenceEqualityComparer.Instance);
+        var reachable = new Dictionary<(int, int), HashSet<HlslTreeNode>>();
+        foreach (UnrolledSum lane in lanes)
+        {
+            int group = origins[lane].Group;
+            HlslTreeNode[] roots = registerGroups[group];
+            var reaching = new List<int>();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (!reachable.TryGetValue((group, i), out HashSet<HlslTreeNode> nodes))
+                {
+                    nodes = HlslTreeNode.NewNodeSet();
+                    nodes.UnionWith(Reachable([roots[i] is TempAssignmentNode assignment ? assignment.Value : roots[i]]));
+                    reachable[(group, i)] = nodes;
+                }
+                if (nodes.Contains(lane.Top))
+                {
+                    reaching.Add(i);
+                }
+            }
+            reach[lane] = reaching.Count == 1 ? ("one", reaching[0]) : (string.Join(",", reaching), 0);
+        }
+        return reach;
     }
 
     /// <summary>
@@ -4529,6 +4563,22 @@ public class HlslAstWriter : HlslWriter
                 break;
             }
             node = previous;
+        }
+        // The first iteration of a sum starting from 0 is no add, only the term
+        // or the 0: `cmp r0, -c8.x, 0, r0`, `bound <= 0 ? 0 : term`.
+        if (terms.Count != 0 && node is CompareOperation first && node.Outputs.All(chain.Contains))
+        {
+            (HlslTreeNode start, HlslTreeNode term, bool whenGreaterEqual) =
+                ConstantMatcher.IsZero(first.GreaterEqualValue) ? (first.GreaterEqualValue, first.LessValue, true)
+                : ConstantMatcher.IsZero(first.LessValue) ? (first.LessValue, first.GreaterEqualValue, false)
+                : (null, null, false);
+            if (term != null && term is not ConstantNode && MatchIteration(terms[^1], term, []))
+            {
+                chain.Add(first);
+                terms.Add(term);
+                skips.Add((first.Value, whenGreaterEqual));
+                node = start;
+            }
         }
         if (terms.Count < RerollMinimumCount)
         {

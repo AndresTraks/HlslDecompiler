@@ -17,7 +17,7 @@ float4 main(PS_IN i) : COLOR
 	float t3 = 0;
 	float2 t4 = i.texcoord;
 	while (t1 < t2 && t3 < steps) {
-		t4 += t0.xy * -t0.z;
+		t4 -= t0.xy * t0.z;
 		t1 = tex2Dlod(heightMap, float4(t4, 0, 0)).x;
 		t3++;
 		t2 -= t0.z;

@@ -4809,7 +4809,34 @@ public sealed class NodeCompiler
         {
             return ("-", [.. operands.Select(operand => (HlslTreeNode)new ConstantNode(-((ConstantNode)operand).Value))]);
         }
+        // `t0 -= x * c`, not `t0 += x * -c`: fxc's mad of a negated factor.
+        if (op == "+" && operands.All(operand => Unnegated(operand) != null))
+        {
+            return ("-", [.. operands.Select(Unnegated)]);
+        }
         return (op, operands);
+    }
+
+    // `-c` as `c`, `x * -c` as `x * c`; else null.
+    private static HlslTreeNode Unnegated(HlslTreeNode operand)
+    {
+        if (operand is NegateOperation negate)
+        {
+            return negate.Value;
+        }
+        if (operand is MultiplyOperation multiply)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                if (multiply.Inputs[i] is NegateOperation factor && multiply.Inputs[1 - i] is not NegateOperation)
+                {
+                    return i == 0
+                        ? new MultiplyOperation(factor.Value, multiply.Inputs[1])
+                        : new MultiplyOperation(multiply.Inputs[0], factor.Value);
+                }
+            }
+        }
+        return null;
     }
 
     private static HlslTreeNode AssignedValue(TempAssignmentNode assignment)

@@ -29,7 +29,7 @@ float4 main(PS_IN i) : SV_Target
 			t2.x = t5;
 			break;
 		}
-		t1 += t0.x * -t0.yz;
+		t1 -= t0.x * t0.yz;
 		t2.y = t2.x;
 		t2.x = t5;
 		t3 -= t0.x;

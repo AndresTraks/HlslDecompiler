@@ -6309,6 +6309,17 @@ public class HlslAstWriter : HlslWriter
     /// distance and direction to a light: named however short, as the source had
     /// it, not `length(lightPos - p)` and then `(lightPos - p) / t0`.
     /// </summary>
+    /// <summary>
+    /// A value multiplied by itself, `att * att`: written out twice it reads as two
+    /// computations that happen to match, not one squared.
+    /// </summary>
+    private static bool IsSquared(HlslTreeNode[] lanes)
+    {
+        return lanes.All(lane => lane is Operation
+            && lane.Outputs.OfType<MultiplyOperation>().Any(multiply =>
+                ReferenceEquals(multiply.Factor1, lane) && ReferenceEquals(multiply.Factor2, lane)));
+    }
+
     private static bool IsDividedByOwnLength(HlslTreeNode[] lanes)
     {
         if (lanes.Length < 2)
@@ -6435,7 +6446,8 @@ public class HlslAstWriter : HlslWriter
                     && recording.Any(r => r.Text == g.First().Text
                         && !new NodeList(Broadcast(r.Nodes)).Equals(g.Key))))
                 .Select(g => (g.Key.Nodes, Repeated: (g.Count() - 1) * g.First().Text.Length))
-                .Where(r => r.Repeated >= RepeatedTextBudget || r.Repeated > 0 && IsDividedByOwnLength(r.Nodes))
+                .Where(r => r.Repeated >= RepeatedTextBudget
+                    || r.Repeated > 0 && (IsDividedByOwnLength(r.Nodes) || IsSquared(r.Nodes)))
                 .Where(r => r.Nodes.All(n => IsNameable(n) && !roots.Contains(n) && !grouped.Contains(n)))
                 .Where(r => r.Nodes.Any(n => n is not ConstantNode))
                 .Where(r => r.Nodes.Distinct(ReferenceEqualityComparer.Instance).Count() == r.Nodes.Length)

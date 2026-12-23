@@ -10,5 +10,6 @@ struct PS_IN
 float4 main(PS_IN i) : COLOR
 {
 	float t0 = any(max(i.texcoord1, 0)) ? 1 : 0.5;
-	return float4(t0 * (any(max(i.texcoord, 0)) ? i.color.xyz * tint.xyz * max(i.texcoord, 0) : i.color.xyz * tint.xyz), all(saturate(i.color.xyz)) ? i.color.w : 0);
+	float3 t1 = max(i.texcoord, 0);
+	return float4(t0 * (any(t1) ? i.color.xyz * tint.xyz * t1 : i.color.xyz * tint.xyz), all(saturate(i.color.xyz)) ? i.color.w : 0);
 }

@@ -7,7 +7,8 @@ class Soft : IShade
 {
 	float4 F0(float4 color)
 	{
-		return 0.5 * color + saturate(2 * color) * saturate(2 * color);
+		float4 t0 = saturate(2 * color);
+		return 0.5 * color + t0 * t0;
 	}
 };
 

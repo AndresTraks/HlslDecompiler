@@ -46,6 +46,10 @@ public class TempVariableNode : HlslTreeNode, IHasComponentIndex
     // Holds a whole struct element, as Consume() returns one.
     public RegisterKey StructuredElementOf { get; set; }
 
+    // A struct element's lanes, by dword, numbered as one variable when the first
+    // is compiled: the element can span registers the finalizer named apart.
+    public TempVariableNode[] Siblings { get; set; }
+
     // Holds a blend of matrices: declared as the matrix type, `float4x3`.
     public string MatrixTypeName { get; set; }
 

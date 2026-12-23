@@ -820,6 +820,9 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "firstbithigh_with_own_fallback")]
     [TestCase("cs_5_0", "address_named_without_its_literal_lane")]
     [TestCase("cs_5_0", "signed_modulo_power_of_two")]
+    [TestCase("cs_5_0", "struct_element_appended_whole")]
+    [TestCase("cs_5_0", "struct_element_copied_whole")]
+    [TestCase("cs_5_0", "struct_element_read_by_member")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

@@ -1276,6 +1276,12 @@ public class HlslAstWriter : HlslWriter
                     k++;
                     continue;
                 }
+                if (WholeElementStore(statements, k) is var (count, line))
+                {
+                    WriteLine(line);
+                    k += count - 1;
+                    continue;
+                }
                 WriteStatement(statements[k]);
             }
         }
@@ -1283,6 +1289,63 @@ public class HlslAstWriter : HlslWriter
         {
             _blockCounters.Pop();
         }
+    }
+
+    /// <summary>
+    /// Consecutive stores that write a struct variable whole into one element, a
+    /// dword each, as one assignment: `dst[i] = t0;`, not a line per member.
+    /// </summary>
+    private (int Count, string Line)? WholeElementStore(IList<IStatement> statements, int start)
+    {
+        if (statements[start] is not StoreStructuredStatement
+            {
+                IsRaw: false, IsGroupShared: false, VectorLane: < 0,
+                Destination: RegisterInputNode { RegisterComponentKey.RegisterKey: RegisterKey key },
+            } first
+            || _registers.IsDwordAddressedThreadGroupSharedMemory(key)
+            || _registers.FindStructuredBuffer(key) is not ResourceDefinition buffer
+            || buffer.ElementType?.MemberInfo is not { Count: > 0 })
+        {
+            return null;
+        }
+        int words = _registers.GetStructuredElementWords(key);
+        var values = new HlslTreeNode[words];
+        int count = 0;
+        for (int k = start; k < statements.Count && values.Any(v => v == null); k++, count++)
+        {
+            if (statements[k] is not StoreStructuredStatement
+                {
+                    IsRaw: false, IsGroupShared: false, VectorLane: < 0,
+                    Destination: RegisterInputNode { RegisterComponentKey.RegisterKey: RegisterKey storeKey },
+                    ByteOffset: null or ConstantNode,
+                } store
+                || !storeKey.Equals(key)
+                || !NodeGrouper.AreNodesEquivalent(Reduce(store.Address), Reduce(first.Address)))
+            {
+                return null;
+            }
+            for (int i = 0; i < store.Values.Length; i++)
+            {
+                int dword = store.ElementByteOffset / 4 + store.Components[i];
+                if (dword >= words || values[dword] != null)
+                {
+                    return null;
+                }
+                values[dword] = Reduce(store.Values[i]);
+            }
+        }
+        if (values.Any(v => v == null)
+            || values[0] is not TempVariableNode { StructuredElementOf: RegisterKey source, DeclarationIndex: int number } whole
+            || whole.VariableSize != words
+            || values.Select((v, i) => v is TempVariableNode lane && lane.DeclarationIndex == number
+                && lane.ComponentIndex == i).Any(alike => !alike)
+            || _registers.FindStructuredBuffer(source) is not ResourceDefinition sourceBuffer
+            || GetStructuredElementTypeName(sourceBuffer) != GetStructuredElementTypeName(buffer))
+        {
+            return null;
+        }
+        return (count, $"{_registers.GetRegisterName(key)}[{_compiler.CompileAsInteger([Reduce(first.Address)])}]"
+            + $" = {_registers.TemporaryPrefix}{number};");
     }
 
     // The if written next takes this one's sides: see IsOppositeWithElse.
@@ -1869,7 +1932,62 @@ public class HlslAstWriter : HlslWriter
                     return true;
                 })
                 .ToDictionary();
-        return GroupAssignments(tempComponents, _topLevelStatements.Contains(statement));
+        return MergeStructuredElements(GroupAssignments(tempComponents, _topLevelStatements.Contains(statement)));
+    }
+
+    /// <summary>
+    /// Joins the groups that together declare one whole structured element, each
+    /// lane written once, into one: `P t0 = src[i];`, though fxc loaded it into
+    /// two registers. Its lanes become one variable, a lane per dword.
+    /// </summary>
+    private List<HlslTreeNode[]> MergeStructuredElements(List<HlslTreeNode[]> groups)
+    {
+        static bool IsCandidate(HlslTreeNode[] group) => group.All(node => node is TempAssignmentNode
+            {
+                IsReassignment: false,
+                Value: LoadStructuredNode { IsRaw: false, IsGroupShared: false },
+                TempVariable: { WritingInstructions.Count: 1, StructuredElementOf: null },
+            });
+        List<HlslTreeNode[]> candidates = [.. groups.Where(IsCandidate)];
+        while (candidates.Count != 0)
+        {
+            var first = (LoadStructuredNode)((TempAssignmentNode)candidates[0][0]).Value;
+            List<HlslTreeNode[]> parts = [.. candidates.Where(group => group.All(node =>
+                ((TempAssignmentNode)node).Value is LoadStructuredNode load
+                && load.Inputs[2] is RegisterInputNode
+                && ((RegisterInputNode)load.Inputs[2]).RegisterComponentKey.RegisterKey.Equals(
+                    ((RegisterInputNode)first.Inputs[2]).RegisterComponentKey.RegisterKey)
+                && NodeGrouper.AreNodesEquivalent(load.Address, first.Address)))];
+            candidates.RemoveAll(group => parts.Contains(group));
+            // Its own lanes may disagree (two addresses): then it joins nothing.
+            if (parts.Count == 0)
+            {
+                candidates.RemoveAt(0);
+                continue;
+            }
+            List<TempAssignmentNode> lanes = [.. parts.SelectMany(group => group).Cast<TempAssignmentNode>()
+                .OrderBy(lane => ((LoadStructuredNode)lane.Value).ElementByteOffset / 4
+                    + ((IHasComponentIndex)lane.Value.Inputs[2]).ComponentIndex)];
+            if (parts.Count < 2 && parts[0].Length < 2
+                || _compiler.WholeStructuredElement([.. lanes.Select(lane => lane.Value)]) is not RegisterKey buffer)
+            {
+                continue;
+            }
+            TempVariableNode[] siblings = [.. lanes.Select(lane => lane.TempVariable)];
+            // Numbered already as parts, it takes the first part's number.
+            int? number = siblings.Select(sibling => sibling.DeclarationIndex).Where(n => n != null).Min();
+            for (int i = 0; i < siblings.Length; i++)
+            {
+                siblings[i].DeclarationIndex = number;
+                siblings[i].ComponentIndex = i;
+                siblings[i].VariableSize = siblings.Length;
+                siblings[i].Siblings = siblings;
+            }
+            int at = groups.IndexOf(parts[0]);
+            groups.RemoveAll(group => parts.Contains(group));
+            groups.Insert(at, [.. lanes]);
+        }
+        return groups;
     }
 
     private void WriteAssignmentStatement(AssignmentStatement assignmentStatement)
@@ -1971,6 +2089,17 @@ public class HlslAstWriter : HlslWriter
             d.ShaderInputType == D3DShaderInputType.UavAppendStructured && d.BindPoint == appendKey.Number);
         if (appended?.ElementType?.MemberInfo is { Count: > 0 })
         {
+            // A struct variable appended whole is appended as it is: `alive.Append(t0)`.
+            if (values is [TempVariableNode { StructuredElementOf: RegisterKey source } whole, ..]
+                && whole.VariableSize == values.Length
+                && values.Select((v, i) => v is TempVariableNode lane && lane.ComponentIndex == i
+                    && lane.DeclarationIndex == whole.DeclarationIndex && lane.DeclarationIndex != null).All(x => x)
+                && _registers.FindStructuredBuffer(source) is ResourceDefinition sourceBuffer
+                && GetStructuredElementTypeName(sourceBuffer) == GetStructuredElementTypeName(appended))
+            {
+                WriteLine($"{destination}.Append({_registers.TemporaryPrefix}{whole.DeclarationIndex});");
+                return;
+            }
             TempVariableNode element = _compiler.CreateTempVariables(1)[0];
             string elementName = $"{_registers.TemporaryPrefix}{element.DeclarationIndex}";
             IList<(string Name, int[] Values)> runs = _registers.FindStructuredMemberRuns(
@@ -8529,6 +8658,13 @@ public class HlslAstWriter : HlslWriter
     {
         TempVariableNode[] variables = _compiler.CreateTempVariables(nodes.Count);
         ApplyValueTypes(variables, nodes);
+        if (_compiler.WholeStructuredElement(nodes) is RegisterKey buffer)
+        {
+            foreach (TempVariableNode variable in variables)
+            {
+                variable.StructuredElementOf = buffer;
+            }
+        }
         return variables;
     }
 

@@ -5948,6 +5948,38 @@ public sealed class NodeCompiler
             {
                 return CompileConsumeCall(components.Cast<TempAssignmentNode>().ToList());
             }
+            // A whole element written once is the struct; marked here, where the
+            // variable is declared, its readers name its members.
+            if (!tempAssignment.IsReassignment
+                && tempAssignment.TempVariable.StructuredElementOf == null
+                && components.Count == tempAssignment.TempVariable.VariableSize
+                && components.All(a => ((TempAssignmentNode)a).TempVariable.WritingInstructions.Count == 1)
+                && WholeStructuredElement([.. components.Cast<TempAssignmentNode>()
+                    .OrderBy(a => a.TempVariable.ComponentIndex).Select(a => a.Value)]) is RegisterKey wholeBuffer)
+            {
+                // Each lane typed as its member, so readers convert as from the member.
+                foreach (TempAssignmentNode lane in components.Cast<TempAssignmentNode>())
+                {
+                    TempVariableNode variable = lane.TempVariable;
+                    variable.StructuredElementOf = wholeBuffer;
+                    int address = variable.ComponentIndex * 4;
+                    variable.IsInteger = _registers.IsIntegerStructuredMember(wholeBuffer, address) ?? variable.IsInteger;
+                    variable.IsUnsigned = variable.IsInteger
+                        && (_registers.IsUnsignedStructuredMember(wholeBuffer, address) ?? variable.IsUnsigned);
+                    variable.IsBits = false;
+                }
+            }
+            if (tempAssignment.TempVariable.StructuredElementOf is RegisterKey elementBuffer
+                && !tempAssignment.IsReassignment
+                && tempAssignment.Value is LoadStructuredNode elementLoad
+                && components.Count == tempAssignment.TempVariable.VariableSize
+                && _registers.FindStructuredBuffer(elementBuffer) is ResourceDefinition elementResource
+                && StructuredElementTypeName?.Invoke(elementResource) is string elementType)
+            {
+                // A whole element is the struct: `P t0 = all[i];`.
+                return $"{elementType} {_registers.TemporaryPrefix}{tempAssignment.TempVariable.DeclarationIndex}"
+                    + $" = {_registers.GetRegisterName(elementBuffer)}[{CompileAsInteger([elementLoad.Address])}];";
+            }
             if (tempAssignment.Value is DoubleBitsNode)
             {
                 return CompileDoubleBitsCall(components.Cast<TempAssignmentNode>().ToList());
@@ -6109,6 +6141,16 @@ public sealed class NodeCompiler
                 List<HlslTreeNode> variables = [.. components
                     .Distinct(ReferenceEqualityComparer.Instance)
                     .Cast<HlslTreeNode>()];
+                if (tempVariable.Siblings != null)
+                {
+                    // A struct element's lanes are numbered whole, each at its dword.
+                    foreach (TempVariableNode sibling in tempVariable.Siblings)
+                    {
+                        _measuredNumbering?.Add((sibling, sibling.ComponentIndex, sibling.VariableSize));
+                        sibling.DeclarationIndex = index;
+                    }
+                    variables = [];
+                }
                 for (int i = 0; i < variables.Count; i++)
                 {
                     var component = variables[i] as TempVariableNode;
@@ -6260,6 +6302,43 @@ public sealed class NodeCompiler
         }
         compiled = $"{array.Name}[{index}]{swizzle}";
         return true;
+    }
+
+    /// <summary>
+    /// The buffer whose struct element the nodes load whole, dword by dword in
+    /// order from one address, or null. Named so, the variable is the struct:
+    /// `P t0 = all[i];`, read as `t0.pos`, appended as `t0`.
+    /// </summary>
+    internal RegisterKey WholeStructuredElement(IList<HlslTreeNode> nodes)
+    {
+        if (nodes.Count == 0 || nodes[0] is not LoadStructuredNode
+            { IsRaw: false, IsGroupShared: false, Inputs: [var address, _, RegisterInputNode resource] })
+        {
+            return null;
+        }
+        RegisterKey key = resource.RegisterComponentKey.RegisterKey;
+        if (_registers.GetStructuredElementWords(key) != nodes.Count
+            || _registers.FindStructuredBuffer(key)?.ElementType?.MemberInfo is not { Count: > 0 }
+            || _registers.FindStructuredMemberRuns(key, "t", 0, [0]) == null)
+        {
+            return null;
+        }
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            if (nodes[i] is not LoadStructuredNode
+                {
+                    IsRaw: false, IsGroupShared: false, IsDoubleElement: false, Status: null,
+                    ByteOffset: ConstantNode or null,
+                    Inputs: [var laneAddress, _, RegisterInputNode laneResource],
+                } load
+                || !laneResource.RegisterComponentKey.RegisterKey.Equals(key)
+                || !NodeGrouper.AreNodesEquivalent(laneAddress, address)
+                || load.ElementByteOffset / 4 + laneResource.RegisterComponentKey.ComponentIndex != i)
+            {
+                return null;
+            }
+        }
+        return key;
     }
 
     /// <summary>

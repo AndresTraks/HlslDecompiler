@@ -871,7 +871,13 @@ public class InstructionParser
                                         || IsUnsignedTypedUav(resourceKey.RegisterKey)
                                         || elementByteOffset is ConstantNode { IntegerValue: int memberOffset }
                                             && _registerState.IsUnsignedStructuredMember(
-                                                resourceKey.RegisterKey, memberOffset) == true),
+                                                resourceKey.RegisterKey, memberOffset) == true
+                                        // A one-dword element has one member, whatever
+                                        // register holds its offset (a uint histogram).
+                                        || elementByteOffset != null
+                                            && _registerState.GetStructuredElementWords(resourceKey.RegisterKey) == 1
+                                            && _registerState.IsUnsignedStructuredMember(
+                                                resourceKey.RegisterKey, 0) == true),
                             }
                             : null;
                         HlslTreeNode atomicValue = GetInputs(instruction, 0)[first + (hasCompare ? 2 : 1)];

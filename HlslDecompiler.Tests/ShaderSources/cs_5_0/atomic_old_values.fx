@@ -23,9 +23,9 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	t3 += t6;
 	int t7;
 	InterlockedExchange(ivals[t0], 9, t7);
-	int t8;
+	uint t8;
 	InterlockedMax(uvals[t0], 7, t8);
-	int t9;
+	uint t9;
 	InterlockedMin(uvals[t0], 3, t9);
 	InterlockedAnd(ivals[t0], 15);
 	InterlockedOr(ivals[t0], 240);

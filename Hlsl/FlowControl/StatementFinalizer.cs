@@ -3363,7 +3363,10 @@ public class StatementFinalizer
     private static bool IsFreeToRead(HlslTreeNode node)
     {
         return node is ConstantNode or RegisterInputNode
-            || (node is MoveOperation move && move.Inputs[0] is ConstantNode or RegisterInputNode);
+            || (node is MoveOperation move && move.Inputs[0] is ConstantNode or RegisterInputNode
+                // A negated input is a source modifier, as free as the input:
+                // `-texel.x` needs no variable for a discard between it and its reader.
+                or NegateOperation { Inputs: [RegisterInputNode] });
     }
 
     // Per node, the statements whose input or output maps held it, while only

@@ -8723,11 +8723,15 @@ public class HlslAstWriter : HlslWriter
                 // lanes of one (three dp3s into r3.xyz, then `min r0.xyz, r3.xyz`);
                 // never one computed from another lane of the group (e.g. `mul r1.x,
                 // 2, r1.x`), or its initializer reads the variable it declares. The
-                // graph walks last: most pairs fail the cheaper tests.
+                // graph walks last: most pairs fail the cheaper tests. Not lanes of
+                // two fork instances: each edge naming its own copy is what fxc folds
+                // back into one instanced phase (a quad's edge factors, 37
+                // instructions, were 63 as `float2 t0` across two edges).
                 if ((nodeGrouper.CanGroupComponents(candidate, other)
                         || HlslTreeNode.IsSameInstruction(candidate, other)
                         || IsReadAsSiblingLane(candidate, other))
                     && !IsPackedApart(candidate, other)
+                    && ForkInstanceOf([candidate]) == ForkInstanceOf([other])
                     && !other.IsInputOf(group) && !group.Any(member => member.IsInputOf(other)))
                 {
                     group.Add(other);

@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 
 namespace HlslDecompiler.Hlsl;
 
-public class HlslAstWriter : HlslWriter
+public partial class HlslAstWriter : HlslWriter
 {
     private NodeCompiler _compiler;
     private NodeGrouper _grouper;
@@ -1263,6 +1263,10 @@ public class HlslAstWriter : HlslWriter
     private void WriteStatements(IList<IStatement> statements)
     {
         _blockCounters.Push([]);
+        if (statements.Count != 0 && statements.All(_topLevelStatements.Contains))
+        {
+            PlanModifiedElements(statements);
+        }
         try
         {
             for (int k = 0; k < statements.Count; k++)
@@ -1274,6 +1278,15 @@ public class HlslAstWriter : HlslWriter
                     _oppositeToJoin = second;
                     WriteStatement(first);
                     k++;
+                    continue;
+                }
+                if (_elementDeclarations.TryGetValue(statements[k], out ModifiedElement declared))
+                {
+                    DeclareModifiedElement(declared, statements);
+                }
+                if (_elementStores.TryGetValue(statements[k], out ModifiedElement stored))
+                {
+                    WriteModifiedElementStore(stored, k);
                     continue;
                 }
                 if (WholeElementStore(statements, k) is var (count, line))
@@ -1932,7 +1945,7 @@ public class HlslAstWriter : HlslWriter
                     return true;
                 })
                 .ToDictionary();
-        return MergeStructuredElements(GroupAssignments(tempComponents, _topLevelStatements.Contains(statement)));
+        return SplitStructMembers(MergeStructuredElements(GroupAssignments(tempComponents, _topLevelStatements.Contains(statement))));
     }
 
     /// <summary>

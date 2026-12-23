@@ -9,7 +9,7 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 	for (int i = 0; i < n; i++) {
 		if (k[i].w >= 0) {
 			t0 += texcoord * k[i];
-			float t2 = (10 < t0.x) ? 1 : 0;
+			float t2 = t0.x > 10 ? 1 : 0;
 			if (t2 != 0) {
 				break;
 			}

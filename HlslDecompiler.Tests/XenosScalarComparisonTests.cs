@@ -69,7 +69,9 @@ public class XenosScalarComparisonTests
     [TestCase(AluScalarOpcode.Sgts, 1f, 0f)]
     [TestCase(AluScalarOpcode.Sgts, -1f, 1f)]
     [TestCase(AluScalarOpcode.Seqs, 0f, 1f)]
+    [TestCase(AluScalarOpcode.Seqs, 1f, 0f)]
     [TestCase(AluScalarOpcode.Snes, 0f, 0f)]
+    [TestCase(AluScalarOpcode.Snes, 1f, 1f)]
     public void ScalarComparisonsApplySourceNegationBeforeComparing(
         AluScalarOpcode opcode, float value, float expected)
     {

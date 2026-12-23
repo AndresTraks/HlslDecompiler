@@ -1761,7 +1761,8 @@ public sealed partial class XenosTranslator
                 Emit(Opcode.Cmp, [destination, .. Modified(SourceModifier.AbsAndNegate), Zero(), One()]);
                 break;
             case IfComparison.GT:
-                Emit(Opcode.Cmp, [destination, .. Modified(SourceModifier.Negate), Zero(), One()]);
+                // 0 < x, not cmp(-x, 0, 1): NaN compares false, as Xenos's does.
+                Emit(Opcode.Slt, [destination, Zero(), .. value]);
                 break;
             default:
                 Emit(Opcode.Cmp, [destination, .. value, One(), Zero()]);

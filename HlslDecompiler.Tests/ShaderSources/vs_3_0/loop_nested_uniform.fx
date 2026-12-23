@@ -3,7 +3,7 @@ int n;
 
 float4 main() : POSITION
 {
-	float t0 = (0 < n) ? 1 : 0;
+	float t0 = n > 0 ? 1 : 0;
 	float t1 = (t0 < n) ? 1 : 0;
 	float t2 = lerp(t0, 2, t1);
 	float t3 = t1 * ((t2 < n) ? 1 : 0);

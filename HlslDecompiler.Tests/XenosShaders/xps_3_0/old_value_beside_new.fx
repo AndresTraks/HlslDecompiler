@@ -10,7 +10,7 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 	for (int i = 0; i < 4; i++) {
 		float t3 = t0;
 		t0 *= 0.5;
-		t1 = ((0 < 1 - t1 - tex2D(s, t2).x) ? 1 : 0) * t3 + t1 - t0;
+		t1 = (1 - t1 - tex2D(s, t2).x > 0 ? 1 : 0) * t3 + t1 - t0;
 		t2 = texcoord - t1 * k.yx;
 	}
 	return float4(t2, t1, t0);

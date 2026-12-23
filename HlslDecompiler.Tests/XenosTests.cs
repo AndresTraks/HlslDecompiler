@@ -346,7 +346,7 @@ public class XenosTests
         ["xps_3_0/if_else_chain"] = "the else-if is written as an if in the else, testing the opposite comparison "
             + "as a 0/1 select.",
         ["xps_3_0/literal_loop"] = "XNA unrolls the loop and folds its literals.",
-        ["xps_3_0/loop_after_loop"] = "the impossible abs(x) >= 0 comparison folds to 0.",
+        ["xps_3_0/loop_after_loop"] = "the impossible 0 < -abs(x) comparison folds to 0.",
         ["xps_3_0/loop_break_continue"] = "continue is written as an if around the rest of the body, and the break's "
             + "comparison as a 0/1 select.",
         ["xps_3_0/loop_flag_carried"] = "each loop's body stays wrapped in an if on its flag, which the loop's "
@@ -372,7 +372,7 @@ public class XenosTests
         ["xps_3_0/texcube_two"] = "the dot products' sum is named and its terms reordered.",
         ["xps_3_0/texlod"] = "tex2Dproj is written as a divide, and the coordinates' unread lane as a copy of another.",
         ["xps_3_0/texoffsets"] = "the .bin's fetches are patched after compiling, so no source compiles to it.",
-        ["xps_3_0/texture_loop_condition"] = "the zero is written (0 < -abs(x)) ? 1 : 0, and the sum is kept in reversed "
+        ["xps_3_0/texture_loop_condition"] = "the impossible zero comparison folds to 0, and the sum is kept in reversed "
             + "lanes (wzyx).",
         ["xps_3_0/trig"] = "tan and atan2 are written out.",
         ["xps_3_0/vface_branch"] = "VFACE is read from the sign of VPOS's x, so the decompilation declares VPOS.",

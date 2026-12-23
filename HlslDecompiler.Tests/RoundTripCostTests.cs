@@ -26,6 +26,11 @@ public class RoundTripCostTests
     internal static readonly Dictionary<string, (int Cost, string Reason)> KnownRegressions = new()
     {
         // The decompiler's doing.
+        ["ps_5_0/insertion_sort_reads_key_in_condition"] = (50,
+            "The inner loop's exit test reads a load declared beside it, so it is "
+            + "written as while(true) with an if/break, where the original has one "
+            + "breakc; and the store's index, `b + 1` of the old b, is named before "
+            + "`b--`, a mov more."),
         ["ps_5_0/unset_local_written_in_loop_branches"] = (20,
             "One mov, and it is fxc's register choice. The original keeps the "
             + "flag beside the value and sets both in one `mov r1.xy, l(30, NaN)`; "

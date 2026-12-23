@@ -1441,6 +1441,11 @@ public class StatementFinalizer
                                 if (ReferenceEquals(header.BackedgeValue, tempValue))
                                 {
                                     tempAssignment.OldValueReaders.UnionWith(headerReaders.Where(reader => !ReferenceEquals(reader, tempValue)));
+                                    // Read by a later statement of the body too (`iadd
+                                    // r1.xy, r1.xxxx, l(-1, 1)`, then a store at r1.y):
+                                    // written after `b--`, `b + 1` would read the new b.
+                                    RecordOldValueReadsAfter((AssignmentStatement)statement, statements.Skip(i + 1).ToList(),
+                                        headerReaders, tempValue);
                                 }
                             }
                             foreach (var output in tempUsage.Outputs)
@@ -1569,8 +1574,14 @@ public class StatementFinalizer
     private static void RecordOldValueReadsAfter(AssignmentStatement statement, List<IStatement> following,
         TempVariableNode variable, HlslTreeNode newValue)
     {
+        RecordOldValueReadsAfter(statement, following, variable.Outputs, newValue);
+    }
+
+    private static void RecordOldValueReadsAfter(AssignmentStatement statement, List<IStatement> following,
+        IEnumerable<HlslTreeNode> readers, HlslTreeNode newValue)
+    {
         HashSet<HlslTreeNode> oldReaders = HlslTreeNode.NewNodeSet();
-        foreach (HlslTreeNode reader in variable.Outputs)
+        foreach (HlslTreeNode reader in readers)
         {
             if (!ReferenceEquals(reader, newValue) && reader is not (PhiNode or TempAssignmentNode))
             {

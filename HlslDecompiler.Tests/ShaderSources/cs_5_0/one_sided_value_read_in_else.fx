@@ -29,7 +29,7 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	int t2;
 	uint3 t3 = i[sv_groupindex + 64].zyx;
 	if (i[sv_groupindex].y >= 4) {
-		t0.x = t0.x & 3;
+		t0.x &= 3;
 		if (t0.y == 2) {
 			t2 = t0.z * icb[t0.x].x + t1 * (64 - icb[t0.x].x) + 32 >> 6;
 			t1 = t2;

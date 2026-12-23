@@ -15,8 +15,8 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	ParticlesElement t0 = particles[sv_dispatchthreadid.x];
 	t0.velocity.y -= simulation.x * simulation.y;
-	t0.position = t0.velocity * simulation.x + t0.position;
+	t0.position += t0.velocity * simulation.x;
 	t0.life -= simulation.x;
-	t0.size = t0.size * simulation.z;
+	t0.size *= simulation.z;
 	particles[sv_dispatchthreadid.x] = t0;
 }

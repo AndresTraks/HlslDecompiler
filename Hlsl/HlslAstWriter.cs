@@ -2426,16 +2426,26 @@ public partial class HlslAstWriter : HlslWriter
     /// </summary>
     private void WriteStore(string target, HlslTreeNode[] values, Func<HlslTreeNode[], string> compile)
     {
-        if (values.Length == 1 && values[0] is AddOperation or SubtractOperation)
+        // `t0.pos += t0.vel * dt`, `t0.flags |= 2`: every lane one operation of the
+        // same kind, one side of which reads back what is stored to.
+        string op = values[0] switch
         {
-            HlslTreeNode value = values[0];
-            int[] candidates = value is AddOperation ? new[] { 0, 1 } : new[] { 0 };
+            AddOperation => "+",
+            SubtractOperation => "-",
+            MultiplyOperation => "*",
+            BitwiseOrOperation => "|",
+            BitwiseAndOperation => "&",
+            BitwiseXorOperation => "^",
+            _ => null,
+        };
+        if (op != null && values.All(value => value.GetType() == values[0].GetType() && value.Inputs.Count == 2))
+        {
+            int[] candidates = op == "-" ? [0] : [0, 1];
             foreach (int own in candidates)
             {
-                if (compile([value.Inputs[own]]) == target)
+                if (compile([.. values.Select(value => value.Inputs[own])]) == target)
                 {
-                    string op = value is AddOperation ? "+" : "-";
-                    WriteLine($"{target} {op}= {compile([value.Inputs[1 - own]])};");
+                    WriteLine($"{target} {op}= {compile([.. values.Select(value => value.Inputs[1 - own])])};");
                     return;
                 }
             }

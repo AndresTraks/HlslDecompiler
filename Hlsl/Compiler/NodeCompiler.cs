@@ -4988,6 +4988,12 @@ public sealed class NodeCompiler
                 SubtractOperation subtract when IsOwn(subtract.Inputs[0]) && !IsOwn(subtract.Inputs[1]) => ("-", subtract.Inputs[1]),
                 MultiplyOperation multiply when IsOwn(multiply.Inputs[0]) && !IsOwn(multiply.Inputs[1]) => ("*", multiply.Inputs[1]),
                 MultiplyOperation multiply when IsOwn(multiply.Inputs[1]) && !IsOwn(multiply.Inputs[0]) => ("*", multiply.Inputs[0]),
+                BitwiseOrOperation either when variable.IsInteger && IsOwn(either.Inputs[0]) && !IsOwn(either.Inputs[1]) => ("|", either.Inputs[1]),
+                BitwiseOrOperation either when variable.IsInteger && IsOwn(either.Inputs[1]) && !IsOwn(either.Inputs[0]) => ("|", either.Inputs[0]),
+                BitwiseAndOperation both when variable.IsInteger && IsOwn(both.Inputs[0]) && !IsOwn(both.Inputs[1]) => ("&", both.Inputs[1]),
+                BitwiseAndOperation both when variable.IsInteger && IsOwn(both.Inputs[1]) && !IsOwn(both.Inputs[0]) => ("&", both.Inputs[0]),
+                BitwiseXorOperation xor when variable.IsInteger && IsOwn(xor.Inputs[0]) && !IsOwn(xor.Inputs[1]) => ("^", xor.Inputs[1]),
+                BitwiseXorOperation xor when variable.IsInteger && IsOwn(xor.Inputs[1]) && !IsOwn(xor.Inputs[0]) => ("^", xor.Inputs[0]),
                 // ishl by a constant prints as a multiply, so `t *= 2` for `t <<= 1`.
                 ShiftLeftOperation { Amount: ConstantNode { IntegerValue: int amount } } shift
                     when IsOwn(shift.Value) && IsWrittenAsMultiply([shift])

@@ -20,6 +20,6 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	P t0 = ps[sv_dispatchthreadid.x];
 	int t1 = sv_dispatchthreadid.x + n;
-	t0.pos = t0.vel * dt + t0.pos;
+	t0.pos += t0.vel * dt;
 	ps[t1] = t0;
 }

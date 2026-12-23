@@ -21,7 +21,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	t0.vel.y += -9.80000019 * dt;
 	t0.pos += t0.vel * dt;
 	t0.life -= dt;
-	t0.flags = t0.flags | (t0.life < 0 ? 2 : 0);
+	t0.flags |= t0.life < 0 ? 2 : 0;
 	ps[sv_dispatchthreadid.x] = t0;
 	if (t0.life > 0) {
 		alive.Append(t0);

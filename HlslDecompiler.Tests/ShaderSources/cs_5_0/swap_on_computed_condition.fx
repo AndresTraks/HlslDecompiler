@@ -16,8 +16,8 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	uint t1 = i[sv_groupindex + 128].x & 7;
 	uint4 t2 = i[sv_groupindex + 64];
 	if (t1 < 6) {
-		t0 = t0 & -4;
-		t2 = t2 | 3;
+		t0 &= -4;
+		t2 |= 3;
 		int3 t3 = t2.xyz - t0.xyz;
 		if (t1 < 3) {
 			int t4 = t0.w;

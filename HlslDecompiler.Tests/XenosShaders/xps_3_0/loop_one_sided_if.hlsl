@@ -8,7 +8,7 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 	float t5 = step(0, t2) * step(0, texcoord.z);
 	float t6 = t5 == 0 ? t1 : t1 + 1;
 	float t7 = t5 == 0 ? 0 : 1.0;
-	float t8 = abs(t1) >= 0 ? 0 : 1;
+	float t8 = 0;
 	if (t7 != 0) {
 		t0 = texcoord.z;
 	}
@@ -18,7 +18,7 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 		if (t7 != 0) {
 			if (t9 != 0) {
 				t6 -= 0.5;
-				t5 = t6 <= 0 ? 0 : 1;
+				t5 = (0 < t6) ? 1 : 0;
 				t8 += t0 * dot(float3(0.75, 0.25, 0.5), float3(t3, t1, t2));
 				t0++;
 				t1 += 0.25;

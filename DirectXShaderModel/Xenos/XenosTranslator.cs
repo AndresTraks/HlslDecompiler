@@ -1859,16 +1859,16 @@ public sealed partial class XenosTranslator
                 }
                 break;
             case AluScalarOpcode.Seqs:
-                Emit(Opcode.Cmp, [destination, .. A(negate: true, abs: true), One(), Zero()]);
+                EmitComparison(destination, A(), IfComparison.EQ);
                 break;
             case AluScalarOpcode.Snes:
-                Emit(Opcode.Cmp, [destination, .. A(negate: true, abs: true), Zero(), One()]);
+                EmitComparison(destination, A(), IfComparison.NE);
                 break;
             case AluScalarOpcode.Sges:
                 Emit(Opcode.Cmp, [destination, .. A(), One(), Zero()]);
                 break;
             case AluScalarOpcode.Sgts:
-                Emit(Opcode.Cmp, [destination, .. A(negate: true), Zero(), One()]);
+                Emit(Opcode.Slt, [destination, Zero(), .. A()]);
                 break;
             case AluScalarOpcode.Frcs:
                 Emit(Opcode.Frc, [destination, .. A()]);

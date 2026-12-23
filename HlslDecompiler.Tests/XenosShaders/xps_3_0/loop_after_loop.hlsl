@@ -3,7 +3,7 @@ sampler2D s;
 
 float4 main(float2 texcoord : TEXCOORD) : COLOR
 {
-	float t0 = abs(texcoord.x) >= 0 ? 0 : 1;
+	float t0 = 0;
 	[loop]
 	for (int i = 0; i < 16; i++) {
 		t0 += k.x;

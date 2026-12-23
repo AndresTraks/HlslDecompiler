@@ -24,7 +24,7 @@ float4 main(PS_IN i) : COLOR
 		}
 		float t4 = dot(t2, t3.zxy);
 		t3 = normalize(t3.zxy + i.texcoord1.zxy);
-		float t5 = abs(t2.x) >= 0 ? 0 : 1;
+		float t5 = 0;
 		if (t4 > 0) {
 			t5 = pow(saturate(dot(t3, t2)), power);
 		}

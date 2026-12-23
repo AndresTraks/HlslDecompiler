@@ -71,3 +71,4 @@ reordered ps_3_0/gaussian_weight_by_scaled_exp
 reordered ps_3_0/parallax_while_two_tests
 reworded ps_5_0/gathered_lanes_clamped_by_their_bounds
 reworded vs_4_0/wave_tangents_crossed_as_written
+reordered cs_5_0/nibble_search_typed_by_loop_counter

@@ -131,7 +131,12 @@ internal static class ValueTypes
     {
         if (value.Types is TypeFacts facts)
         {
-            return facts.ConsumedUnsigned ?? facts.MadeUnsigned ?? facts.IndexesABuffer;
+            // Asked again of an operation combining others: the variables it reads
+            // (a loop counter) were typed after the facts were recorded.
+            return facts.ConsumedUnsigned ?? facts.MadeUnsigned
+                ?? (value is BitwiseAndOperation or BitwiseOrOperation or BitwiseXorOperation
+                    or ShiftLeftOperation or AddOperation or MultiplyOperation ? CombinesUnsigned(value) : null)
+                ?? facts.IndexesABuffer;
         }
         return ConsumedAsUnsigned(value) ?? MadeUnsigned(value) ?? IndexesABuffer(value);
     }

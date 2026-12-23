@@ -2310,7 +2310,8 @@ public sealed class NodeCompiler
         {
             return null;
         }
-        return $"{baseName}.{baseSwizzle} + float{signs.Count}({string.Join(", ", signs.Select(sign => Compile([new ConstantNode(sign)])))}) * {offsetName}.{offsetSwizzle}";
+        // The base as its lanes compile together: `t2`, not `t2.xy`, for all of one.
+        return $"{Compile(bases)} + float{signs.Count}({string.Join(", ", signs.Select(sign => Compile([new ConstantNode(sign)])))}) * {offsetName}.{offsetSwizzle}";
     }
 
     /// <summary>

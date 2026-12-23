@@ -7417,8 +7417,16 @@ public class HlslAstWriter : HlslWriter
                         && HlslTreeNode.IsSameInstruction(sibling, candidate[0])))
                 || withinCandidate.Contains(sibling)
                 || Reachable([sibling]).Contains(candidate[0])
-                || SiblingOrder(sibling, candidate[0]) is not int siblingOrder
-                || byOrder.ContainsKey(siblingOrder))
+                || SiblingOrder(sibling, candidate[0]) is not int siblingOrder)
+            {
+                continue;
+            }
+            // A lane of the candidate's own instruction takes its slot over a value
+            // built on one: `ddy(uv).xy`, not `2 * ddy(uv).x` beside `ddy(uv).y`.
+            if (byOrder.TryGetValue(siblingOrder, out HlslTreeNode taken)
+                && (ReferenceEquals(taken, candidate[0])
+                    || !HlslTreeNode.IsSameInstruction(sibling, candidate[0])
+                    || HlslTreeNode.IsSameInstruction(taken, candidate[0])))
             {
                 continue;
             }

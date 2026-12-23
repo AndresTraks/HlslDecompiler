@@ -4,6 +4,8 @@ using HlslDecompiler.Hlsl.TemplateMatch;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using System.Text.RegularExpressions;
 
 namespace HlslDecompiler.Hlsl;
 
@@ -254,8 +256,132 @@ public class HlslAstWriter : HlslWriter
         WriteColorIndexVariables(statements);
         _linkageReturnRegister = returnRegister;
         _topLevelStatements = [.. statements];
-        WriteStatements(statements);
+        if (_shader.Type == ShaderType.Geometry)
+        {
+            TextWriter outer = internalWriter;
+            var body = new StringWriter { NewLine = outer.NewLine };
+            internalWriter = body;
+            try
+            {
+                WriteStatements(statements);
+            }
+            finally
+            {
+                internalWriter = outer;
+            }
+            // A for's counter is in scope after it (X3003): one the body names
+            // anywhere is left alone.
+            _blockCounters.Push([]);
+            string counter = GetLoopVariableName(0);
+            _blockCounters.Pop();
+            string written = body.ToString();
+            internalWriter.Write(Regex.IsMatch(written, $@"\b{Regex.Escape(counter)}\b")
+                ? written
+                : RerollAppends(written, body.NewLine, indent, counter));
+        }
+        else
+        {
+            WriteStatements(statements);
+        }
         _linkageReturnRegister = null;
+    }
+
+    private static readonly Regex AppendLine = new(@"^\w+\.Append\(\w+\);$");
+    private static readonly Regex IndexLiteral = new(@"\[(\d+)\]");
+
+    /// <summary>
+    /// A geometry shader's vertices written out one after another, alike but for
+    /// the input they index, `[unroll] for` again: fxc unrolls a loop over the
+    /// vertices to exactly these. Each block ends in an Append, and its indices
+    /// step by one from zero from block to block; any other difference keeps them.
+    /// </summary>
+    private static string RerollAppends(string text, string newLine, string indent, string counter)
+    {
+        List<string> lines = [.. text.Split(newLine)];
+        List<int> appends = [.. Enumerable.Range(0, lines.Count)
+            .Where(k => lines[k].StartsWith(indent, StringComparison.Ordinal)
+                && AppendLine.IsMatch(lines[k][indent.Length..]))];
+        var output = new List<string>();
+        int written = 0;
+        for (int a = 0; a + 1 < appends.Count;)
+        {
+            int length = appends[a + 1] - appends[a];
+            int start = appends[a] + 1 - length;
+            int count = 1;
+            while (start >= written
+                && a + count < appends.Count
+                && appends[a + count] - appends[a + count - 1] == length
+                && AreSteppedBlocks(lines, start, length, count + 1, indent, counter))
+            {
+                count++;
+            }
+            if (count < 3 || start < written)
+            {
+                a++;
+                continue;
+            }
+            output.AddRange(lines.Skip(written).Take(start - written));
+            output.Add($"{indent}[unroll]");
+            output.Add($"{indent}for (int {counter} = 0; {counter} < {count}; {counter}++) {{");
+            List<int[]> indices = [.. Enumerable.Range(0, count).Select(k => Indices(lines, start + k * length, length))];
+            int position = 0;
+            for (int k = 0; k < length; k++)
+            {
+                string line = IndexLiteral.Replace(lines[start + k], match =>
+                {
+                    int p = position++;
+                    return indices[1][p] == indices[0][p] ? match.Value : $"[{counter}]";
+                });
+                output.Add("\t" + line);
+            }
+            output.Add($"{indent}}}");
+            written = start + count * length;
+            a += count;
+        }
+        output.AddRange(lines.Skip(written));
+        return string.Join(newLine, output);
+    }
+
+    private static int[] Indices(List<string> lines, int start, int length) =>
+        [.. lines.Skip(start).Take(length)
+            .SelectMany(line => IndexLiteral.Matches(line).Select(m => int.Parse(m.Groups[1].Value)))];
+
+    // Whether the blocks read alike but for indices that step by one from zero, the
+    // same in each block where they do not, all at the top level and loop-free.
+    private static bool AreSteppedBlocks(List<string> lines, int start, int length, int count, string indent, string counter)
+    {
+        List<string> shapes = [];
+        for (int k = 0; k < count; k++)
+        {
+            List<string> block = [.. lines.Skip(start + k * length).Take(length)];
+            if (block.Count != length || !block[0].StartsWith(indent, StringComparison.Ordinal)
+                || block[0].Length > indent.Length && char.IsWhiteSpace(block[0][indent.Length])
+                || block.Any(line => line.Contains("for (") || line.Contains("while (")
+                    || Regex.IsMatch(line, $@"\b{Regex.Escape(counter)}\b")))
+            {
+                return false;
+            }
+            shapes.Add(IndexLiteral.Replace(string.Join("\n", block), "[#]"));
+        }
+        if (shapes.Any(shape => shape != shapes[0]))
+        {
+            return false;
+        }
+        List<int[]> indices = [.. Enumerable.Range(0, count).Select(k => Indices(lines, start + k * length, length))];
+        bool steps = false;
+        for (int p = 0; p < indices[0].Length; p++)
+        {
+            if (Enumerable.Range(0, count).All(k => indices[k][p] == indices[0][p]))
+            {
+                continue;
+            }
+            if (!Enumerable.Range(0, count).All(k => indices[k][p] == k))
+            {
+                return false;
+            }
+            steps = true;
+        }
+        return steps;
     }
 
     /// <summary>

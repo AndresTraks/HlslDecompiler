@@ -810,6 +810,7 @@ public class DecompileDxbcTests
     [TestCase("ps_4_0", "early_return_flag_in_loop_is_bool")]
     [TestCase("ps_5_0", "insertion_sort_reads_key_in_condition")]
     [TestCase("cs_5_0", "double_maximum_not_copied_after_loop")]
+    [TestCase("gs_5_0", "vertices_appended_by_unrolled_loop")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

@@ -22,16 +22,11 @@ void main(triangle GS_IN i[3], uint sv_gsinstanceid : SV_GSInstanceID, inout Tri
 {
 	GS_OUT o;
 
-	o.sv_position = mul(i[0].sv_position, faces[sv_gsinstanceid]);
-	o.normal = i[0].normal;
-	o.sv_rendertargetarrayindex = sv_gsinstanceid;
-	stream.Append(o);
-	o.sv_position = mul(i[1].sv_position, faces[sv_gsinstanceid]);
-	o.normal = i[1].normal;
-	o.sv_rendertargetarrayindex = sv_gsinstanceid;
-	stream.Append(o);
-	o.sv_position = mul(i[2].sv_position, faces[sv_gsinstanceid]);
-	o.normal = i[2].normal;
-	o.sv_rendertargetarrayindex = sv_gsinstanceid;
-	stream.Append(o);
+	[unroll]
+	for (int i_ = 0; i_ < 3; i_++) {
+		o.sv_position = mul(i[i_].sv_position, faces[sv_gsinstanceid]);
+		o.normal = i[i_].normal;
+		o.sv_rendertargetarrayindex = sv_gsinstanceid;
+		stream.Append(o);
+	}
 }

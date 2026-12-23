@@ -21,7 +21,7 @@ void main(CS_IN i)
 {
 	uint t0 = i.sv_dispatchthreadid.x * stride;
 	int t1 = input.Load(t0);
-	int t2 = input.Load2(t0).y;
+	uint t2 = input.Load2(t0).y;
 	int t3 = t2 & 1 ? 1 : 0;
 	g0[i.sv_groupindex] = t3;
 	GroupMemoryBarrierWithGroupSync();

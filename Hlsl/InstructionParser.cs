@@ -4136,7 +4136,12 @@ public class InstructionParser
                                     IsGroupShared = true,
                                 };
                             }
-                            return new LoadStructuredNode(inputs[0], new ConstantNode(0), inputs[1]) { IsRaw = true };
+                            // ByteAddressBuffer.Load has only uint overloads.
+                            return new LoadStructuredNode(inputs[0], new ConstantNode(0), inputs[1])
+                            {
+                                IsRaw = true,
+                                IsUnsignedElement = true,
+                            };
                         case D3D10Opcode.Log:
                             return new LogOperation(inputs[0]);
                         case D3D10Opcode.Mad:

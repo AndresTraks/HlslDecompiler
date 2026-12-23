@@ -4,7 +4,7 @@ RWByteAddressBuffer b : register(u0);
 void main(uint sv_groupindex : SV_GroupIndex)
 {
 	uint t0 = sv_groupindex * 4;
-	int t1 = b.Load(t0);
+	uint t1 = b.Load(t0);
 	b.Store(t0, t1 * 2);
 	b.Store(t0 + 64, 3 * t1);
 }

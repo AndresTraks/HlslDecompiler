@@ -82,3 +82,4 @@ reordered ps_5_0/normal_map_basis
 reordered ps_5_0/tangent_lighting
 reordered ps_5_0/ssao_unrolled_kernel
 reordered ps_5_0/transposed_basis
+reworded cs_5_0/hashed_seed_kept_unsigned

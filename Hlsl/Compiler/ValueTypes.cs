@@ -422,8 +422,11 @@ internal static class ValueTypes
         }
         HlslTreeNode[] operands = value is ShiftLeftOperation shift ? [shift.Value] : [.. value.Inputs];
         HlslTreeNode[] values = [.. operands.Where(operand => operand is not ConstantNode)];
+        // A literal's sign tells nothing to a bitwise operation or a product, which
+        // are the same bits either way (a hash's `x * 0x846ca68b`); to a sum it does.
         return values.Length != 0
-            && operands.OfType<ConstantNode>().All(constant => constant.IntegerValue is >= 0)
+            && operands.OfType<ConstantNode>().All(constant => constant.IntegerValue is >= 0
+                || constant.IntegerValue != null && value is not AddOperation)
             && values.All(operand => (operand is BitwiseAndOperation or BitwiseOrOperation or BitwiseXorOperation
                     or ShiftLeftOperation or AddOperation or MultiplyOperation
                     ? CombinesUnsigned(operand, depth + 1)
@@ -436,7 +439,8 @@ internal static class ValueTypes
     // A select of an unsigned value or a literal no sign distinguishes: `c ? t1 : 0`.
     private static bool? SelectsUnsigned(MoveConditionalOperation select)
     {
-        HlslTreeNode[] arms = [select.Source1, select.Source2];
+        HlslTreeNode[] arms = [.. new[] { select.Source1, select.Source2 }
+            .Select(arm => arm is MoveOperation move ? move.Value : arm)];
         HlslTreeNode[] values = [.. arms.Where(arm => arm is not ConstantNode)];
         return values.Length != 0
             && arms.OfType<ConstantNode>().All(constant => constant.Value >= 0)

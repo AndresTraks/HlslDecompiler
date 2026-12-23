@@ -9020,19 +9020,20 @@ public class HlslAstWriter : HlslWriter
     }
 
     /// <summary>
-    /// A load's lane written as it is, named with the load's other lanes, is the
-    /// variable's lane in its statement.
+    /// A lane written as it is, named with its instruction's other lanes (a load's,
+    /// or a select's whose lane is read again), is the variable's lane in its
+    /// statement.
     /// </summary>
     private static void ReadNamedRootLoads(List<HlslTreeNode[]> named, IList<HlslTreeNode[]> registerGroups,
         HashSet<HlslTreeNode> roots)
     {
         foreach (TempAssignmentNode assignment in named.SelectMany(group => group).OfType<TempAssignmentNode>())
         {
-            if (assignment.Value is not LoadStructuredNode lane || !roots.Remove(lane))
+            if (assignment.Value is not (LoadStructuredNode or Operation) || !roots.Remove(assignment.Value))
             {
                 continue;
             }
-            ReplaceRoot(registerGroups, lane, assignment.TempVariable);
+            ReplaceRoot(registerGroups, assignment.Value, assignment.TempVariable);
         }
     }
 
@@ -9104,7 +9105,10 @@ public class HlslAstWriter : HlslWriter
                         // A load's lane the statement writes as it is goes in too, and
                         // the statement reads the name (`float4(lerp(t1.xyz, ...),
                         // t1.w)`), not a second load of the element for `.w`.
-                        && (!roots.Contains(other) || other is LoadStructuredNode)
+                        && (!roots.Contains(other) || other is LoadStructuredNode
+                            // Written as it is and read again (`o.w = t0.w` beside
+                            // `t0.w >= limit`): the name is read both times.
+                            || other.Outputs.Any(reachable.Contains))
                         && !widened.Any(node => Lane(node).SourceComponent == Lane(other).SourceComponent))
                     {
                         widened.Add(other);

@@ -3025,7 +3025,7 @@ public class HlslAstWriter : HlslWriter
     {
         var compiled = new List<(HlslTreeNode[] Nodes, string Text)>();
         List<HlslTreeNode[]> assignments = TempAssignmentOrder.Sort(
-            HoistSharedSubexpressions(roots));
+            InChannelOrder(HoistSharedSubexpressions(roots)));
         foreach (HlslTreeNode[] assignment in assignments)
         {
             MarkPartialPrecision(assignment);
@@ -3174,7 +3174,7 @@ public class HlslAstWriter : HlslWriter
         NameSiblingLanes(registerGroups);
 
         // After reducing: naming hides a subexpression from the templates.
-        groups.AddRange(HoistSharedSubexpressions(registerGroups, atTopLevel));
+        groups.AddRange(InChannelOrder(HoistSharedSubexpressions(registerGroups, atTopLevel)));
         // After hoisting, which folds aliases a lane may read.
         for (int g = 0; g < registerGroups.Count; g++)
         {
@@ -3271,19 +3271,22 @@ public class HlslAstWriter : HlslWriter
     /// reads (`mul r1.xyzw, r0.xwyz, v1.xwyz`) is laid out as it reads them, so it
     /// and its readers lose the swizzle: `float4 t1 = t0 * i.color;` returned as
     /// `t1`, not `t0.xwyz * i.color.xwyz` returned as `t1.xzwy`. Its lanes are
-    /// renumbered, which every reader of the variable reads.
+    /// renumbered, which every reader of the variable reads. A texture read is
+    /// laid out by the channels it reads: `gather4 r0, v0, t0.wxyz, s0.x` is
+    /// `tex.Gather(s, uv)`, read by `dot(t0, 0.25)`, not `.wxyz` undone as `t0.yzwx`.
     /// </summary>
-    private HlslTreeNode[] InLanesRead(HlslTreeNode[] group)
+    private HlslTreeNode[] InLanesRead(HlslTreeNode[] group, bool hoisted = false)
     {
         if (group.Length < 2
             || !group.All(node => node is TempAssignmentNode assignment
-                && assignment.Value is Operation
+                && assignment.Value is Operation or TextureLoadOutputNode
                 && assignment.Value.SourceInstruction != 0
                 && HlslTreeNode.IsSameInstruction(assignment.Value, ((TempAssignmentNode)group[0]).Value)
                 && (assignment.TempVariable.VariableSize ?? group.Length) == group.Length
                 && assignment.TempVariable.WritingInstructions.Count == 1
                 && !assignment.TempVariable.Outputs.Any(reader => reader is PhiNode)
-                && ReferenceEquals(SingleAssignedValue(assignment.TempVariable), assignment.Value)))
+                // A name hoisted for a statement is assigned there alone.
+                && (hoisted || ReferenceEquals(SingleAssignedValue(assignment.TempVariable), assignment.Value))))
         {
             return group;
         }
@@ -3293,7 +3296,7 @@ public class HlslAstWriter : HlslWriter
         bool numbered = assignments.All(assignment => assignment.TempVariable.DeclarationIndex != null);
         if (!numbered && assignments.Any(assignment => assignment.TempVariable.DeclarationIndex != null)
             || numbered && assignments.Select(assignment => assignment.TempVariable.ComponentIndex).Distinct().Count() != group.Length
-            || LanesRead([.. assignments.Select(assignment => assignment.Value)]) is not int?[] lanes
+            || (Channels(assignments) ?? LanesRead([.. assignments.Select(assignment => assignment.Value)])) is not int?[] lanes
             || lanes.Any(lane => lane is not int read || read >= group.Length)
             || lanes.Distinct().Count() != group.Length
             || lanes.Select((lane, i) => lane == (numbered ? assignments[i].TempVariable.ComponentIndex : i)).All(same => same))
@@ -3309,6 +3312,30 @@ public class HlslAstWriter : HlslWriter
         }
         return [.. assignments.Select((assignment, i) => (assignment, lanes[i].Value))
             .OrderBy(pair => pair.Value).Select(pair => (HlslTreeNode)pair.assignment)];
+    }
+
+    // Texture reads named for a statement, laid out by their channels as
+    // InLanesRead lays out a register's.
+    private List<HlslTreeNode[]> InChannelOrder(List<HlslTreeNode[]> named)
+    {
+        return [.. named.Select(group => group.All(node => node is TempAssignmentNode { Value: TextureLoadOutputNode })
+            ? InLanesRead(group, hoisted: true)
+            : group)];
+    }
+
+    // The channel each lane of a whole texture read reads, where they are all of
+    // its channels; else null.
+    private static int?[] Channels(TempAssignmentNode[] assignments)
+    {
+        if (!assignments.All(assignment => assignment.Value is TextureLoadOutputNode { Texture: RegisterInputNode }))
+        {
+            return null;
+        }
+        int?[] channels = [.. assignments.Select(assignment =>
+            (int?)((TextureLoadOutputNode)assignment.Value).Texture.RegisterComponentKey.ComponentIndex)];
+        return channels.Distinct().Count() == channels.Length && channels.All(channel => channel < channels.Length)
+            ? channels
+            : null;
     }
 
     /// <summary>

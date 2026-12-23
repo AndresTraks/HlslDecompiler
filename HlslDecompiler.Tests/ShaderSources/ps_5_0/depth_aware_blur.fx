@@ -26,7 +26,7 @@ float4 main(PS_IN i) : SV_Target
 	float t2 = 2 * sigma * sigma;
 	float t3 = 0;
 	[loop]
-	for (int t4 = -radius; radius >= t4; t4++) {
+	for (int t4 = -radius; t4 <= radius; t4++) {
 		float2 t5 = float2((float)t4 * texelSize.x + i.texcoord.x, i.texcoord.y);
 		float t6 = depth.Sample(linearSampler, t5).x;
 		if (abs(t6 - t0) > 0.00999999978) {

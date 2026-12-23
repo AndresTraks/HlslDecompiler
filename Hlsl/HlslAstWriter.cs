@@ -2635,6 +2635,36 @@ public partial class HlslAstWriter : HlslWriter
             : new ComparisonNode(value, new ConstantNode(0), IfComparison.LT);
     }
 
+    /// <summary>
+    /// A loop condition with its counter on the left, `t2 <= taps`, not fxc's
+    /// operand order of its break, `taps >= t2`.
+    /// </summary>
+    private static HlslTreeNode CounterFirst(HlslTreeNode condition, TempVariableNode counter)
+    {
+        bool IsCounter(HlslTreeNode node) => node is TempVariableNode variable
+            && (ReferenceEquals(variable, counter)
+                || variable.DeclarationIndex != null && variable.DeclarationIndex == counter.DeclarationIndex
+                    && variable.ComponentIndex == counter.ComponentIndex);
+        if (condition is not ComparisonNode comparison || !IsCounter(comparison.Right) || IsCounter(comparison.Left))
+        {
+            return condition;
+        }
+        IfComparison mirrored = comparison.Comparison switch
+        {
+            IfComparison.LT => IfComparison.GT,
+            IfComparison.GT => IfComparison.LT,
+            IfComparison.LE => IfComparison.GE,
+            IfComparison.GE => IfComparison.LE,
+            _ => comparison.Comparison,
+        };
+        var flipped = new ComparisonNode(comparison.Right, comparison.Left, mirrored,
+            comparison.IsInteger, comparison.IsUnsigned) { IsBitsTest = comparison.IsBitsTest };
+        // Written, not part of the graph: its operands keep their readers.
+        comparison.Right.Outputs.Remove(flipped);
+        comparison.Left.Outputs.Remove(flipped);
+        return flipped;
+    }
+
     // The count fxc gives the rep it makes of a while loop.
     private const uint WhileRepeatCount = 255;
 
@@ -2652,7 +2682,8 @@ public partial class HlslAstWriter : HlslWriter
             // Through CompileAssignment so the header declares the counter only if
             // nothing above does; a second declaration shadows it (X3078).
             string initializer = CompileAssignment([Reduce(loop.Initializer)]).TrimEnd(';');
-            string condition = _compiler.CompilePredicate([Reduce(loop.ContinueCondition)]);
+            string condition = _compiler.CompilePredicate([CounterFirst(Reduce(loop.ContinueCondition),
+                loop.Initializer.TempVariable)]);
             string increment = _compiler.Compile(Reduce(loop.Increment)).TrimEnd(';');
             WriteLine($"for ({initializer}; {condition}; {increment}) {{");
         }

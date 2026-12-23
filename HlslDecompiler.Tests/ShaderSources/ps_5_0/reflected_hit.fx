@@ -24,7 +24,7 @@ float4 main(PS_IN i) : SV_Target
 	float3 t1 = reflect(t0, normalize(i.normal));
 	float t2 = (float)stepCount;
 	float4 t3 = 0;
-	for (int t4 = 1; stepCount >= t4; t4++) {
+	for (int t4 = 1; t4 <= stepCount; t4++) {
 		float3 t5 = t1 * ((float)t4 * maxDistance / t2) + i.texcoord1;
 		float t6 = mul(float4(t5, 1), viewProjection).w;
 		float2 t7 = float2(0.5, -0.5) * (mul(float4(t5, 1), (float4x2)viewProjection) / t6) + 0.5;

@@ -12,7 +12,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	if (sv_dispatchthreadid.x >= n) return;
 	uint t0 = inp[sv_dispatchthreadid.x];
-	int t1 = -1;
+	uint t1 = -1;
 	for (uint t2 = 0; t2 < 32; t2++) {
 		uint t3 = t2 * 4;
 		uint t4 = (t0 >> t2) & 15;
@@ -22,10 +22,10 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 				break;
 			}
 		}
-		if (t1 != -1) {
+		if (t1 != 0xffffffff) {
 			break;
 		}
 	}
-	if (t1 == -1) return;
+	if (t1 == 0xffffffff) return;
 	outp[sv_dispatchthreadid.x] = t1;
 }

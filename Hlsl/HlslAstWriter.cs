@@ -248,12 +248,56 @@ public class HlslAstWriter : HlslWriter
         _templateMatcher.TempResolver = resolver;
         ReduceAll(statements);
         resolver.RemoveUnreadAssignments(statements, _templateMatcher.Current);
+        TypeUnsignedByValues(statements);
 
         WriteColorIndexVariables(statements);
         _linkageReturnRegister = returnRegister;
         _topLevelStatements = [.. statements];
         WriteStatements(statements);
         _linkageReturnRegister = null;
+    }
+
+    /// <summary>
+    /// An int variable is a uint where every value it is assigned is one or a
+    /// literal, one negative, and no reader takes it signed: a search's `found = -1` and later
+    /// `found = j * 4 + k` of uint counters. Its first assignment, the literal,
+    /// typed it int.
+    /// </summary>
+    private static void TypeUnsignedByValues(IList<IStatement> statements)
+    {
+        var values = new Dictionary<TempVariableNode, List<HlslTreeNode>>(ReferenceEqualityComparer.Instance);
+        new StatementVisitor(statements).Visit(statement =>
+        {
+            foreach (TempAssignmentNode assignment in statement.Outputs.Values.OfType<TempAssignmentNode>())
+            {
+                TempVariableNode variable = assignment.TempVariable;
+                if (!values.TryGetValue(variable, out List<HlslTreeNode> assigned))
+                {
+                    values[variable] = assigned = [];
+                }
+                assigned.Add(assignment.Value);
+            }
+        });
+        foreach ((TempVariableNode variable, List<HlslTreeNode> assigned) in values)
+        {
+            if (!variable.IsInteger || variable.IsUnsigned || variable.IsBool || variable.IsBits
+                || variable.IsDouble || variable.VariableSize is > 1)
+            {
+                continue;
+            }
+            List<HlslTreeNode> computed = [.. assigned.Where(value => value is not ConstantNode)];
+            if (computed.Count != 0
+                && assigned.OfType<ConstantNode>().All(constant => constant.IntegerValue != null)
+                // The literal that typed it: a 0 says nothing, and lanes of one
+                // register retyped alike were joined into a vector.
+                && assigned.OfType<ConstantNode>().Any(constant => constant.IntegerValue < 0)
+                && computed.All(value => value is TempVariableNode { IsUnsigned: true }
+                    || value is not TempVariableNode && ValueTypes.IsUnsignedValue(value) == true)
+                && !ValueTypes.IsReadSigned(variable))
+            {
+                variable.IsUnsigned = true;
+            }
+        }
     }
 
     /// <summary>

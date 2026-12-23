@@ -142,6 +142,14 @@ internal static class ValueTypes
     }
 
     /// <summary>
+    /// Whether a reader of the value, through sign-neutral ones, takes it signed.
+    /// </summary>
+    internal static bool IsReadSigned(HlslTreeNode value)
+    {
+        return ConsumedAsUnsigned(value) == false;
+    }
+
+    /// <summary>
     /// Whether a value is used as a buffer address, hence unsigned. Weakest evidence,
     /// asked last: a value made signed (`(int)sv_position.x`) stays signed.
     /// </summary>

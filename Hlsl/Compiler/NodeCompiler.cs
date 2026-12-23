@@ -1862,7 +1862,7 @@ public sealed class NodeCompiler
     /// The bits an integer value can have set, as far as literal masks, shifts
     /// and inserts tell; all of them where nothing does.
     /// </summary>
-    private static int PossibleBits(HlslTreeNode node, int depth)
+    internal static int PossibleBits(HlslTreeNode node, int depth = 0)
     {
         if (depth > 8)
         {
@@ -1873,6 +1873,11 @@ public sealed class NodeCompiler
         {
             case ConstantNode { IntegerValue: int value }:
                 return value;
+            // Half bits fill the low 16; a count is at most 32.
+            case FloatToHalfOperation:
+                return 0xffff;
+            case BitCountOperation:
+                return 63;
             case BitwiseAndOperation:
                 return PossibleBits(node.Inputs[0], depth + 1) & PossibleBits(node.Inputs[1], depth + 1);
             case BitwiseOrOperation or BitwiseXorOperation:

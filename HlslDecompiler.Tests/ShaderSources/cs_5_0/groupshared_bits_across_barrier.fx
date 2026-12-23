@@ -25,5 +25,5 @@ void main(CS_IN i)
 	InterlockedMax(g0[i.sv_groupindex], t2);
 	GroupMemoryBarrierWithGroupSync();
 	int t3 = g0[i.sv_groupindex];
-	bounds[i.sv_dispatchthreadid.x] = 65536 * f32tof16(asfloat(t3)) + f32tof16(saturate(asfloat(~g1[t1]) - 0.00100000005));
+	bounds[i.sv_dispatchthreadid.x] = (f32tof16(asfloat(t3)) << 16) | f32tof16(saturate(asfloat(~g1[t1]) - 0.00100000005));
 }

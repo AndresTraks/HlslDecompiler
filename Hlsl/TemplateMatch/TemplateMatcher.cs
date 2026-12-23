@@ -226,6 +226,7 @@ public class TemplateMatcher
                 new SmoothStepTemplate(),
                 new StepTemplate(),
                 new FirstBitHighTemplate(),
+                new ShiftedFieldTemplate(),
                 new ConstantArraySelectTemplate(this),
                 new ShaderModel3LogicalMaskTemplate(),
                 new SelectTestedTemplate(this),

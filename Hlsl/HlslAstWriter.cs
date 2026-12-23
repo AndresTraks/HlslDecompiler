@@ -6934,13 +6934,39 @@ public class HlslAstWriter : HlslWriter
                     continue;
                 }
                 List<string> writes = [.. recording.Where(r => IsWrittenAs(r.Nodes, nodes)).Select(r => r.Text)];
-                if (writes.Count > 1 && (writes.Count - 1) * writes.Min(written => written.Length) >= RepeatedTextBudget)
+                if (writes.Count > 1 && ((writes.Count - 1) * writes.Min(written => written.Length) >= RepeatedTextBudget
+                    || writes.All(IsIntrinsicCall)))
                 {
                     return [nodes];
                 }
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// The whole text one intrinsic's call, `pow(t3, 1 / gamma)`: short, but
+    /// the value the source named, and returned beside a dot of it, it reads
+    /// as one name. Not a constructor, `float3(t2.xy + 0.5, 0)`.
+    /// </summary>
+    private static bool IsIntrinsicCall(string text)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(text, @"^[a-z][a-z0-9]*\(")
+            || System.Text.RegularExpressions.Regex.IsMatch(text, @"^(float|half|int|uint|bool|double|min\w*)\d*(x\d)?\("))
+        {
+            return false;
+        }
+        int depth = 0;
+        for (int i = text.IndexOf('('); i < text.Length; i++)
+        {
+            depth += text[i] == '(' ? 1 : text[i] == ')' ? -1 : 0;
+            if (depth == 0)
+            {
+                // `f(a) * g(b)` begins with a call, but is none.
+                return i == text.Length - 1;
+            }
+        }
+        return false;
     }
 
     /// <summary>

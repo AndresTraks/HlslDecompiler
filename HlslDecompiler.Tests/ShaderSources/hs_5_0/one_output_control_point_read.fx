@@ -35,7 +35,7 @@ HS_OUT main(InputPatch<HS_IN, 3> patch, uint sv_outputcontrolpointid : SV_Output
 {
 	HS_OUT o;
 
-	o.p = patch[sv_outputcontrolpointid].p + patch[sv_outputcontrolpointid].p;
+	o.p = 2 * patch[sv_outputcontrolpointid].p;
 
 	return o;
 }

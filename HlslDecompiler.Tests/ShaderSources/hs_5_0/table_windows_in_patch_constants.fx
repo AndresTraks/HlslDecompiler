@@ -53,5 +53,5 @@ HS_CONST constants(InputPatch<HS_IN, 4> patch)
 [patchconstantfunc("constants")]
 float3 main(InputPatch<HS_IN, 4> patch, uint sv_outputcontrolpointid : SV_OutputControlPointID) : POSITION
 {
-	return patch[sv_outputcontrolpointid].position + patch[sv_outputcontrolpointid].position;
+	return 2 * patch[sv_outputcontrolpointid].position;
 }

@@ -2147,6 +2147,9 @@ public sealed class NodeCompiler
     }
 
     // Whether the text is in one pair of brackets from end to end.
+    // Text a product can take as it is: a name, a call, a bracketed expression.
+    private static bool IsBareOperand(string text) => !text.Contains(' ') || IsBracketed(text) || IsOneCall(text);
+
     private static bool IsBracketed(string text)
     {
         if (text.Length < 2 || text[0] != '(' || text[^1] != ')')
@@ -3742,6 +3745,13 @@ public sealed class NodeCompiler
                     if (!IsSum(addend2.First()) && IsNegatedProduct(right))
                     {
                         return $"{leftText} - {right[1..]}";
+                    }
+                    // `2 * x` for fxc's `add r0, x, x`: a value added to itself is doubled.
+                    if (!integerAdd && leftText == right
+                        && components.All(sum => ReferenceEquals(sum.Inputs[0], sum.Inputs[1])
+                            || NodeGrouper.AreNodesEquivalent(sum.Inputs[0], sum.Inputs[1])))
+                    {
+                        return IsBareOperand(right) ? $"2 * {right}" : $"2 * ({right})";
                     }
                     return string.Format("{0} + {1}",
                         leftText,

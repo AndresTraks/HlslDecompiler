@@ -10,5 +10,5 @@ RWStructuredBuffer<float4> o : register(u0);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	int t0 = (int)sv_dispatchthreadid.x < mode ? 3 : 1;
-	o[sv_dispatchthreadid.x] = arr[t0] + arr[t0];
+	o[sv_dispatchthreadid.x] = 2 * arr[t0];
 }

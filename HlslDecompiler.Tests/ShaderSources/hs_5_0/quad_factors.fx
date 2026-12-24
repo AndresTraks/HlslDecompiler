@@ -46,7 +46,7 @@ HS_OUT main(InputPatch<HS_IN, 4> patch, uint sv_outputcontrolpointid : SV_Output
 {
 	HS_OUT o;
 
-	o.position = patch[sv_outputcontrolpointid].position + patch[sv_outputcontrolpointid].position;
+	o.position = 2 * patch[sv_outputcontrolpointid].position;
 	o.texcoord = patch[sv_outputcontrolpointid].texcoord;
 
 	return o;

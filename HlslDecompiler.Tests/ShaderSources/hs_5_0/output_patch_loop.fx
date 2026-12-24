@@ -44,7 +44,7 @@ HS_OUT main(InputPatch<HS_IN, 3> patch, uint sv_outputcontrolpointid : SV_Output
 {
 	HS_OUT o;
 
-	o.position = patch[sv_outputcontrolpointid].position + patch[sv_outputcontrolpointid].position;
+	o.position = 2 * patch[sv_outputcontrolpointid].position;
 	o.weight = (float)sv_outputcontrolpointid + patch[sv_outputcontrolpointid].position.z;
 
 	return o;

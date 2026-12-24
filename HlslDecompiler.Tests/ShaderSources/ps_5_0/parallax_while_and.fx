@@ -18,7 +18,7 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
-	float t0 = height.SampleLevel(s, i.texcoord, 0).x;
+	float t0 = height.SampleLevel(s, i.texcoord, 0);
 	float t1 = 0;
 	float2 t2 = i.texcoord;
 	float3 t3 = normalize(i.view);
@@ -28,9 +28,9 @@ float4 main(PS_IN i) : SV_Target
 	while (t1 < 1 && t1 < t0) {
 		t2 -= t6;
 		t1 += t5;
-		t0 = height.SampleLevel(s, t2, 0).x;
+		t0 = height.SampleLevel(s, t2, 0);
 	}
-	float t7 = height.SampleLevel(s, t2 + t6, 0).x;
+	float t7 = height.SampleLevel(s, t2 + t6, 0);
 	float t8 = (t0 - t1) / (t0 - t1 - (t7 - t1 + t5));
 	return albedo.Sample(s, t6 * t8 + t2);
 }

@@ -26,16 +26,16 @@ float4 main(PS_IN i) : SV_Target
 	float t5 = -0.5 * t2.y + 0.5;
 	float t6 = t5 - bias.w;
 	for (int t7 = -1; t7 <= 1; t7++) {
-		float t8 = shadowMap.SampleCmpLevelZero(shadowSamp, float2((float)t7 * bias.z + t4, t6), t3).x;
+		float t8 = shadowMap.SampleCmpLevelZero(shadowSamp, float2((float)t7 * bias.z + t4, t6), t3);
 		t0 += t8;
 	}
 	for (int t9 = -1; t9 <= 1; t9++) {
-		float t10 = shadowMap.SampleCmpLevelZero(shadowSamp, float2((float)t9 * bias.z + t4, t5), t3).x;
+		float t10 = shadowMap.SampleCmpLevelZero(shadowSamp, float2((float)t9 * bias.z + t4, t5), t3);
 		t0 += t10;
 	}
 	float t11 = t5 + bias.w;
 	for (int t12 = -1; t12 <= 1; t12++) {
-		float t13 = shadowMap.SampleCmpLevelZero(shadowSamp, float2((float)t12 * bias.z + t4, t11), t3).x;
+		float t13 = shadowMap.SampleCmpLevelZero(shadowSamp, float2((float)t12 * bias.z + t4, t11), t3);
 		t0 += t13;
 	}
 	float4 t14 = albedo.Sample(samp, i.texcoord1);

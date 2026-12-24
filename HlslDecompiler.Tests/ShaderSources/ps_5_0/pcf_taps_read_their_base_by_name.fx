@@ -14,9 +14,9 @@ float main(float3 texcoord : TEXCOORD) : SV_Target
 	float3 t1 = t0.xyz / t0.w;
 	float2 t2 = float2(0.5, -0.5) * t1.xy + 0.5;
 	float t3 = t1.z - bias;
-	float t4 = sm.SampleCmpLevelZero(cmp, t2 + float2(1, 0) * texel.xy, t3).x;
-	float t5 = sm.SampleCmpLevelZero(cmp, t2 + float2(0, 1) * texel.xy, t3).x;
-	float t6 = sm.SampleCmpLevelZero(cmp, t2 + texel, t3).x;
-	float t7 = sm.SampleCmpLevelZero(cmp, t2, t3).x;
+	float t4 = sm.SampleCmpLevelZero(cmp, t2 + float2(1, 0) * texel.xy, t3);
+	float t5 = sm.SampleCmpLevelZero(cmp, t2 + float2(0, 1) * texel.xy, t3);
+	float t6 = sm.SampleCmpLevelZero(cmp, t2 + texel, t3);
+	float t7 = sm.SampleCmpLevelZero(cmp, t2, t3);
 	return 0.25 * (t4 + t7 + t5 + t6);
 }

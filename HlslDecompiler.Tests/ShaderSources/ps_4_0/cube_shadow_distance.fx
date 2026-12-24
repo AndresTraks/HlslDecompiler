@@ -29,6 +29,6 @@ float4 main(PS_IN i) : SV_Target
 	float t5 = 1 - saturate(t4);
 	float t6 = t5 * t5;
 	float3 t7 = diffuseTex.Sample(lin, i.texcoord1).xyz;
-	float t8 = shadowCube.SampleCmpLevelZero(cmp, -t2, t4 - bias).x;
+	float t8 = shadowCube.SampleCmpLevelZero(cmp, -t2, t4 - bias);
 	return float4(t7 * lightColor * t3 * t8 * t6, 1);
 }

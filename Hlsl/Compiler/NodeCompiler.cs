@@ -5760,6 +5760,20 @@ public sealed class NodeCompiler
             var textureDefinition = _registers.ResourceDefinitions
                 .Where(d => d.ShaderInputType == D3DShaderInputType.Texture)
                 .FirstOrDefault(d => d.BindPoint == textureLoad.Texture.RegisterComponentKey.RegisterKey.Number);
+            // A sample is as wide as its view, and a comparison one wide: `shadow.SampleCmp(...)`,
+            // not `.x` after it. A gather returns four whatever the view.
+            if (textureDefinition != null && textureLoad.Texture != null
+                && !textureLoad.Controls.HasFlag(TextureLoadControls.CalculateLod)
+                && !textureLoad.Controls.HasFlag(TextureLoadControls.Gather)
+                && (textureLoad.Controls.HasFlag(TextureLoadControls.Compare) ? 1 : textureDefinition.ReturnComponents)
+                    is int sampleWidth and >= 1 and < 4)
+            {
+                IHasComponentIndex[] lanes = [.. components.Select(c => (IHasComponentIndex)((TextureLoadOutputNode)c).Texture)];
+                if (lanes.All(lane => lane.ComponentIndex < sampleWidth))
+                {
+                    swizzle = GetAstSourceSwizzleName(lanes, sampleWidth, promoteToVectorSize);
+                }
+            }
             if (textureDefinition != null)
             {
                 var samplerDefinition = _registers.ResourceDefinitions

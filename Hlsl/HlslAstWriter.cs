@@ -9410,8 +9410,10 @@ public partial class HlslAstWriter : HlslWriter
         // Bits are a float's, never uint.
         // Or a bitwise operation whose text is uint already, of a declared uint input
         // (`uint t0 = id.x & 255;`), that no reader takes signed.
-        bool isUnsigned = isInteger && !isBits
-            && nodes.All(node => ValueTypes.IsUnsignedValue(node) ?? IsUnsignedBitwiseText(node));
+        // A raw buffer's Load returns uint, its bits or not, unless read signed.
+        bool isRawLoad = nodes.All(node => node is LoadStructuredNode { IsRaw: true, IsGroupShared: false });
+        bool isUnsigned = isInteger && (!isBits || isRawLoad)
+            && nodes.All(node => ValueTypes.IsUnsignedValue(node) ?? (isRawLoad || IsUnsignedBitwiseText(node)));
         // A condition only conditions read (as HoldsOnlyACondition in the finalizer).
         bool isBool = nodes.All(node => node is ComparisonNode or LogicalAndOperation or LogicalOrOperation
                 or GreaterEqualOperation

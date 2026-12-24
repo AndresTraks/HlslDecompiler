@@ -24,9 +24,9 @@ float4 main(PS_IN i) : SV_Target
 	float2 t4 = t3.xy / t3.w;
 	float2 t5 = float2(0.5, -0.5) * t4 + 0.5;
 	float t6 = t3.z / t3.w - ((1 - saturate(i.normal.y)) * shadowParameters.x + shadowParameters.y);
-	float t7 = cascades.SampleCmpLevelZero(shadowSampler, float3(t5.x + shadowParameters.z, t5.y, (float)t2), t6).x;
-	float t8 = cascades.SampleCmpLevelZero(shadowSampler, float3(t5, (float)t2), t6).x;
-	float t9 = cascades.SampleCmpLevelZero(shadowSampler, float3(t5.x - shadowParameters.z, t5.y, (float)t2), t6).x;
+	float t7 = cascades.SampleCmpLevelZero(shadowSampler, float3(t5.x + shadowParameters.z, t5.y, (float)t2), t6);
+	float t8 = cascades.SampleCmpLevelZero(shadowSampler, float3(t5, (float)t2), t6);
+	float t9 = cascades.SampleCmpLevelZero(shadowSampler, float3(t5.x - shadowParameters.z, t5.y, (float)t2), t6);
 	float t10 = saturate(i.normal.y) * (t7 + t8 + t9);
 	return 0.333333343 * t10;
 }

@@ -20,10 +20,10 @@ struct PS_IN
 
 float main(PS_IN i) : SV_Target
 {
-	float t0 = depthTex.SampleLevel(pointClamp, i.texcoord, 0).x;
+	float t0 = depthTex.SampleLevel(pointClamp, i.texcoord, 0);
 	float4 t1 = mul(float4(float2(2, -2) * i.texcoord + float2(-1, 1), t0, 1), invProj);
 	float3 t2 = t1.xyz / t1.w;
-	float2 t3 = noiseTex.SampleLevel(pointClamp, i.texcoord * noiseScale, 0).xy;
+	float2 t3 = noiseTex.SampleLevel(pointClamp, i.texcoord * noiseScale, 0);
 	float3 t4 = normalTex.SampleLevel(pointClamp, i.texcoord, 0).xyz;
 	float3 t5 = normalize(2 * t4 - 1);
 	float3 t6 = normalize(float3(t3 - dot(t3, t5.xy) * t5.xy, -t5.z * dot(t3, t5.xy)));
@@ -35,7 +35,7 @@ float main(PS_IN i) : SV_Target
 		float t10 = mul(float4(t9, 1), proj).w;
 		float2 t11 = float2(0.5, -0.5) * (mul(float4(t9, 1), (float4x2)proj) / t10) + 0.5;
 		float2 t12 = float2(2, -2) * t11 + float2(-1, 1);
-		float t13 = depthTex.SampleLevel(pointClamp, t11, 0).x;
+		float t13 = depthTex.SampleLevel(pointClamp, t11, 0);
 		float2 t14 = mul(float4(t12, t13, 1), invProj).zw;
 		float t15 = t14.x / t14.y;
 		t8 += smoothstep(0, 1, radius / abs(t2.z - t15)) * step(t15, t9.z - 0.0250000004);

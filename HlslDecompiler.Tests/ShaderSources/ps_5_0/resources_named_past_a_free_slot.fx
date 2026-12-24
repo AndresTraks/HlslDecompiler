@@ -8,5 +8,5 @@ Texture2D<float> d : register(t6);
 
 float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
-	return a.Sample(s, texcoord).x * b.Sample(p, texcoord) + c.Sample(q, texcoord).x - d.Sample(s, 2 * texcoord).x;
+	return a.Sample(s, texcoord) * b.Sample(p, texcoord) + c.Sample(q, texcoord) - d.Sample(s, 2 * texcoord);
 }

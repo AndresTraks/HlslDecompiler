@@ -19,7 +19,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	float3 t1 = 0;
 	float t2 = 1;
 	for (uint t3 = 0; t3 < 16; t3++) {
-		float t4 = noise.SampleLevel(linearSampler, 0.100000001 * ((float)t3 * stepSize * t0 + cameraPos), 0).x;
+		float t4 = noise.SampleLevel(linearSampler, 0.100000001 * ((float)t3 * stepSize * t0 + cameraPos), 0);
 		float t5 = saturate(t4) * density;
 		t1 += t5 * fogColour * t2 * stepSize;
 		t2 *= exp(-t5 * stepSize);

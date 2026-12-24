@@ -32,7 +32,7 @@ float4 main(PS_IN i) : SV_Target
 	float4 t2 = mul(float4(i.world, 1), cascadeTransforms[t0]);
 	float3 t3 = t2.xyz / t2.w;
 	float4 t4 = albedo.Sample(linearSampler, i.texcoord);
-	float t5 = shadowMaps.SampleCmpLevelZero(shadowSampler, float3(float2(0.5, -0.5) * t3.xy + 0.5, (float)t0), t3.z - shadowBias).x;
+	float t5 = shadowMaps.SampleCmpLevelZero(shadowSampler, float3(float2(0.5, -0.5) * t3.xy + 0.5, (float)t0), t3.z - shadowBias);
 	float t6 = t5 * saturate(dot(normalize(i.normal), -lightDirection)) + 0.100000001;
 	return t4 * t6;
 }

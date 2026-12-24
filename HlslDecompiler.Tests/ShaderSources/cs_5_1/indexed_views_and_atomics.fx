@@ -17,7 +17,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	uint2 t0;
 	textures[t].GetDimensions(t0.x, t0.y);
-	int t1 = raws[b].Load(sv_dispatchthreadid.x * 4);
+	uint t1 = raws[b].Load(sv_dispatchthreadid.x * 4);
 	float4 t2 = textures[t + 1].Gather(samplers[s], (float2)uint2(sv_dispatchthreadid.x % t0.x, sv_dispatchthreadid.x / t0.x) / (float2)t0);
 	results[c][sv_dispatchthreadid.x] = asfloat(t1) * t2;
 	counters[c & 1].InterlockedAdd(0, 1);

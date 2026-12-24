@@ -32,7 +32,7 @@ float4 main(PS_IN i) : SV_Target
 			break;
 		}
 		float t8 = mul(float4(t5, 1), viewProjection).z / t6;
-		float t9 = depthBuffer.SampleLevel(linearSampler, t7, 0).x;
+		float t9 = depthBuffer.SampleLevel(linearSampler, t7, 0);
 		if (t8 - t9 < thickness && t9 < t8) {
 			t3 = float4(sceneColour.SampleLevel(linearSampler, t7, 0).xyz, 1);
 			break;

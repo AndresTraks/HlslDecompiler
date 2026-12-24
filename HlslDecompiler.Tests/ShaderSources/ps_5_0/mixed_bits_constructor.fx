@@ -12,5 +12,5 @@ float4 main(PS_IN i) : SV_Target
 {
 	int2 t0 = (int2)i.sv_position.xy;
 	uint2 t1 = stencil.Load(int3(t0, 0));
-	return float4(depth.SampleCmpLevelZero(cmp, i.uv, asfloat(t1.y)).x, (float)(t1.x & 255), asfloat(t1.x >> 8), 1);
+	return float4(depth.SampleCmpLevelZero(cmp, i.uv, asfloat(t1.y)), (float)(t1.x & 255), asfloat(t1.x >> 8), 1);
 }

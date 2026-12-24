@@ -39,10 +39,10 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	float2 t11 = float2(22.5, 0);
 	float2 t12 = float2(22.5, 0);
 	for (uint t13 = 0; t13 < 7; t13++) {
-		float t14 = Luma.SampleLevel(S, float2(t9.x * Step.x, icb[t13].x * Step.y + t9.y * Step.y), 0).x;
+		float t14 = Luma.SampleLevel(S, float2(t9.x * Step.x, icb[t13].x * Step.y + t9.y * Step.y), 0);
 		float t15 = -0.5 * t10 + t14;
 		bool t16 = abs(t15) >= t7 && icb[t13].x < t12.x;
-		float t17 = Luma.SampleLevel(S, float2(t9.x * Step.x, t9.y * Step.y - icb[t13].x * Step.y), 0).x;
+		float t17 = Luma.SampleLevel(S, float2(t9.x * Step.x, t9.y * Step.y - icb[t13].x * Step.y), 0);
 		float t18 = -0.5 * t10 + t17;
 		bool t19 = abs(t18) >= t7 && icb[t13].x < t11.x;
 		t11 = t19 ? float2(icb[t13].x, asfloat(t6 == (float)sign(t18) ? -1 : 0)) : t11;

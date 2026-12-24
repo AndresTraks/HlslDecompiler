@@ -30,10 +30,10 @@ float4 main(PS_IN i) : SV_Target
 	float3 t3 = normalize(i.normal);
 	float3 t4 = normalize(i.texcoord);
 	float t5 = saturate(dot(t3, t4));
-	float2 t6 = brdfLut.Sample(trilinear, float2(t5, i.texcoord1)).xy;
+	float2 t6 = brdfLut.Sample(trilinear, float2(t5, i.texcoord1));
 	float t7 = t6.x + t6.y;
 	float3 t8 = environment.SampleLevel(trilinear, reflect(-t4, t3), 6 * i.texcoord1).xyz;
 	float3 t9 = environment.SampleLevel(trilinear, t3, 6).xyz;
-	float t10 = shadowMaps.SampleCmpLevelZero(shadowSampler, float3(float2(0.5, -0.5) * t2.xy + 0.5, (float)t0), t2.z - shadowBias).x;
+	float t10 = shadowMaps.SampleCmpLevelZero(shadowSampler, float3(float2(0.5, -0.5) * t2.xy + 0.5, (float)t0), t2.z - shadowBias);
 	return float4(pow(1 - exp(-(t7 * t8 + t9) * lightColor * t10 * exposure), 0.454545468), 1);
 }

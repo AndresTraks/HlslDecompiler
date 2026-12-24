@@ -31,7 +31,7 @@ float4 main(PS_IN i) : SV_Target
 	float t6 = 0;
 	[unroll]
 	for (int i_ = 0; i_ < 4; i_++) {
-		t6 += sm.SampleCmpLevelZero(cmp, float3(poisson[i_] * texel + t2.xy, t3), t4).x;
+		t6 += sm.SampleCmpLevelZero(cmp, float3(poisson[i_] * texel + t2.xy, t3), t4);
 	}
 	float t7 = 0.25 * t6;
 	if (t1 < 3 && t5 < 1) {
@@ -41,7 +41,7 @@ float4 main(PS_IN i) : SV_Target
 		float t11 = 0;
 		[unroll]
 		for (int j = 0; j < 4; j++) {
-			t11 += sm.SampleCmpLevelZero(cmp, float3(poisson[j] * texel + t8.xy, t9), t10).x;
+			t11 += sm.SampleCmpLevelZero(cmp, float3(poisson[j] * texel + t8.xy, t9), t10);
 		}
 		t7 = lerp(0.25 * t11, 0.25 * t6, t5);
 	}

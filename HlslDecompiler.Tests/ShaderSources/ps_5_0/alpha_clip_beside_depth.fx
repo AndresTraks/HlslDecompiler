@@ -29,7 +29,7 @@ PS_OUT main(PS_IN i)
 	float t1 = t0.w - alphaRef;
 	o.sv_target = t0;
 	clip(t1);
-	float t2 = depthTex.Sample(s, i.texcoord).x;
+	float t2 = depthTex.Sample(s, i.texcoord);
 	o.sv_depth = farZ * nearZ / (farZ - (farZ - nearZ) * t2) / farZ;
 
 	return o;

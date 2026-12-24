@@ -5174,6 +5174,18 @@ public sealed class NodeCompiler
                         : new MultiplyOperation(multiply.Inputs[0], factor.Value);
                 }
             }
+            // A negative literal factor: `t2 -= 0.0625 * t1`, the step fxc folded.
+            for (int i = 0; i < 2; i++)
+            {
+                if (multiply.Inputs[i] is ConstantNode { IntegerValue: null, Value: < 0 } constant
+                    && multiply.Inputs[1 - i] is not ConstantNode)
+                {
+                    var positive = new ConstantNode(-constant.Value);
+                    return i == 0
+                        ? new MultiplyOperation(positive, multiply.Inputs[1])
+                        : new MultiplyOperation(multiply.Inputs[0], positive);
+                }
+            }
         }
         return null;
     }

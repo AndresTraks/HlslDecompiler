@@ -81,6 +81,7 @@ public class MatrixMultiplyOutputNode : HlslTreeNode, IHasComponentIndex
         MemberPath = _matrix.MemberPath,
         MatrixTypeInfo = _matrix.MatrixTypeInfo,
         BlendNode = _blendAt < 0 ? null : Inputs[_blendAt],
+        MatrixRead = _matrix.MatrixRead,
     };
 
     public override string ToString()

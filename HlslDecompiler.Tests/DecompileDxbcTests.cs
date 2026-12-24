@@ -851,6 +851,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_1", "picked_append_consume_counters")]
     [TestCase("cs_5_1", "constant_buffer_array_instances")]
     [TestCase("vs_5_1", "bones_from_constant_buffer_array")]
+    [TestCase("gs_5_1", "cube_faces_from_constant_buffer_array")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

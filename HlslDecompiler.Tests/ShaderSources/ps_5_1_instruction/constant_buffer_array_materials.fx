@@ -16,10 +16,7 @@ cbuffer Frame : register(b0)
 	uint pick;
 };
 
-cbuffer sun : register(b1)
-{
-	Light sun;
-};
+ConstantBuffer<Light> sun : register(b1);
 
 ConstantBuffer<Material> materials[4] : register(b0, space1);
 

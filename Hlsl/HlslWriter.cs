@@ -865,6 +865,18 @@ public abstract class HlslWriter
                     }
                     continue;
                 }
+                // A 5.1 buffer holding one struct of its own name is a ConstantBuffer<T>;
+                // fxc compiles the two spellings to the same code.
+                if (_shader.MajorVersion == 5 && _shader.MinorVersion == 1
+                    && buffer.Count() == 1
+                    && buffer.First() is { VariableOffset: 0, TypeInfo: { ParameterClass: ParameterClass.Struct, NumElements: <= 1 } } single
+                    && single.Name == buffer.Key)
+                {
+                    WriteLine($"ConstantBuffer<{compiler.TypeName(single.TypeInfo)}> {single.Name}"
+                        + $" : register(b{single.DeclaredRegisterIndex ?? single.RegisterIndex}{SpaceSuffix(single.Space)});");
+                    WriteLine();
+                    continue;
+                }
                 WriteLine($"cbuffer {buffer.Key} : register(b{buffer.First().DeclaredRegisterIndex ?? buffer.First().RegisterIndex}{SpaceSuffix(buffer.First().Space)})");
                 WriteLine("{");
                 indent = "\t";

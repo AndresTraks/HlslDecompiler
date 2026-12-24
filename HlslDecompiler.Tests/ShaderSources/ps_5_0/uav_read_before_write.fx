@@ -13,7 +13,7 @@ float4 main(PS_IN i) : SV_Target
 	b[i.idx] = 5;
 	int2 t1 = (uint2)i.sv_position.xy;
 	uint2 t2 = (uint)i.sv_position.y;
-	float t3 = rt[t1].x;
+	float t3 = rt[t1];
 	rt[t1] = 2;
 	uint t4 = i.idx + 1;
 	uint t5;

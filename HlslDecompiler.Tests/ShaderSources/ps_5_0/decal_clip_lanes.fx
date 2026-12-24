@@ -20,7 +20,7 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
-	float4 t0 = mul(float4(float2(2, -2) * i.texcoord + float2(-1, 1), depth.Load(int3((int2)i.sv_position.xy, 0)).x, 1), invViewProj);
+	float4 t0 = mul(float4(float2(2, -2) * i.texcoord + float2(-1, 1), depth.Load(int3((int2)i.sv_position.xy, 0)), 1), invViewProj);
 	float4 t1 = t0 / t0.w;
 	float2 t2 = mul(t1, decalInv).xz;
 	if (abs(mul(t1, decalInv).y) > 0.5 || abs(t2.x) > 0.5 || abs(t2.y) > 0.5) {

@@ -2679,8 +2679,9 @@ public partial class HlslAstWriter : HlslWriter
         {
             values = values[..width];
         }
-        string value = CompileStoredValue(values, typed?.IsIntegerReturnType);
-        WriteLine($"{destination}[{coordinate}] = {value};");
+        // `b[i] += v` for a read back of the element stored to.
+        WriteStore($"{destination}[{coordinate}]", values, v => CompileStoredValue(v, typed?.IsIntegerReturnType,
+            typed?.ResourceReturnType == D3DResourceReturnType.UInt));
     }
 
     /// <summary>

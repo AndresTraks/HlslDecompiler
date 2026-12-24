@@ -3,11 +3,11 @@ Buffer<float> values;
 
 float main(noperspective float4 sv_position : SV_Position) : SV_Target
 {
-	uint t0 = starts.Load((uint)sv_position.x).x;
+	uint t0 = starts.Load((uint)sv_position.x);
 	float t1 = 0;
 	while (t0 != 0) {
 		t0 >>= 1;
-		t1 += values.Load(t0).x;
+		t1 += values.Load(t0);
 	}
 	return t1;
 }

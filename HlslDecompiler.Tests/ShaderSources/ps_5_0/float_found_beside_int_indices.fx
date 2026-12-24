@@ -13,7 +13,7 @@ float4 main(float4 sv_position : SV_Position) : SV_Target
 	float t1 = 0;
 	for (int t2 = 0; t2 < n; t2++) {
 		for (int t3 = 0; t3 < m; t3++) {
-			float t4 = t.Load(int2(t2 * m + t3, 0)).x;
+			float t4 = t.Load(int2(t2 * m + t3, 0));
 			if (k < t4) {
 				t0 = int2(t2, t3);
 				t1 = t4;

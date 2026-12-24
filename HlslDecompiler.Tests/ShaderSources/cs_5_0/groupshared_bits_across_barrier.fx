@@ -15,7 +15,7 @@ struct CS_IN
 [numthreads(64, 1, 1)]
 void main(CS_IN i)
 {
-	float t0 = depth.Load(int3(i.sv_dispatchthreadid.xy, 0)).x;
+	float t0 = depth.Load(int3(i.sv_dispatchthreadid.xy, 0));
 	g0[i.sv_groupindex] = asuint(t0);
 	g1[i.sv_groupindex] = ~asint(min(t0, bias));
 	GroupMemoryBarrierWithGroupSync();

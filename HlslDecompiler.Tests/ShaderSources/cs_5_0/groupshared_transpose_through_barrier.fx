@@ -13,7 +13,7 @@ struct CS_IN
 [numthreads(16, 16, 1)]
 void main(CS_IN i)
 {
-	g0[i.sv_groupthreadid.y][i.sv_groupthreadid.x] = Src.Load(int3(i.sv_dispatchthreadid.xy, 0)).x;
+	g0[i.sv_groupthreadid.y][i.sv_groupthreadid.x] = Src.Load(int3(i.sv_dispatchthreadid.xy, 0));
 	GroupMemoryBarrierWithGroupSync();
 	Dst[16 * i.sv_groupid.yx + i.sv_groupthreadid.xy] = g0[i.sv_groupthreadid.x][i.sv_groupthreadid.y];
 }

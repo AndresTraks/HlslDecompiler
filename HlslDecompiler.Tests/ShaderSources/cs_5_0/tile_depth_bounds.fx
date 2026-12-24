@@ -18,7 +18,7 @@ void main(CS_IN i)
 		g1 = 0;
 	}
 	GroupMemoryBarrierWithGroupSync();
-	float t0 = depth.Load(int3(i.sv_groupthreadid.xy, 0)).x;
+	float t0 = depth.Load(int3(i.sv_groupthreadid.xy, 0));
 	InterlockedMin(g0, asuint(t0));
 	InterlockedMax(g1, asuint(t0));
 	GroupMemoryBarrierWithGroupSync();

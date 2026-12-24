@@ -11,7 +11,7 @@ float4 main(noperspective float4 sv_position : SV_Position) : SV_Target
 	float t0 = sv_position.x;
 	int t1 = 0;
 	while (true) {
-		t0 = 0.5 * t0 + t.Load(int2(t1, 0)).x;
+		t0 = 0.5 * t0 + t.Load(int2(t1, 0));
 		t1++;
 		if (t0 < k) {
 			break;

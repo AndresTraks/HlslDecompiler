@@ -25,17 +25,17 @@ RWTexture2D<float3> Out : register(u0);
 [numthreads(64, 1, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
-	uint t0 = Work.Load(sv_dispatchthreadid.x).x;
+	uint t0 = Work.Load(sv_dispatchthreadid.x);
 	uint2 t1 = (t0 >> uint2(8, 20)) & 4095;
-	float t2 = Luma.Load(int3(t1, 0)).x;
-	float t3 = Luma.Load(int3(t1.x + ((t0 << 1) & 2) - 1, t1.y, 0)).x;
-	float t4 = t3 - t2;
-	float2 t5 = (float2)t1;
-	float t6 = (float)sign(t4);
-	float t7 = 0.25 * abs(t4);
+	float t2 = Luma.Load(int3(t1, 0));
+	float2 t3 = (float2)t1;
+	float t4 = Luma.Load(int3(t1.x + ((t0 << 1) & 2) - 1, t1.y, 0));
+	float t5 = t4 - t2;
+	float t6 = (float)sign(t5);
+	float t7 = 0.25 * abs(t5);
 	float t8 = 0.00196850393 * (float)(t0 & 254);
-	float2 t9 = t5 + float2((float)(t0 & 1), 0.5);
-	float t10 = t2 + t3;
+	float2 t9 = t3 + float2((float)(t0 & 1), 0.5);
+	float t10 = t2 + t4;
 	float2 t11 = float2(22.5, 0);
 	float2 t12 = float2(22.5, 0);
 	for (uint t13 = 0; t13 < 7; t13++) {
@@ -50,6 +50,6 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	}
 	float t20 = max(t8, asfloat(asint(0.5 - min(t11.x, t12.x) / (t11.x + t12.x)) & asint(t11.x < t12.x ? t11.y : t12.y)));
 	if (t20 > 0.00999999978) {
-		Out[t1] = lerp(Src.Load(int3(t1, 0)).xyz, Queue.Load(sv_dispatchthreadid.x).xyz, t20);
+		Out[t1] = lerp(Src.Load(int3(t1, 0)), Queue.Load(sv_dispatchthreadid.x), t20);
 	}
 }

@@ -34,7 +34,7 @@ void main(CS_IN i)
 		g1 = 0;
 	}
 	GroupMemoryBarrierWithGroupSync();
-	float3 t0 = float3(2 * ((float2)i.sv_dispatchthreadid.xy + 0.5) * invScreen - 1, depth.Load(int3(i.sv_dispatchthreadid.xy, 0)).x);
+	float3 t0 = float3(2 * ((float2)i.sv_dispatchthreadid.xy + 0.5) * invScreen - 1, depth.Load(int3(i.sv_dispatchthreadid.xy, 0)));
 	for (uint t1 = i.sv_groupindex; t1 < lightCount; t1 += 64) {
 		if (distance(lights[t1].position, t0) < lights[t1].radius) {
 			uint t2;

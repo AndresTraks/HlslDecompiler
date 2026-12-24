@@ -12,5 +12,5 @@ Buffer<uint> ids : register(t1);
 
 float4 main() : SV_Target
 {
-	return rows[ids.Load(which).x & 3];
+	return rows[ids.Load(which) & 3];
 }

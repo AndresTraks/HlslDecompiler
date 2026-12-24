@@ -5665,6 +5665,12 @@ public sealed class NodeCompiler
                     ? D3DShaderInputType.UavRWTyped
                     : D3DShaderInputType.Texture))
                 .First(d => d.BindPoint == resourceLoad.Resource.RegisterComponentKey.RegisterKey.Number);
+            // A view of fewer than four is read by its own width: `b[i]`, not `b[i].x`.
+            if (resourceDefinition.ReturnComponents is int viewWidth and >= 1 and < 4
+                && componentsWithIndices.All(c => c.ComponentIndex < viewWidth))
+            {
+                loadSwizzle = GetAstSourceSwizzleName(componentsWithIndices, viewWidth, promoteToVectorSize);
+            }
             // Load addresses are integer texels: no float constructor, no asfloat.
             bool wasAssigningToInteger = _assigningToInteger;
             bool wasReadingAsFloat = _readingAsFloat;

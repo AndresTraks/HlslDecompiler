@@ -2501,7 +2501,15 @@ public sealed class RegisterState
         }
         if (FindConstantOfComponent(registerComponent) is ConstantDeclaration constant)
         {
-            return constant.TypeInfo.ParameterType.FullPrecision() switch
+            // A struct's member at the lane read: `m.flags` is a uint in a struct
+            // the type of which says nothing.
+            ParameterType type = constant is D3D10ConstantDeclaration { TypeInfo.MemberInfo: { Count: > 0 } } variable
+                && registerComponent.RegisterKey is D3D10RegisterKey { ConstantBufferOffset: int row }
+                && ConstantMemberType(variable.TypeInfo,
+                    row * 16 + registerComponent.ComponentIndex * 4 - variable.VariableOffset) is ParameterType memberType
+                ? memberType
+                : constant.TypeInfo.ParameterType;
+            return type.FullPrecision() switch
             {
                 ParameterType.Int => DeclaredType.Int,
                 ParameterType.Uint => DeclaredType.Uint,
@@ -2519,6 +2527,46 @@ public sealed class RegisterState
             };
         }
         return DeclaredType.Unknown;
+    }
+
+    /// <summary>
+    /// The scalar type of a cbuffer struct's leaf member at a byte offset into it,
+    /// or null. Packed as a cbuffer packs: an array's elements and a struct each
+    /// start a 16-byte row.
+    /// </summary>
+    private static ParameterType? ConstantMemberType(ShaderTypeInfo type, int offset)
+    {
+        if (offset < 0)
+        {
+            return null;
+        }
+        if (type.MemberInfo is not { Count: > 0 } members)
+        {
+            return type.ParameterType;
+        }
+        if (type.NumElements > 1)
+        {
+            offset %= (ConstantStructSize(type) + 15) / 16 * 16;
+        }
+        ShaderStructMemberInfo member = members.Where(m => m.ByteOffset <= offset).MaxBy(m => m.ByteOffset);
+        return member == null ? null : ConstantMemberType(member.TypeInfo, offset - member.ByteOffset);
+    }
+
+    // One element's bytes in a cbuffer, up to its last member's end.
+    private static int ConstantStructSize(ShaderTypeInfo type)
+    {
+        return type.MemberInfo.Max(member => member.ByteOffset + ConstantSize(member.TypeInfo));
+    }
+
+    private static int ConstantSize(ShaderTypeInfo type)
+    {
+        int element = type.MemberInfo is { Count: > 0 }
+            ? ConstantStructSize(type)
+            : type.Rows > 1
+                ? (GetMemberRegisterCount(type) - 1) * 16 + GetRegisterFloatCount(type) * 4
+                : Math.Max(type.Columns, 1) * 4;
+        int count = Math.Max(type.NumElements, 1);
+        return count == 1 ? element : (count - 1) * ((element + 15) / 16 * 16) + element;
     }
 
     /// <summary>Null unless groupshared memory wider than one register.</summary>

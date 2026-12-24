@@ -50,5 +50,8 @@ public class StoreStructuredStatement : IStatement
         HeldSlot.Named(() => Address, value => Address = value),
         HeldSlot.Named(() => ByteOffset, value => ByteOffset = value),
         HeldSlot.Named(() => Values),
+        // The index of an array's element picked at run time.
+        HeldSlot.Named(() => (Destination as IndexedResourceNode)?.Index,
+            value => ((IndexedResourceNode)Destination).SetIndex(value)),
     ];
 }

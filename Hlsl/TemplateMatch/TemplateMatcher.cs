@@ -441,8 +441,10 @@ public class TemplateMatcher
             + $"{template.Name} in {stage.Name}. Two templates that undo each other look like this.");
     }
 
+    // An array's element picked at run time is reduced through: its index is an
+    // expression.
     private static bool IsRegister(HlslTreeNode node)
     {
-        return node is RegisterInputNode;
+        return node is RegisterInputNode and not IndexedResourceNode;
     }
 }

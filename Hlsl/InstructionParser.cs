@@ -583,7 +583,7 @@ public class InstructionParser
                         // store_uav_typed u0, coordinate, value: the coordinate is
                         // as wide as the resource's dimensions.
                         RegisterComponentKey[] destinationKeys = GetDestinationKeys(instruction).ToArray();
-                        var output = new RegisterInputNode(destinationKeys[0]);
+                        RegisterInputNode output = ResourceOperand(instruction, 0, destinationKeys[0]);
                         int dimensions = _registerState.GetResourceDimensionSize(
                             destinationKeys[0].RegisterKey);
                         HlslTreeNode[] coordinates = [.. Enumerable.Range(0, dimensions)
@@ -707,7 +707,7 @@ public class InstructionParser
                 case D3D10Opcode.StoreStructured:
                     {
                         RegisterComponentKey[] destinationKeys = GetDestinationKeys(instruction).ToArray();
-                        var output = new RegisterInputNode(destinationKeys[0]);
+                        RegisterInputNode output = ResourceOperand(instruction, 0, destinationKeys[0]);
                         HlslTreeNode address = GetInputs(instruction, destinationKeys[0].ComponentIndex)[0];
                         HlslTreeNode[] values = destinationKeys
                             .Select(key => GetInputs(instruction, key.ComponentIndex)[2])
@@ -830,7 +830,7 @@ public class InstructionParser
                         var resourceKey = new RegisterComponentKey(
                             instruction.GetParamRegisterKey(first), 0);
                         _registerState.DeclareAtomicTarget(resourceKey.RegisterKey);
-                        var destination = new RegisterInputNode(resourceKey);
+                        RegisterInputNode destination = ResourceOperand(instruction, first, resourceKey);
                         bool hasCompare = instruction.Opcode
                             is D3D10Opcode.AtomicCmpStore or D3D10Opcode.ImmAtomicCmpExch;
                         // Structured: element + byte offset; raw: offset; typed: a
@@ -923,7 +923,7 @@ public class InstructionParser
                     {
                         // store_raw u0.xy, byteOffset, value.
                         RegisterComponentKey[] destinationKeys = GetDestinationKeys(instruction).ToArray();
-                        var output = new RegisterInputNode(destinationKeys[0]);
+                        RegisterInputNode output = ResourceOperand(instruction, 0, destinationKeys[0]);
                         HlslTreeNode address = GetInputs(instruction, destinationKeys[0].ComponentIndex)[0];
                         HlslTreeNode[] values = destinationKeys
                             .Select(key => GetInputs(instruction, key.ComponentIndex)[1])
@@ -5350,10 +5350,59 @@ public class InstructionParser
                     instruction, operandIndex, componentIndex, operandIndices),
             OperandType.InputPatchConstant => GetDynamicPatchConstantInput(
                 instruction, operandIndex, componentIndex, operandIndices),
+            OperandType.Resource or OperandType.Sampler or OperandType.UnorderedAccessView
+                => GetIndexedResource(instruction, operandIndex, componentIndex),
             _ => throw new NotImplementedException(
                 $"Dynamically indexed {operandType} in {instruction.Opcode}"),
         };
         return ApplyModifier(input, instruction.GetOperandModifier(operandIndex));
+    }
+
+    // A resource of an array picked at run time (5.1's `T0[r0.w + 1]`): the array's
+    // element at the immediate, read through the index register. One node per
+    // operand and lane, so the lanes of one read are one read.
+    private IndexedResourceNode GetIndexedResource(D3D10Instruction instruction, int operandIndex, int componentIndex)
+    {
+        return GetIndexedResource(instruction, operandIndex,
+            GetParamRegisterComponentKey(instruction, operandIndex, componentIndex));
+    }
+
+    private IndexedResourceNode GetIndexedResource(D3D10Instruction instruction, int operandIndex,
+        RegisterComponentKey key)
+    {
+        if (_indexedResources.TryGetValue((instruction, operandIndex, key), out IndexedResourceNode read))
+        {
+            return read;
+        }
+        (OperandType indexType, int indexNumber, byte indexComponent) =
+            instruction.OperandTokens.GetRelativeIndexOperand(operandIndex, 0);
+        HlslTreeNode index = GetActiveOutput(new RegisterComponentKey(
+            new D3D10RegisterKey(indexType, indexNumber), indexComponent));
+        read = new IndexedResourceNode(key, index)
+        {
+            IsNonUniform = instruction.IsOperandNonUniform(operandIndex),
+        };
+        _indexedResources[(instruction, operandIndex, key)] = read;
+        return read;
+    }
+
+    private readonly Dictionary<(D3D10Instruction, int, RegisterComponentKey), IndexedResourceNode>
+        _indexedResources = [];
+
+    // A store's or atomic's resource: an array's element picked at run time too.
+    private RegisterInputNode ResourceOperand(D3D10Instruction instruction, int operandIndex, RegisterComponentKey key)
+    {
+        if (instruction.OperandTokens.GetOperandIndices(operandIndex) is not [{ IsRelative: true }])
+        {
+            return new RegisterInputNode(key);
+        }
+        (OperandType indexType, int indexNumber, byte indexComponent) =
+            instruction.OperandTokens.GetRelativeIndexOperand(operandIndex, 0);
+        HlslTreeNode index = GetActiveOutput(new RegisterComponentKey(
+            new D3D10RegisterKey(indexType, indexNumber), indexComponent));
+        IndexedResourceNode destination = IndexedResourceNode.Held(key, index);
+        destination.IsNonUniform = instruction.IsOperandNonUniform(operandIndex);
+        return destination;
     }
 
     /// <summary>
@@ -5428,7 +5477,10 @@ public class InstructionParser
         for (int i = 0; i < numComponents; i++)
         {
             RegisterComponentKey inputKey = GetParamRegisterComponentKey(instruction, inputParameterIndex, i);
-            HlslTreeNode input = GetActiveOutput(inputKey);
+            HlslTreeNode input = instruction is D3D10Instruction relativeInstruction
+                && GetRelativeInput(relativeInstruction, inputParameterIndex, i) is HlslTreeNode relative
+                ? relative
+                : GetActiveOutput(inputKey);
             if (instruction is D3D9Instruction d9Instruction)
             {
                 var modifier = d9Instruction.GetSourceModifier(inputParameterIndex);

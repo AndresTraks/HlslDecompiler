@@ -4728,6 +4728,23 @@ public class HlslSimpleWriter : HlslWriter
         string index = $"r{indexNumber}.{"xyzw"[indexComponent]}";
 
         OperandType operandType = instruction.GetOperandType(operandIndex);
+        // An array's element picked at run time (5.1's `T0[r0.w + 1]`), from the
+        // element at the immediate: `cascades[r0.w]`, `cascades[r0.w + 2]`.
+        if (operandType is OperandType.Resource or OperandType.Sampler or OperandType.UnorderedAccessView)
+        {
+            string element = _registers.GetRegisterName(new D3D10RegisterKey(
+                operandType, (int)operandIndices[0].Immediate));
+            int open = element.LastIndexOf('[');
+            if (open < 0 || !int.TryParse(element[(open + 1)..^1], out int first))
+            {
+                throw new NotSupportedException($"{element} is read by a computed index, but is not an array's element.");
+            }
+            if (instruction.IsOperandNonUniform(operandIndex))
+            {
+                index = $"NonUniformResourceIndex({index})";
+            }
+            return $"{element[..open]}[{(first == 0 ? index : RegisterState.OffsetIndex(index, first))}]";
+        }
         if (operandType == OperandType.ImmediateConstantBuffer)
         {
             // The immediate beside the index picks which array in the icb is read.

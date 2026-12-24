@@ -2634,11 +2634,22 @@ public partial class HlslAstWriter : HlslWriter
         WriteLine($"{destination}.Append({value});");
     }
 
+    // A store's or atomic's resource, an array's element picked at run time by its
+    // index, which the statement holds, reduced as its other values are.
+    private string DestinationName(HlslTreeNode destination)
+    {
+        if (destination is IndexedResourceNode indexed)
+        {
+            indexed.SetIndex(Reduce(indexed.Index));
+        }
+        return _compiler.ResourceName(_registers.GetRegisterName(
+            ((RegisterInputNode)destination).RegisterComponentKey.RegisterKey), destination);
+    }
+
     // `destination[coordinate] = value;`
     private void WriteStoreTypedStatement(StoreTypedStatement storeTyped)
     {
-        string destination = _registers.GetRegisterName(
-            ((RegisterInputNode)storeTyped.Destination).RegisterComponentKey.RegisterKey);
+        string destination = DestinationName(storeTyped.Destination);
         HlslTreeNode[] coordinates = [.. storeTyped.Coordinates.Select(Reduce)];
         HlslTreeNode[] values = [.. storeTyped.Values.Select(Reduce)];
         // Taken back: naming may give a group a new array.
@@ -2790,7 +2801,7 @@ public partial class HlslAstWriter : HlslWriter
     {
         RegisterKey destinationKey =
             ((RegisterInputNode)storeStructured.Destination).RegisterComponentKey.RegisterKey;
-        string compiledDestination = _registers.GetRegisterName(destinationKey);
+        string compiledDestination = DestinationName(storeStructured.Destination);
         HlslTreeNode address = Reduce(storeStructured.Address);
         HlslTreeNode[] storedValues = [.. storeStructured.Values.Select(Reduce)];
         HlslTreeNode byteOffset = storeStructured.ByteOffset == null ? null : Reduce(storeStructured.ByteOffset);
@@ -2957,7 +2968,7 @@ public partial class HlslAstWriter : HlslWriter
     {
         RegisterKey resourceKey =
             ((RegisterInputNode)atomic.Destination).RegisterComponentKey.RegisterKey;
-        string resource = _registers.GetRegisterName(resourceKey);
+        string resource = DestinationName(atomic.Destination);
         HlslTreeNode[] coordinates = atomic.Coordinates == null
             ? null
             : [.. atomic.Coordinates.Select(Reduce)];

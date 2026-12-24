@@ -75,7 +75,7 @@ public class D3D10Instruction : Instruction
     public D3D10ResInfoReturnType ResInfoReturnType { get; set; }
 
     public D3D10SyncFlags SyncFlags { get; set; }
-    public D3D10OperandTokenCollection OperandTokens { get; }
+    public D3D10OperandTokenCollection OperandTokens { get; private set; }
 
     // dcl_indexableTemp has no operand tokens: three dwords (register, element
     // count, component count).
@@ -558,6 +558,14 @@ public class D3D10Instruction : Instruction
     /// </summary>
     public int? ForkInstance { get; private set; }
 
+    // The same instruction over other operands, its opcode-token state kept.
+    public D3D10Instruction WithOperandTokens(uint[] tokens)
+    {
+        var copy = (D3D10Instruction)MemberwiseClone();
+        copy.OperandTokens = new D3D10OperandTokenCollection(tokens, Opcode);
+        return copy;
+    }
+
     // Memberwise, so opcode-token state (dimension, interpolation, stream) is kept.
     public D3D10Instruction ForInstance(int instance)
     {
@@ -987,6 +995,13 @@ public class D3D10Instruction : Instruction
         uint low = span[1 + doubleIndex * 2];
         uint high = span[2 + doubleIndex * 2];
         return BitConverter.Int64BitsToDouble((long)high << 32 | low);
+    }
+
+    // A resource index marked { nonuniform }: NonUniformResourceIndex in HLSL.
+    public bool IsOperandNonUniform(int index)
+    {
+        Span<uint> span = OperandTokens.GetSpan(index);
+        return (span[0] & 0x80000000) != 0 && (span[1] & 0x3F) == 1 && (span[1] & 0x20000) != 0;
     }
 
     public D3D10OperandModifier GetOperandModifier(int index)

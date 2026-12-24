@@ -569,7 +569,7 @@ public class D3D10Machine
                 throw new NonTerminationException();
             }
 
-            D3D10Instruction instruction = instructions[pc];
+            D3D10Instruction instruction = ResolveResourceIndices(instructions[pc]);
             switch (instruction.Opcode)
             {
                 case D3D10Opcode.Ret:
@@ -2217,6 +2217,48 @@ public class D3D10Machine
 
     // The register part of cb0[r0.x + 4]. Made up values may be out of range, so
     // callers clamp.
+    /// <summary>
+    /// An array's element picked at run time, `t[r0.w + 1]` (shader model 5.1), as
+    /// the register the index reaches now: the instruction read as `t3`.
+    /// </summary>
+    private D3D10Instruction ResolveResourceIndices(D3D10Instruction instruction)
+    {
+        if (instruction.Opcode.IsDeclaration() || instruction.Opcode == D3D10Opcode.CustomData)
+        {
+            return instruction;
+        }
+        uint[] tokens = instruction.OperandTokens.Tokens;
+        List<uint> resolved = null;
+        int start = 0;
+        for (int operand = 0; operand < instruction.OperandTokens.OperandCount; operand++)
+        {
+            int length = instruction.OperandTokens.GetSpan(operand).Length;
+            bool indexed = instruction.GetOperandType(operand)
+                    is OperandType.Resource or OperandType.Sampler or OperandType.UnorderedAccessView
+                && instruction.OperandTokens.GetOperandIndices(operand) is [{ IsRelative: true } index];
+            if (indexed)
+            {
+                resolved ??= [.. tokens[..start]];
+                var element = instruction.OperandTokens.GetOperandIndices(operand)[0];
+                uint token = tokens[start];
+                // One immediate index: the representation bits cleared.
+                resolved.Add(token & ~(0x1FFu << 22));
+                int at = start + 1;
+                if ((token & 0x80000000) != 0)
+                {
+                    resolved.Add(tokens[at++]);
+                }
+                resolved.Add((uint)((int)element.Immediate + RelativeIndex(instruction, operand, 0)));
+            }
+            else
+            {
+                resolved?.AddRange(tokens[start..(start + length)]);
+            }
+            start += length;
+        }
+        return resolved == null ? instruction : instruction.WithOperandTokens([.. resolved]);
+    }
+
     private int RelativeIndex(D3D10Instruction instruction, int operandIndex, int index)
     {
         if (!instruction.IsRelativelyAddressed(operandIndex, index))

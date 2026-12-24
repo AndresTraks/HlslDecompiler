@@ -200,6 +200,7 @@ internal sealed class ShaderModel51
         int dimension = (int)((token >> 20) & 3);
         bool dropFirst = IsResource(type) && dimension >= 2;
         int shift = 0;
+        uint representations = (token >> 22) & 0x1FF;
         for (int r = 0; r < dimension; r++)
         {
             var representation = (D3D10OperandIndexRepresentation)((token >> (22 + r * 3)) & 7);
@@ -213,9 +214,17 @@ internal sealed class ShaderModel51
                 i++;
                 continue;
             }
-            if (dropFirst && r == 1 && representation != D3D10OperandIndexRepresentation.Immediate32)
+            // An array read by a computed index, `T1[r2.x + 5]`: 5.0's operand
+            // form, `t[r2.x + 5]`, which 5.0 itself never writes. Its register
+            // moves with the range. `T1[r2.y + 0]` is the register alone, given
+            // the immediate too: one form for the rest to read.
+            if (dropFirst && r == 1 && representation == D3D10OperandIndexRepresentation.Relative)
             {
-                throw new NotSupportedException("Shader model 5.1 resource arrays read by a computed index are not supported yet.");
+                representation = D3D10OperandIndexRepresentation.Immediate32PlusRelative;
+                representations = (representations & ~(7u << 3)) | ((uint)representation << 3);
+                output.Add((uint)shift);
+                i = CopyOperand(tokens, i, output);
+                continue;
             }
             switch (representation)
             {
@@ -230,7 +239,7 @@ internal sealed class ShaderModel51
                     i = CopyOperand(tokens, i, output);
                     break;
                 case D3D10OperandIndexRepresentation.Immediate32PlusRelative:
-                    output.Add(tokens[i++]);
+                    output.Add(dropFirst && r == 1 ? (uint)(tokens[i++] + shift) : tokens[i++]);
                     i = CopyOperand(tokens, i, output);
                     break;
                 case D3D10OperandIndexRepresentation.Immediate64PlusRelative:
@@ -245,7 +254,6 @@ internal sealed class ShaderModel51
         if (dropFirst)
         {
             // One index fewer, the representations moved down a place.
-            uint representations = (token >> 22) & 0x1FF;
             uint shifted = representations >> 3;
             output[tokenAt] = (token & ~(0x7FFu << 20)) | ((uint)(dimension - 1) << 20) | (shifted << 22);
         }

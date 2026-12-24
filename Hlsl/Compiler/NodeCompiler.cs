@@ -4242,13 +4242,13 @@ public sealed class NodeCompiler
                         string rawSwizzle = GetAstSourceSwizzleName(
                             components.Select(g => (IHasComponentIndex)g.Inputs[2]), width);
                         string method = width == 1 ? "Load" : $"Load{width}";
-                        return $"{_registers.GetRegisterName(resourceKey)}.{method}({address}{CompileStatusArgument(load.Status)}){rawSwizzle}";
+                        return $"{ResourceName(_registers.GetRegisterName(resourceKey), resource)}.{method}({address}{CompileStatusArgument(load.Status)}){rawSwizzle}";
                     }
                     // The swizzle goes after the subscript; components come from the
                     // resource operand. The byte offset picks a matrix row or a member.
                     string element = load.Status != null
-                        ? $"{_registers.GetRegisterName(resourceKey)}.Load({address}{CompileStatusArgument(load.Status)})"
-                        : $"{_registers.GetRegisterName(resourceKey)}[{address}]";
+                        ? $"{ResourceName(_registers.GetRegisterName(resourceKey), resource)}.Load({address}{CompileStatusArgument(load.Status)})"
+                        : $"{ResourceName(_registers.GetRegisterName(resourceKey), resource)}[{address}]";
                     // Lanes of one member that fxc read with loads of their own
                     // (`tint.x` with the matrix's last column, `tint.yz` after it):
                     // each lane's dword counted from the first load's offset.
@@ -5696,10 +5696,10 @@ public sealed class NodeCompiler
                 loadOffsets = ZeroOffsetBeforeStatus(resourceDefinition);
             }
             string loaded = resourceLoad.Status != null
-                ? $"{resourceDefinition.Name}.Load({address}{sampleIndex}{loadOffsets}{CompileStatusArgument(resourceLoad.Status)}){loadSwizzle}"
+                ? $"{ResourceName(resourceDefinition.Name, resourceLoad.Resource)}.Load({address}{sampleIndex}{loadOffsets}{CompileStatusArgument(resourceLoad.Status)}){loadSwizzle}"
                 : isWritableView
-                ? $"{resourceDefinition.Name}[{address}]{loadSwizzle}"
-                : $"{resourceDefinition.Name}.Load({address}{sampleIndex}{loadOffsets}){loadSwizzle}";
+                ? $"{ResourceName(resourceDefinition.Name, resourceLoad.Resource)}[{address}]{loadSwizzle}"
+                : $"{ResourceName(resourceDefinition.Name, resourceLoad.Resource)}.Load({address}{sampleIndex}{loadOffsets}){loadSwizzle}";
             // An integer texel read as a float is reinterpreted (e.g. a packed depth).
             if (resourceDefinition.IsIntegerReturnType && !_readingAsBits && !_assigningToInteger
                 && components.All(c => ValueTypes.ReadAsInteger(c) != true))
@@ -5827,7 +5827,7 @@ public sealed class NodeCompiler
                     }
                     extraArguments += CompileStatusArgument(textureLoad.Status);
                 }
-                return $"{textureDefinition.Name}.{method}({samplerDefinition.Name}, {texcoords}{extraArguments}){swizzle}";
+                return $"{ResourceName(textureDefinition.Name, textureLoad.Texture)}.{method}({ResourceName(samplerDefinition.Name, textureLoad.Sampler)}, {texcoords}{extraArguments}){swizzle}";
             }
             else
             {
@@ -6422,6 +6422,46 @@ public sealed class NodeCompiler
     /// A hoisted resinfo: declaration, then GetDimensions filling out parameters.
     /// Two statements.
     /// </summary>
+    /// <summary>
+    /// A resource's name, or an array's element picked at run time: `cascades[0]`
+    /// read through an index is `cascades[layer]`, `cascades[layer + 2]` past the
+    /// first element.
+    /// </summary>
+    public string ResourceName(string name, HlslTreeNode resource)
+    {
+        if (resource is not IndexedResourceNode indexed)
+        {
+            return name;
+        }
+        var element = System.Text.RegularExpressions.Regex.Match(name, @"^(.*)\[(\d+)\]$");
+        if (!element.Success)
+        {
+            throw new NotSupportedException($"{name} is read by a computed index, but is not an array's element.");
+        }
+        bool wasAssigningToInteger = _assigningToInteger;
+        bool wasReadingAsFloat = _readingAsFloat;
+        _assigningToInteger = true;
+        _readingAsFloat = false;
+        string index;
+        try
+        {
+            index = CompileAsInteger([indexed.Index]);
+            if (indexed.IsNonUniform)
+            {
+                index = $"NonUniformResourceIndex({index})";
+            }
+        }
+        finally
+        {
+            _assigningToInteger = wasAssigningToInteger;
+            _readingAsFloat = wasReadingAsFloat;
+        }
+        string first = element.Groups[2].Value;
+        return first == "0"
+            ? $"{element.Groups[1].Value}[{index}]"
+            : $"{element.Groups[1].Value}[{index} + {first}]";
+    }
+
     private string CompileResourceInfoCall(List<TempAssignmentNode> assignments)
     {
         var info = (ResourceInfoNode)assignments[0].Value;
@@ -6440,8 +6480,8 @@ public sealed class NodeCompiler
         if (info.IsBuffer)
         {
             return declaration + "\r\n" + (info.ReportsStride
-                ? $"{resource.Name}.GetDimensions({name}.x, {name}.y);"
-                : $"{resource.Name}.GetDimensions({name});");
+                ? $"{ResourceName(resource.Name, info.Resource)}.GetDimensions({name}.x, {name}.y);"
+                : $"{ResourceName(resource.Name, info.Resource)}.GetDimensions({name});");
         }
         // From the resource too: a declared sample count is folded to a constant,
         // leaving no sampleinfo to go by. MS textures have no mip-level overload.
@@ -6452,8 +6492,8 @@ public sealed class NodeCompiler
         {
             // Width, height, [elements,] samples.
             return declaration + "\r\n" + (variable.VariableSize == 4
-                ? $"{resource.Name}.GetDimensions({name}.x, {name}.y, {name}.z, {name}.w);"
-                : $"{resource.Name}.GetDimensions({name}.x, {name}.y, {name}.z);");
+                ? $"{ResourceName(resource.Name, info.Resource)}.GetDimensions({name}.x, {name}.y, {name}.z, {name}.w);"
+                : $"{ResourceName(resource.Name, info.Resource)}.GetDimensions({name}.x, {name}.y, {name}.z);");
         }
         // Mip count is always in w; depth or array size in z. The mip form is used
         // when the level is not constant 0 or a component past the no-mip form's
@@ -6472,8 +6512,8 @@ public sealed class NodeCompiler
             : hasDepth ? $"{name}.x, {name}.y, {name}.z, {name}.w"
             : $"{name}.x, {name}.y, {name}.w";
         string call = mipForm
-            ? $"{resource.Name}.GetDimensions({Compile(info.MipLevel)}, {dimensions});"
-            : $"{resource.Name}.GetDimensions({dimensions});";
+            ? $"{ResourceName(resource.Name, info.Resource)}.GetDimensions({Compile(info.MipLevel)}, {dimensions});"
+            : $"{ResourceName(resource.Name, info.Resource)}.GetDimensions({dimensions});";
         return declaration + "\r\n" + call;
     }
 

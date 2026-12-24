@@ -63,5 +63,8 @@ public class AtomicStatement : IStatement
         HeldSlot.Named(() => Coordinates),
         HeldSlot.Named(() => Value, value => Value = value),
         HeldSlot.Named(() => Compare, value => Compare = value),
+        // The index of an array's element picked at run time.
+        HeldSlot.Named(() => (Destination as IndexedResourceNode)?.Index,
+            value => ((IndexedResourceNode)Destination).SetIndex(value)),
     ];
 }

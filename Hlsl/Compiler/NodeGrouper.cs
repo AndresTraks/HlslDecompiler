@@ -212,6 +212,14 @@ public class NodeGrouper
         if (node1 is RegisterInputNode input1 &&
             node2 is RegisterInputNode input2)
         {
+            // An array's elements picked at run time: by one index.
+            if ((input1 is IndexedResourceNode || input2 is IndexedResourceNode)
+                && !(input1 is IndexedResourceNode indexed1 && input2 is IndexedResourceNode indexed2
+                    && (ReferenceEquals(indexed1.Index, indexed2.Index)
+                        || AreNodesEquivalent(indexed1.Index, indexed2.Index))))
+            {
+                return false;
+            }
             if (input1.RegisterComponentKey.RegisterKey.TypeEquals(input2.RegisterComponentKey.RegisterKey))
             {
                 // The whole key: cb0[4] and cb0[5] share a register number.
@@ -550,7 +558,8 @@ public class NodeGrouper
                 if (operand1 is not RegisterInputNode texture1
                     || operand2 is not RegisterInputNode texture2
                     || !texture1.RegisterComponentKey.RegisterKey.Equals(
-                        texture2.RegisterComponentKey.RegisterKey))
+                        texture2.RegisterComponentKey.RegisterKey)
+                    || !SameResourceIndex(texture1, texture2))
                 {
                     return false;
                 }
@@ -564,6 +573,16 @@ public class NodeGrouper
             }
         }
         return true;
+    }
+
+    // Both one resource, or one array's elements picked by one index.
+    private static bool SameResourceIndex(RegisterInputNode resource1, RegisterInputNode resource2)
+    {
+        return resource1 is IndexedResourceNode indexed1
+            ? resource2 is IndexedResourceNode indexed2
+                && (ReferenceEquals(indexed1.Index, indexed2.Index)
+                    || AreNodesEquivalent(indexed1.Index, indexed2.Index))
+            : resource2 is not IndexedResourceNode;
     }
 
     private static bool SameSampleOffsets(int[] offsets1, int[] offsets2)

@@ -112,6 +112,9 @@ public class D3D10ConstantDeclaration : ConstantDeclaration
 
     public bool IsTextureBuffer { get; init; }
 
+    // Shader model 5.1's register space of the buffer; 0 before it.
+    public int Space { get; init; }
+
     public D3D10ConstantDeclaration(string name, short registerIndex, int variableSize, int variableOffset, ShaderTypeInfo typeInfo, int offset)
         : base(name, registerIndex, typeInfo)
     {

@@ -810,6 +810,7 @@ public class DecompileDxbcTests
     [TestCase("ps_4_0", "early_return_flag_in_loop_is_bool")]
     [TestCase("ps_5_0", "insertion_sort_reads_key_in_condition")]
     [TestCase("ps_5_0", "pcf_taps_read_their_base_by_name")]
+    [TestCase("ps_5_1", "lit_texture")]
     [TestCase("cs_5_0", "double_maximum_not_copied_after_loop")]
     [TestCase("gs_5_0", "vertices_appended_by_unrolled_loop")]
     [TestCase("gs_5_0", "vertex_pairs_emitted_in_a_loop")]
@@ -834,6 +835,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "masked_thread_id_kept_unsigned")]
     [TestCase("cs_5_0", "bilateral_weight_read_by_name_in_loop")]
     [TestCase("cs_5_0", "msaa_resolve_unpacks_whole_samples")]
+    [TestCase("cs_5_1", "register_spaces")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

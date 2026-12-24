@@ -22,6 +22,9 @@ public class ResourceDefinition
     /// </summary>
     public ShaderTypeInfo ElementType { get; internal set; }
 
+    // Shader model 5.1's register space; 0 before it.
+    public int Space { get; internal set; }
+
     public ResourceDefinition(
         string name, 
         D3DShaderInputType shaderInputType, 

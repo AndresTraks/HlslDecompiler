@@ -1,0 +1,178 @@
+﻿using System;
+using System.Collections.Generic;
+
+namespace HlslDecompiler.DirectXShaderModel;
+
+/// <summary>
+/// Shader model 5.1 names a resource by a range: an ID and the registers it binds,
+/// `dcl_resource_texture2d T0[3:3], space=0`, read as `T0[3]`, the ID first and the
+/// absolute register after it. One register, the range is 5.0's resource: the ID is
+/// dropped, from declarations the upper bound and the space too (the binding
+/// records keep the space), and the rest reads the shader as 5.0's. A range of more
+/// registers, or one read by a computed index, is an array 5.0 has no form for.
+/// </summary>
+internal static class ShaderModel51
+{
+    public static uint[] Downlevel(D3D10Opcode opcode, uint[] tokens)
+    {
+        switch (opcode)
+        {
+            // The operand, then: the size and the space.
+            case D3D10Opcode.DclConstantBuffer:
+                return Declaration(tokens, trailing: 1, sizeIndex: true);
+            // The operand, then a return type or a stride, and the space.
+            case D3D10Opcode.DclResource:
+            case D3D10Opcode.DclResourceStructured:
+            case D3D10Opcode.DclUnorderedAccessViewTyped:
+            case D3D10Opcode.DclUnorderedAccessViewStructured:
+                return Declaration(tokens, trailing: 1, sizeIndex: false);
+            // The operand, then the space.
+            case D3D10Opcode.DclSampler:
+            case D3D10Opcode.DclResourceRaw:
+            case D3D10Opcode.DclUnorderedAccessViewRaw:
+                return Declaration(tokens, trailing: 0, sizeIndex: false);
+        }
+        if (opcode.IsDeclaration())
+        {
+            return tokens;
+        }
+        var output = new List<uint>(tokens.Length);
+        int i = 0;
+        while (i < tokens.Length)
+        {
+            i = CopyOperand(tokens, i, output);
+        }
+        return [.. output];
+    }
+
+    private static bool IsResource(OperandType type) =>
+        type is OperandType.ConstantBuffer or OperandType.Resource or OperandType.Sampler
+            or OperandType.UnorderedAccessView;
+
+    // `CB0[2:2][4]`, then the size dword and the space: `cb2[4]`, the size made the
+    // second index, as 5.0 writes it. Others: `T0[3:3]` to `t3`, keeping what
+    // follows the operand but the space.
+    private static uint[] Declaration(uint[] tokens, int trailing, bool sizeIndex)
+    {
+        uint token = tokens[0];
+        int i = 1;
+        uint? extended = null;
+        if ((token & 0x80000000) != 0)
+        {
+            extended = tokens[i++];
+        }
+        if (!IsResource((OperandType)((token >> 12) & 0xFF)) || ((token >> 20) & 3) != 3
+            || ((token >> 22) & 0x1FF) != 0)
+        {
+            throw new NotSupportedException("A shader model 5.1 resource declaration of an unexpected form.");
+        }
+        uint lower = tokens[i + 1];
+        uint upper = tokens[i + 2];
+        i += 3;
+        if (lower != upper)
+        {
+            throw new NotSupportedException("Shader model 5.1 resource arrays are not supported yet.");
+        }
+        var output = new List<uint>();
+        // One index, or two for a buffer's register and size; immediate either way.
+        uint dimension = sizeIndex ? 2u : 1u;
+        output.Add((token & ~(0x7FFu << 20)) | (dimension << 20));
+        if (extended is uint ext)
+        {
+            output.Add(ext);
+        }
+        output.Add(lower);
+        if (sizeIndex)
+        {
+            output.Add(tokens[i++]);
+        }
+        for (int k = 0; k < trailing; k++)
+        {
+            output.Add(tokens[i++]);
+        }
+        // The space, last.
+        return [.. output];
+    }
+
+    // Copies the operand at i, its resource ID dropped, and returns the index past it.
+    private static int CopyOperand(uint[] tokens, int i, List<uint> output)
+    {
+        uint token = tokens[i++];
+        int tokenAt = output.Count;
+        output.Add(token);
+        if ((token & 0x80000000) != 0)
+        {
+            output.Add(tokens[i++]);
+        }
+        var type = (OperandType)((token >> 12) & 0xFF);
+        if (type == OperandType.Immediate32)
+        {
+            var components = (D3D10OperandNumComponents)(token & 3);
+            int count = components == D3D10OperandNumComponents.Operand1Component ? 1
+                : components == D3D10OperandNumComponents.Operand4Component ? 4 : 0;
+            for (int k = 0; k < count; k++)
+            {
+                output.Add(tokens[i++]);
+            }
+        }
+        else if (type == OperandType.Immediate64
+            && (D3D10OperandNumComponents)(token & 3) == D3D10OperandNumComponents.Operand4Component)
+        {
+            for (int k = 0; k < 4; k++)
+            {
+                output.Add(tokens[i++]);
+            }
+        }
+        int dimension = (int)((token >> 20) & 3);
+        bool dropFirst = IsResource(type) && dimension >= 2;
+        for (int r = 0; r < dimension; r++)
+        {
+            var representation = (D3D10OperandIndexRepresentation)((token >> (22 + r * 3)) & 7);
+            if (dropFirst && r == 0)
+            {
+                if (representation != D3D10OperandIndexRepresentation.Immediate32)
+                {
+                    throw new NotSupportedException("A shader model 5.1 resource ID of an unexpected form.");
+                }
+                i++;
+                continue;
+            }
+            if (dropFirst && r == 1 && representation != D3D10OperandIndexRepresentation.Immediate32)
+            {
+                throw new NotSupportedException("Shader model 5.1 resource arrays are not supported yet.");
+            }
+            switch (representation)
+            {
+                case D3D10OperandIndexRepresentation.Immediate32:
+                    output.Add(tokens[i++]);
+                    break;
+                case D3D10OperandIndexRepresentation.Immediate64:
+                    output.Add(tokens[i++]);
+                    output.Add(tokens[i++]);
+                    break;
+                case D3D10OperandIndexRepresentation.Relative:
+                    i = CopyOperand(tokens, i, output);
+                    break;
+                case D3D10OperandIndexRepresentation.Immediate32PlusRelative:
+                    output.Add(tokens[i++]);
+                    i = CopyOperand(tokens, i, output);
+                    break;
+                case D3D10OperandIndexRepresentation.Immediate64PlusRelative:
+                    output.Add(tokens[i++]);
+                    output.Add(tokens[i++]);
+                    i = CopyOperand(tokens, i, output);
+                    break;
+                default:
+                    throw new NotImplementedException(representation.ToString());
+            }
+        }
+        if (dropFirst)
+        {
+            // One index fewer, the representations moved down a place.
+            uint representations = (token >> 22) & 0x1FF;
+            uint shifted = representations >> 3;
+            output[tokenAt] = (token & ~(0x7FFu << 20)) | ((uint)(dimension - 1) << 20) | (shifted << 22);
+        }
+        return i;
+    }
+}

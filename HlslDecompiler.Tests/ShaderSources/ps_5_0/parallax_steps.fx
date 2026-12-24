@@ -17,7 +17,7 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
-	float3 t0 = float3(1 / (float)stepCount, i.viewtangent.xy / max(abs(i.viewtangent.z), 0.0000999999975) * heightScale.xx);
+	float3 t0 = float3(1 / (float)stepCount, i.viewtangent.xy / max(abs(i.viewtangent.z), 0.0000999999975) * heightScale);
 	float2 t1 = i.texcoord;
 	float2 t2 = 1;
 	float t3 = 1;

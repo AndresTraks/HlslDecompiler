@@ -48,5 +48,5 @@ ILight lights[2];
 
 float4 main(float3 normal : NORMAL) : SV_Target
 {
-	return float4((lights[1].F1(normal) + lights[0].F0(normalize(normal))) * exposure.xxx, 1) + ambient;
+	return float4((lights[1].F1(normal) + lights[0].F0(normalize(normal))) * exposure, 1) + ambient;
 }

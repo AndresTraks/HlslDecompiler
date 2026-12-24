@@ -2199,6 +2199,22 @@ public sealed class NodeCompiler
         return SortsAfter(a, aText, b, bText) ? $"max({bText}, {aText})" : $"max({aText}, {bText})";
     }
 
+    // Every lane alike: the one node, or equal constants.
+    private static bool IsOneValueRepeated(IEnumerable<HlslTreeNode> nodes)
+    {
+        HlslTreeNode first = nodes.First();
+        return nodes.All(node => ReferenceEquals(node, first)
+            || node is ConstantNode constant && first is ConstantNode firstConstant
+                && constant.Value.Equals(firstConstant.Value));
+    }
+
+    // Every lane the one register lane, as a scalar broadcast across a vector.
+    private static bool IsOneNodeRepeated(IEnumerable<HlslTreeNode> nodes)
+    {
+        HlslTreeNode first = nodes.First();
+        return first is RegisterInputNode && nodes.Skip(1).Any() && nodes.All(node => ReferenceEquals(node, first));
+    }
+
     /// <summary>
     /// Lanes that each add or subtract a lane of one vector to a lane of another,
     /// or are the other's lane alone, as one multiply-add by the signs:
@@ -3755,12 +3771,31 @@ public sealed class NodeCompiler
 
                     // In integers, a float-typed load is its bits, as for an add.
                     bool integerMultiply = ValueTypes.ComputesInIntegers((Operation)components[0]) == true;
+                    // A scalar the other side's lanes all multiply is written once,
+                    // `t0.xyz * p.y`, not `t0.xyz * p.yyy`: the vector sets the width.
+                    int promote1 = promoteToVectorSize, promote2 = promoteToVectorSize;
+                    if (promoteToVectorSize > 1 && components.Count == promoteToVectorSize)
+                    {
+                        bool same1 = IsOneNodeRepeated(multiplicand1), same2 = IsOneNodeRepeated(multiplicand2);
+                        // The other side must differ by lane, or it is a scalar too and
+                        // the product would lose its width (`3 * texcoord.yyy`).
+                        if (same1 && !IsOneValueRepeated(multiplicand2))
+                        {
+                            multiplicand1 = multiplicand1.Take(1).ToList();
+                            promote1 = 1;
+                        }
+                        else if (same2 && !IsOneValueRepeated(multiplicand1))
+                        {
+                            multiplicand2 = multiplicand2.Take(1).ToList();
+                            promote2 = 1;
+                        }
+                    }
                     string first = IsFloatTypedLoad(multiplicand1, integerMultiply)
-                        ? $"asint({Compile(multiplicand1, promoteToVectorSize)})"
-                        : Compile(multiplicand1, promoteToVectorSize);
+                        ? $"asint({Compile(multiplicand1, promote1)})"
+                        : Compile(multiplicand1, promote1);
                     string second = IsFloatTypedLoad(multiplicand2, integerMultiply)
-                        ? $"asint({Compile(multiplicand2, promoteToVectorSize)})"
-                        : Compile(multiplicand2, promoteToVectorSize);
+                        ? $"asint({Compile(multiplicand2, promote2)})"
+                        : Compile(multiplicand2, promote2);
                     // Otherwise canonical order, as fxc's schedule picks either: two
                     // named values at the top, or two operands neither a constant.
                     if ((_compileDepth == _topDepth

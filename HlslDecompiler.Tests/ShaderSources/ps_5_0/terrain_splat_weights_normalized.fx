@@ -15,10 +15,10 @@ struct PS_IN
 
 float4 main(PS_IN i) : SV_Target
 {
-	float3 t0 = layers.Sample(s, float3(i.texcoord * tiling.ww, 3)).xyz;
-	float3 t1 = layers.Sample(s, float3(i.texcoord * tiling.xx, 0)).xyz;
-	float3 t2 = layers.Sample(s, float3(i.texcoord * tiling.yy, 1)).xyz;
-	float3 t3 = layers.Sample(s, float3(i.texcoord * tiling.zz, 2)).xyz;
+	float3 t0 = layers.Sample(s, float3(i.texcoord * tiling.w, 3)).xyz;
+	float3 t1 = layers.Sample(s, float3(i.texcoord * tiling.x, 0)).xyz;
+	float3 t2 = layers.Sample(s, float3(i.texcoord * tiling.y, 1)).xyz;
+	float3 t3 = layers.Sample(s, float3(i.texcoord * tiling.z, 2)).xyz;
 	float4 t4 = splat.Sample(s, i.texcoord);
 	float t5 = dot(t4, (float4)1);
 	float4 t6 = t4 / t5;

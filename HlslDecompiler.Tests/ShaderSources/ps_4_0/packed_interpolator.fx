@@ -27,8 +27,8 @@ float4 main(PS_IN i) : SV_Target
 	float3 t1 = blendMap.Sample(samp, i.texcoord).xyz;
 	float t2 = max(t1.x + t1.y + t1.z, 0.0000999999975);
 	float3 t3 = t1 / t2;
-	float3 t4 = layer0.Sample(samp, i.texcoord * scale.xx).xyz;
-	float3 t5 = layer1.Sample(samp, i.texcoord * scale.yy).xyz;
-	float3 t6 = layer2.Sample(samp, i.texcoord * scale.zz).xyz;
+	float3 t4 = layer0.Sample(samp, i.texcoord * scale.x).xyz;
+	float3 t5 = layer1.Sample(samp, i.texcoord * scale.y).xyz;
+	float3 t6 = layer2.Sample(samp, i.texcoord * scale.z).xyz;
 	return float4(lerp(t0 * (t3.x * t4 + t3.y * t5 + t3.z * t6), fogColour, saturate((i.texcoord1 - fogStart) / (fogEnd - fogStart))), 1);
 }

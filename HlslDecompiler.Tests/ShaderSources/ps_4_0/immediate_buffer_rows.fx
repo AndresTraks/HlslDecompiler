@@ -24,5 +24,5 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 	for (uint t1 = 0; t1 < count; t1++) {
 		t0 += icb0[t1].xyz * scale + icb1[t1].xyz;
 	}
-	return float4(t0 * texcoord.xxx, 0);
+	return float4(t0 * texcoord.x, 0);
 }

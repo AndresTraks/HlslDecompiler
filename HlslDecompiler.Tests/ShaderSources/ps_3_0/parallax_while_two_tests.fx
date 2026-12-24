@@ -11,7 +11,7 @@ struct PS_IN
 
 float4 main(PS_IN i) : COLOR
 {
-	float3 t0 = float3(i.texcoord1.xy / length(i.texcoord1) * heightScale.xx, 1.0 / steps);
+	float3 t0 = float3(i.texcoord1.xy / length(i.texcoord1) * heightScale, 1.0 / steps);
 	float t1 = tex2Dlod(heightMap, float4(i.texcoord, 0, 0)).x;
 	float t2 = 1;
 	float t3 = 0;

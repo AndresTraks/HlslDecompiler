@@ -32,8 +32,8 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch)
 	float3 t1 = 0.333333343 * t0;
 	float t2 = distance(t1, patch[0].position);
 	float t3 = t2 * detail / max(distance(t1, eye), 1);
-	o.edges[0] = t3;
 	o.centre = t1;
+	o.edges[0] = t3;
 	o.edges[1] = t3;
 	o.radius = t2;
 	o.edges[2] = t3;

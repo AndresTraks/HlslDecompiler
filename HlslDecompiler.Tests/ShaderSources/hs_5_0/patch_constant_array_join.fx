@@ -31,7 +31,6 @@ HS_CONST constants(InputPatch<HS_IN, 4> patch)
 	float t2 = clamp(k / distance(0.5 * (patch[2].wpos + patch[3].wpos), eye), 1, 16);
 	float t3 = clamp(k / distance(0.5 * (patch[3].wpos + patch[0].wpos), eye), 1, 16);
 	o.edges[0] = t0;
-	o.lod = 0.25 * (t0 + t1 + t2 + t3);
 	o.edges[1] = t1;
 	o.edges[2] = t2;
 	o.edges[3] = t3;
@@ -41,6 +40,7 @@ HS_CONST constants(InputPatch<HS_IN, 4> patch)
 	}
 	o.inside[0] = 0.5 * (o.edges[1] + o.edges[3]);
 	o.inside[1] = 0.5 * (o.edges[0] + o.edges[2]);
+	o.lod = 0.25 * (t0 + t1 + t2 + t3);
 
 	return o;
 }

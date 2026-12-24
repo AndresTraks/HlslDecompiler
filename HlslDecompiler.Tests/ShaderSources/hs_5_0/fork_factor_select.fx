@@ -38,7 +38,6 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch)
 	HS_CONST o;
 
 	o.edges[0] = 1;
-	o.factor = icb[1].z;
 	o.edges[1] = 1;
 	o.edges[2] = 1;
 	o.inside = 1;
@@ -46,6 +45,7 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch)
 	o.weights[1] = float4(icb[1].w, icb[2].z, icb[1].yx);
 	o.weights[2] = float4(icb[2].w, icb[3].z, icb[2].yx);
 	o.weights[3] = float4(icb[3].w, icb[4].z, icb[3].yx);
+	o.factor = icb[1].z;
 
 	return o;
 }

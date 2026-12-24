@@ -7970,10 +7970,18 @@ public partial class HlslAstWriter : HlslWriter
     }
 
     // Output write order: struct order, else register number. Number alone is
-    // ambiguous in D3D9, where several outputs are register 0.
+    // ambiguous in D3D9, where several outputs are register 0. Of outputs packed
+    // into one register (a patch constant's `float3 center` beside `edges[0]`), the
+    // one holding the component.
     private int OutputOrder(RegisterComponentKey key)
     {
-        int place = OutputsInStructOrder().ToList().FindIndex(d => d.RegisterKey.Equals(key.RegisterKey));
+        List<RegisterDeclaration> inOrder = [.. OutputsInStructOrder()];
+        int place = inOrder.FindIndex(d => d.RegisterKey.Equals(key.RegisterKey)
+            && (d.WriteMask & (1 << key.ComponentIndex)) != 0);
+        if (place < 0)
+        {
+            place = inOrder.FindIndex(d => d.RegisterKey.Equals(key.RegisterKey));
+        }
         return place >= 0 ? place : 1000 + key.RegisterKey.Number;
     }
 

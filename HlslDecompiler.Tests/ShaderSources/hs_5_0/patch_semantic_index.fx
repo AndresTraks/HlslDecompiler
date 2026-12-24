@@ -31,10 +31,10 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch)
 	float t4 = t1 * scale;
 	float t5 = t2 * scale;
 	o.edges[0] = t3;
-	o.b210 = 0.333333343 * (2 * patch[0].position + patch[1].position);
 	o.edges[1] = t4;
-	o.b120 = 0.333333343 * (2 * patch[1].position + patch[0].position);
 	o.edges[2] = t5;
+	o.b210 = 0.333333343 * (2 * patch[0].position + patch[1].position);
+	o.b120 = 0.333333343 * (2 * patch[1].position + patch[0].position);
 	o.inside = 0.333333343 * (t3 + t4 + t5);
 
 	return o;

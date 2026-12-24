@@ -50,12 +50,12 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch)
 	float t13 = dot(t12, patch[0].normal);
 	float t14 = 2 * dot(t12, t7) / dot(t12, t12);
 	o.edges[0] = Factor;
-	o.position3 = 0.333333343 * (2 * patch[0].position + patch[1].position - t13 * patch[0].normal);
 	o.edges[1] = Factor;
-	o.position4 = 0.333333343 * (2 * patch[1].position + patch[0].position - t0 * patch[1].normal);
 	o.edges[2] = Factor;
-	o.position5 = 0.333333343 * (2 * patch[1].position + patch[2].position - t1 * patch[1].normal);
 	o.inside = Factor;
+	o.position3 = 0.333333343 * (2 * patch[0].position + patch[1].position - t13 * patch[0].normal);
+	o.position4 = 0.333333343 * (2 * patch[1].position + patch[0].position - t0 * patch[1].normal);
+	o.position5 = 0.333333343 * (2 * patch[1].position + patch[2].position - t1 * patch[1].normal);
 	o.position6 = 0.333333343 * (2 * patch[2].position + patch[1].position - t2 * patch[2].normal);
 	o.position7 = 0.333333343 * (2 * patch[2].position + patch[0].position - t3 * patch[2].normal);
 	o.position8 = 0.333333343 * (2 * patch[0].position + patch[2].position - t4 * patch[0].normal);

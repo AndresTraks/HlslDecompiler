@@ -31,12 +31,12 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch)
 	HS_CONST o;
 
 	o.edges[0] = 1;
-	o.a = icb[0].z;
 	o.edges[1] = 1;
-	o.b = icb[1].z;
 	o.edges[2] = 1;
-	o.c = float2(icb[2].z, icb[0].y);
 	o.inside = 1;
+	o.a = icb[0].z;
+	o.b = icb[1].z;
+	o.c = float2(icb[2].z, icb[0].y);
 	o.w = float4(6, icb[3].z, icb[1].y, 9);
 
 	return o;

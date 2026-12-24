@@ -1935,6 +1935,12 @@ public partial class HlslAstWriter : HlslWriter
         NameLoadsOverwrittenBy(statement);
         NameLoadLanesTogether(statement);
         NameSampleLanesReadLater(statement);
+        if (statement is AssignmentStatement)
+        {
+            NameSampleReadAgainLater(statement, statement.Outputs
+                .Where(o => !(statement.Inputs.TryGetValue(o.Key, out HlslTreeNode input) && ReferenceEquals(input, o.Value)))
+                .Select(o => o.Value is TempAssignmentNode assignment ? assignment.Value : o.Value));
+        }
         if (statement is AssignmentStatement assignmentStatement)
         {
             NameOldValueReads(assignmentStatement);
@@ -2706,6 +2712,7 @@ public partial class HlslAstWriter : HlslWriter
 
     private void WriteClipStatement( ClipStatement clip)
     {
+        NameSampleReadAgainLater(clip, clip.Values);
         HlslTreeNode[][] values = [[.. clip.Values.Select(Reduce)]];
         // A fetch a later statement reads again is repeated, which fxc merges for
         // free, unless it is half: then it is named here (DroppedHalfCast), or the
@@ -2724,6 +2731,84 @@ public partial class HlslAstWriter : HlslWriter
         }
         string compiled = _compiler.Compile(values[0]);
         WriteLine($"clip({compiled});");
+    }
+
+    /// <summary>
+    /// A sample a top-level clip or assignment reads, and a later statement reads
+    /// again, is named before the statement, all the lanes either reads:
+    /// `float4 t0 = tex2D(diffuse, uv); clip(t0.w - cutoff.x); return t0 * cutoff.y;`,
+    /// not the fetch written twice. fxc merges the two fetches either way, so this
+    /// costs nothing.
+    /// </summary>
+    private void NameSampleReadAgainLater(IStatement clip, IEnumerable<HlslTreeNode> values)
+    {
+        if (!_topLevelStatements.Contains(clip))
+        {
+            return;
+        }
+        List<IStatement> order = [];
+        new StatementVisitor(_functionStatements).Visit(order.Add);
+        int position = order.FindIndex(s => ReferenceEquals(s, clip));
+        if (position < 0)
+        {
+            return;
+        }
+        // The raw samples a statement's roots read, and the nodes reading them.
+        static (List<TextureLoadOutputNode> Samples, List<HlslTreeNode> Readers) Walk(IEnumerable<HlslTreeNode> roots)
+        {
+            var samples = new List<TextureLoadOutputNode>();
+            var readers = new List<HlslTreeNode>();
+            var seen = HlslTreeNode.NewNodeSet();
+            var pending = new Stack<HlslTreeNode>(roots.Where(root => root != null));
+            while (pending.Count != 0)
+            {
+                HlslTreeNode node = pending.Pop();
+                if (!seen.Add(node) || node is TempVariableNode)
+                {
+                    continue;
+                }
+                if (node is TextureLoadOutputNode sample && sample.SourceInstruction != 0)
+                {
+                    samples.Add(sample);
+                    continue;
+                }
+                readers.Add(node);
+                foreach (HlslTreeNode input in node.Inputs)
+                {
+                    pending.Push(input);
+                }
+            }
+            return (samples, readers);
+        }
+        // A return writes the output registers it carries through as well.
+        static IEnumerable<HlslTreeNode> Roots(IStatement s) => s.HeldNodes
+            .Concat(s.Outputs
+                .Where(o => !(s.Inputs.TryGetValue(o.Key, out HlslTreeNode input) && ReferenceEquals(input, o.Value))
+                    || s is ReturnStatement && o.Key.RegisterKey.IsOutput)
+                .Select(o => o.Value));
+        (List<TextureLoadOutputNode> here, List<HlslTreeNode> hereReaders) = Walk(values);
+        if (here.Count == 0 || here.Any(sample => !HlslTreeNode.IsSameInstruction(sample, here[0])))
+        {
+            return;
+        }
+        (List<TextureLoadOutputNode> later, List<HlslTreeNode> laterReaders) = Walk(order.Skip(position + 1).SelectMany(Roots));
+        List<TextureLoadOutputNode> again = [.. later.Where(sample => HlslTreeNode.IsSameInstruction(sample, here[0]))];
+        if (again.Count == 0)
+        {
+            return;
+        }
+        // One node per channel: a channel read through two nodes is left as it is.
+        var lanes = new Dictionary<int, HlslTreeNode>();
+        foreach (TextureLoadOutputNode sample in here.Concat(again))
+        {
+            if (lanes.TryGetValue(sample.ComponentIndex, out HlslTreeNode other) && !ReferenceEquals(other, sample))
+            {
+                return;
+            }
+            lanes[sample.ComponentIndex] = sample;
+        }
+        HlslTreeNode[] group = [.. lanes.OrderBy(lane => lane.Key).Select(lane => lane.Value)];
+        NameLanesAhead(group, [.. hereReaders, .. laterReaders], order.Skip(position));
     }
 
     private static HlslTreeNode DiscardCondition(HlslTreeNode[] lanes)

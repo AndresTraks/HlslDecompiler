@@ -819,6 +819,7 @@ public class DecompileDxbcTests
     [TestCase("cs_4_0", "load_named_after_its_index")]
     [TestCase("vs_5_0", "instance_grid_offset_one_add")]
     [TestCase("ps_4_0", "negated_offset_across_clip")]
+    [TestCase("ps_4_0", "alpha_test_reads_the_named_sample")]
     [TestCase("cs_5_0", "firstbithigh_with_own_fallback")]
     [TestCase("cs_5_0", "address_named_without_its_literal_lane")]
     [TestCase("cs_5_0", "signed_modulo_power_of_two")]

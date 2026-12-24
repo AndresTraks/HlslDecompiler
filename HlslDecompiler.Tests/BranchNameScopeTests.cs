@@ -77,7 +77,8 @@ public class BranchNameScopeTests
                 endif
 
                 """));
-            // Only the last reader of the shared .w gets the variable.
+            // The sample is named whole above the if, where both branches can read
+            // its .w: the statement before the if reads its .xyz.
             Assert.That(WriteHlslAst(shader), Is.EqualTo("""
                 sampler2D s0;
                 sampler2D s1;
@@ -90,14 +91,14 @@ public class BranchNameScopeTests
 
                 float4 main(PS_IN i) : COLOR
                 {
-                	float3 t0 = float3(0.5, 0.25, 0.75) * tex2D(s0, i.texcoord10.xy).xyz;
-                	float3 t1 = t0 * i.color.xyz;
+                	float4 t0 = tex2D(s0, i.texcoord10.xy);
+                	float3 t1 = float3(0.5, 0.25, 0.75) * t0.xyz;
+                	float3 t2 = t1 * i.color.xyz;
                 	if (-0.75 < 0) {
-                		float t2 = tex2D(s1, i.texcoord10.xy).x;
-                		return float4(t2 <= 0 ? t1 : lerp(t1, float3(0.800000012, 0.300000012, 0.100000001), 0.75 * t2), 0.5 * tex2D(s0, i.texcoord10.xy).w * i.texcoord10.w * i.color.w);
+                		float t3 = tex2D(s1, i.texcoord10.xy).x;
+                		return float4(t3 <= 0 ? t2 : lerp(t2, float3(0.800000012, 0.300000012, 0.100000001), 0.75 * t3), 0.5 * t0.w * i.texcoord10.w * i.color.w);
                 	} else {
-                		float t3 = tex2D(s0, i.texcoord10.xy).w;
-                		return float4(t1, 0.5 * t3 * i.texcoord10.w * i.color.w);
+                		return float4(t2, 0.5 * t0.w * i.texcoord10.w * i.color.w);
                 	}
                 }
 

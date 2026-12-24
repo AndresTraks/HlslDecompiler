@@ -740,7 +740,8 @@ public class InstructionParser
                             {
                                 earlier.IsSuperseded = true;
                             }
-                            var append = new BufferAppendStatement(appendSlot.Buffer, words, ActiveOutputs);
+                            // The store's operand: an array's element picked at run time too.
+                            var append = new BufferAppendStatement(output, words, ActiveOutputs);
                             _appendsBySlot[appendSlot] = append;
                             InsertStatement(append);
                             break;
@@ -767,7 +768,7 @@ public class InstructionParser
                             instruction.GetParamRegisterKey(1), 0);
                         HlslTreeNode slot = IsConsumeBuffer(instruction.GetParamRegisterKey(1))
                             ? new ConsumeSlotNode(new RegisterInputNode(consumeKey))
-                            : new BufferCounterNode(new RegisterInputNode(consumeKey), isIncrement: false);
+                            : new BufferCounterNode(ResourceInput(instruction, 1, consumeKey), isIncrement: false);
                         // The only thing ordering two otherwise independent consumes.
                         StampSourceInstruction(slot, FirstWrittenComponent(instruction));
                         var slotKey = (D3D10RegisterKey)instruction.GetParamRegisterKey(0);
@@ -790,7 +791,7 @@ public class InstructionParser
                             instruction.GetParamRegisterKey(1), 0);
                         HlslTreeNode appendSlot = IsAppendBuffer(instruction.GetParamRegisterKey(1))
                             ? new AppendSlotNode(new RegisterInputNode(appendKey))
-                            : new BufferCounterNode(new RegisterInputNode(appendKey), isIncrement: true);
+                            : new BufferCounterNode(ResourceInput(instruction, 1, appendKey), isIncrement: true);
                         var allocKey = (D3D10RegisterKey)instruction.GetParamRegisterKey(0);
                         _registerState.DeclareRegisterWrite(allocKey, instruction.GetWriteMask(0));
                         SetActiveOutput(
@@ -5388,6 +5389,15 @@ public class InstructionParser
 
     private readonly Dictionary<(D3D10Instruction, int, RegisterComponentKey), IndexedResourceNode>
         _indexedResources = [];
+
+    // A resource read by a value, as a counter's: an array's element picked at run
+    // time too, its index an input.
+    private RegisterInputNode ResourceInput(D3D10Instruction instruction, int operandIndex, RegisterComponentKey key)
+    {
+        return instruction.OperandTokens.GetOperandIndices(operandIndex) is [{ IsRelative: true }]
+            ? GetIndexedResource(instruction, operandIndex, key)
+            : new RegisterInputNode(key);
+    }
 
     // A store's or atomic's resource: an array's element picked at run time too.
     private RegisterInputNode ResourceOperand(D3D10Instruction instruction, int operandIndex, RegisterComponentKey key)

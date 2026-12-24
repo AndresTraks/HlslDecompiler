@@ -824,8 +824,8 @@ public sealed class NodeCompiler
 
         if (first is BufferCounterNode counter)
         {
-            string counted = _registers.GetRegisterName(
-                counter.Buffer.RegisterComponentKey.RegisterKey);
+            string counted = ResourceName(_registers.GetRegisterName(
+                counter.Buffer.RegisterComponentKey.RegisterKey), counter.Buffer);
             return counter.IsIncrement
                 ? $"{counted}.IncrementCounter()"
                 : $"{counted}.DecrementCounter()";
@@ -6020,7 +6020,8 @@ public sealed class NodeCompiler
             {
                 // A whole element is the struct: `P t0 = all[i];`.
                 return $"{elementType} {_registers.TemporaryPrefix}{tempAssignment.TempVariable.DeclarationIndex}"
-                    + $" = {_registers.GetRegisterName(elementBuffer)}[{CompileAsInteger([elementLoad.Address])}];";
+                    + $" = {ResourceName(_registers.GetRegisterName(elementBuffer), elementLoad.Inputs[2])}"
+                    + $"[{CompileAsInteger([elementLoad.Address])}];";
             }
             if (tempAssignment.Value is DoubleBitsNode)
             {
@@ -6374,6 +6375,7 @@ public sealed class NodeCompiler
                     Inputs: [var laneAddress, _, RegisterInputNode laneResource],
                 } load
                 || !laneResource.RegisterComponentKey.RegisterKey.Equals(key)
+                || !NodeGrouper.SameResourceIndex(laneResource, resource)
                 || !NodeGrouper.AreNodesEquivalent(laneAddress, address)
                 || load.ElementByteOffset / 4 + laneResource.RegisterComponentKey.ComponentIndex != i)
             {
@@ -6397,12 +6399,12 @@ public sealed class NodeCompiler
         // Declared as the element type: the struct, else the scalar type, else float.
         if (variable.StructuredElementOf != null && StructuredElementTypeName?.Invoke(buffer) is string structName)
         {
-            return $"{structName} {_registers.TemporaryPrefix}{variable.DeclarationIndex} = {buffer.Name}.Consume();";
+            return $"{structName} {_registers.TemporaryPrefix}{variable.DeclarationIndex} = {ResourceName(buffer.Name, consume.Buffer)}.Consume();";
         }
         string scalar = buffer.ElementType is { MemberInfo: null or { Count: 0 } }
             ? buffer.ElementType.ParameterType.ToString().ToLowerInvariant()
             : "float";
-        return $"{scalar}{width} {_registers.TemporaryPrefix}{variable.DeclarationIndex} = {buffer.Name}.Consume();";
+        return $"{scalar}{width} {_registers.TemporaryPrefix}{variable.DeclarationIndex} = {ResourceName(buffer.Name, consume.Buffer)}.Consume();";
     }
 
     /// <summary>

@@ -576,7 +576,7 @@ public class NodeGrouper
     }
 
     // Both one resource, or one array's elements picked by one index.
-    private static bool SameResourceIndex(RegisterInputNode resource1, RegisterInputNode resource2)
+    internal static bool SameResourceIndex(RegisterInputNode resource1, RegisterInputNode resource2)
     {
         return resource1 is IndexedResourceNode indexed1
             ? resource2 is IndexedResourceNode indexed2

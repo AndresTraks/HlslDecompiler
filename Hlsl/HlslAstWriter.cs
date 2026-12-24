@@ -1714,6 +1714,8 @@ public partial class HlslAstWriter : HlslWriter
                     ByteOffset: null or ConstantNode,
                 } store
                 || !storeKey.Equals(key)
+                || !NodeGrouper.SameResourceIndex((RegisterInputNode)store.Destination,
+                    (RegisterInputNode)first.Destination)
                 || !NodeGrouper.AreNodesEquivalent(Reduce(store.Address), Reduce(first.Address)))
             {
                 return null;
@@ -1738,7 +1740,7 @@ public partial class HlslAstWriter : HlslWriter
         {
             return null;
         }
-        return (count, $"{_registers.GetRegisterName(key)}[{_compiler.CompileAsInteger([Reduce(first.Address)])}]"
+        return (count, $"{DestinationName(first.Destination)}[{_compiler.CompileAsInteger([Reduce(first.Address)])}]"
             + $" = {_registers.TemporaryPrefix}{number};");
     }
 
@@ -2598,8 +2600,7 @@ public partial class HlslAstWriter : HlslWriter
         {
             throw new NotImplementedException("An Append storing only part of the element.");
         }
-        string destination = _registers.GetRegisterName(
-            ((RegisterInputNode)append.Destination).RegisterComponentKey.RegisterKey);
+        string destination = DestinationName(append.Destination);
         HlslTreeNode[] values = [.. append.Values.Select(Reduce)];
         List<HlslTreeNode[]> hoistRoots = [values];
         WriteSharedSubexpressions(hoistRoots);

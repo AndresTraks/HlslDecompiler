@@ -106,7 +106,10 @@ public partial class HlslAstWriter
             return false;
         }
         key = destination.RegisterComponentKey.RegisterKey;
-        return !_registers.IsDwordAddressedThreadGroupSharedMemory(key)
+        // An array's element picked at run time is stored member by member: the
+        // plan knows an element by its buffer's register alone.
+        return destination is not IndexedResourceNode
+            && !_registers.IsDwordAddressedThreadGroupSharedMemory(key)
             && _registers.FindStructuredBuffer(key) is ResourceDefinition buffer
             && buffer.ElementType?.MemberInfo is { Count: > 0 }
             && GetStructuredElementTypeName(buffer) != null;

@@ -2253,7 +2253,8 @@ public class D3D10Machine
                 {
                     resolved.Add(tokens[at++]);
                 }
-                resolved.Add((uint)((int)element.Immediate + RelativeIndex(instruction, operand, 0)));
+                resolved.Add((uint)ArrayElementRegister(instruction.GetOperandType(operand),
+                    (int)element.Immediate, RelativeIndex(instruction, operand, 0)));
             }
             else
             {
@@ -2263,6 +2264,47 @@ public class D3D10Machine
         }
         return resolved == null ? instruction : instruction.WithOperandTokens([.. resolved]);
     }
+
+    /// <summary>
+    /// The register of an array's element `first + index`. An index past the
+    /// array's end, which the hardware leaves undefined and made-up inputs reach,
+    /// reads a register of its own: not another array's, whose reads and writes
+    /// the decompilation may order differently against this one's.
+    /// </summary>
+    private int ArrayElementRegister(OperandType type, int first, int index)
+    {
+        string array = ArrayAt(type, first);
+        if (array == null || ArrayAt(type, first + index) == array)
+        {
+            return first + index;
+        }
+        return 0x40000000 | (int)((uint)(first * 4099 + index) & 0x3FFFFFFF);
+    }
+
+    // The array whose element a register holds, `queues` for `queues[1]`.
+    private string ArrayAt(OperandType type, int register)
+    {
+        ResourceDefinition definition = _shader.ResourceDefinitions?.FirstOrDefault(d =>
+            d.BindPoint == register && RegisterClass(d.ShaderInputType) == RegisterClass(type));
+        int bracket = definition?.Name.IndexOf('[') ?? -1;
+        return bracket > 0 ? definition.Name[..bracket] : null;
+    }
+
+    private static char RegisterClass(OperandType type) => type switch
+    {
+        OperandType.Sampler => 's',
+        OperandType.Resource => 't',
+        _ => 'u',
+    };
+
+    private static char RegisterClass(D3DShaderInputType type) => type switch
+    {
+        D3DShaderInputType.Sampler => 's',
+        D3DShaderInputType.TBuffer or D3DShaderInputType.Texture
+            or D3DShaderInputType.Structured or D3DShaderInputType.ByteAddress => 't',
+        D3DShaderInputType.CBuffer => 'b',
+        _ => 'u',
+    };
 
     private int RelativeIndex(D3D10Instruction instruction, int operandIndex, int index)
     {

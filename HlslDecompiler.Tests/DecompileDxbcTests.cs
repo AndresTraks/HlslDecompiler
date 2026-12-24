@@ -843,6 +843,8 @@ public class DecompileDxbcTests
     [TestCase("cs_5_1", "resource_arrays_in_spaces")]
     [TestCase("cs_5_1", "resources_picked_at_run_time")]
     [TestCase("cs_5_1", "indexed_views_and_atomics")]
+    [TestCase("cs_5_1", "picked_structured_elements")]
+    [TestCase("cs_5_1", "picked_append_consume_counters")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

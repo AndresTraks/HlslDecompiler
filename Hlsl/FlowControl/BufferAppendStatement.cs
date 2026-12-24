@@ -32,5 +32,11 @@ public class BufferAppendStatement : IStatement
     }
 
     // The destination is a resource, not a value, as in the stores and atomics.
-    public IEnumerable<HeldSlot> HeldSlots => [HeldSlot.Named(() => Values)];
+    public IEnumerable<HeldSlot> HeldSlots =>
+    [
+        HeldSlot.Named(() => Values),
+        // The index of an array's element picked at run time.
+        HeldSlot.Named(() => (Destination as IndexedResourceNode)?.Index,
+            value => ((IndexedResourceNode)Destination).SetIndex(value)),
+    ];
 }

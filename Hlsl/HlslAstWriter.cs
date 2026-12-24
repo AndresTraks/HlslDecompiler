@@ -394,7 +394,7 @@ public partial class HlslAstWriter : HlslWriter
     /// `found = j * 4 + k` of uint counters. Its first assignment, the literal,
     /// typed it int.
     /// </summary>
-    private static void TypeUnsignedByValues(IList<IStatement> statements)
+    private void TypeUnsignedByValues(IList<IStatement> statements)
     {
         var values = new Dictionary<TempVariableNode, List<HlslTreeNode>>(ReferenceEqualityComparer.Instance);
         new StatementVisitor(statements).Visit(statement =>
@@ -428,7 +428,24 @@ public partial class HlslAstWriter : HlslWriter
             {
                 variable.IsUnsigned = true;
             }
+            // Assigned once a bitwise operation of a declared uint input, which the
+            // type pass cannot see: `uint t0 = id.x & 255;`.
+            else if (assigned.Distinct(ReferenceEqualityComparer.Instance).Count() == 1
+                && variable.WritingInstructions.Count <= 1
+                && ValueTypes.IsUnsignedValue(assigned[0]) == null && IsUnsignedBitwiseText(assigned[0])
+                && !ValueTypes.IsReadSigned(variable))
+            {
+                variable.IsUnsigned = true;
+            }
         }
+    }
+
+    // A bitwise operation whose text is a uint without a cast, as of a uint input,
+    // that no reader takes signed.
+    private bool IsUnsignedBitwiseText(HlslTreeNode node)
+    {
+        return node is BitwiseAndOperation or BitwiseOrOperation or BitwiseXorOperation
+            && _compiler.IsUnsignedText(node) && !ValueTypes.IsReadSigned(node);
     }
 
     /// <summary>
@@ -9015,8 +9032,10 @@ public partial class HlslAstWriter : HlslWriter
         // The node cannot tell a double; the parser's record of double writes does.
         bool isDouble = !isInteger && nodes.All(_doubleValues.Contains);
         // Bits are a float's, never uint.
+        // Or a bitwise operation whose text is uint already, of a declared uint input
+        // (`uint t0 = id.x & 255;`), that no reader takes signed.
         bool isUnsigned = isInteger && !isBits
-            && nodes.All(node => ValueTypes.IsUnsignedValue(node) == true);
+            && nodes.All(node => ValueTypes.IsUnsignedValue(node) ?? IsUnsignedBitwiseText(node));
         // A condition only conditions read (as HoldsOnlyACondition in the finalizer).
         bool isBool = nodes.All(node => node is ComparisonNode or LogicalAndOperation or LogicalOrOperation
                 or GreaterEqualOperation

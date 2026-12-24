@@ -4,7 +4,7 @@ RWStructuredBuffer<uint> bins : register(u1);
 [numthreads(8, 8, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
-	int4 t0 = sv_dispatchthreadid.xyyy & 3;
+	uint4 t0 = sv_dispatchthreadid.xyyy & 3;
 	InterlockedAdd(histogram[t0.xy], 1);
 	uint t1;
 	InterlockedMax(histogram[t0.xy], sv_dispatchthreadid.x, t1);

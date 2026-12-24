@@ -5,7 +5,7 @@ RWStructuredBuffer<float> values : register(u2);
 [numthreads(8, 1, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
-	int t0 = sv_dispatchthreadid.x & 1;
+	uint t0 = sv_dispatchthreadid.x & 1;
 	visits.IncrementCounter();
 	if (t0 != 0) {
 		odd.DecrementCounter();

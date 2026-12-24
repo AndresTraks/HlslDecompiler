@@ -16,7 +16,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 		int t4 = t2 <= 255 ? 128 : 32768;
 		int t5 = 0;
 		for (int t6 = 0; t6 < 8; t6++) {
-			int t7 = t2 & t4;
+			uint t7 = t2 & t4;
 			t3 = t7 != 0 ? -1 : 0;
 			if (t7 != 0) {
 				t3 = -1;

@@ -6906,6 +6906,9 @@ public sealed class NodeCompiler
         return System.Text.RegularExpressions.Regex.IsMatch(text, @"^[A-Za-z_]\w*(\.\w+|\[[^\[\]]*\])*$");
     }
 
+    // Whether the value's text is uint without a cast: `id.x & 255` of a uint input.
+    public bool IsUnsignedText(HlslTreeNode node) => IsUnsignedAlready(node);
+
     private bool IsUnsignedAlready(HlslTreeNode node)
     {
         switch (node)

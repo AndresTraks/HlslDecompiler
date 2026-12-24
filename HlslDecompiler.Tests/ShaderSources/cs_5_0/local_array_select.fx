@@ -17,7 +17,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	x1[1].x = 1073741824;
 	x1[2].x = 1077936128;
 	x1[3].x = asint((float)sv_dispatchthreadid.x);
-	int t2 = sv_dispatchthreadid.x & 3;
+	uint t2 = sv_dispatchthreadid.x & 3;
 	x0[t2].x = x1[t1.x].x;
 	int t3 = x0[t1.y].x;
 	p[sv_dispatchthreadid.x] = x0[t1.x].x + 1077936128;

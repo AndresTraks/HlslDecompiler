@@ -86,3 +86,4 @@ reworded cs_4_0/load_named_after_its_index
 reworded cs_5_0/address_named_without_its_literal_lane
 reordered ps_3_0/derivative_named_with_its_own_lanes
 reworded ps_5_0/pcf_taps_read_their_base_by_name
+reworded vs_4_0/packed_colour

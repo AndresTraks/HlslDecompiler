@@ -26,7 +26,7 @@ float4 main(PS_IN i) : SV_Target
 	if (abs(mul(t1, decalInv).y) > 0.5 || abs(t2.x) > 0.5 || abs(t2.y) > 0.5) {
 		discard;
 	}
-	float2 t3 = (t2 + float2((float)(tile % tilesPerRow), (float)(tile / tilesPerRow)) + 0.5) / (float)tilesPerRow;
+	float2 t3 = (t2 + (float2)uint2(tile % tilesPerRow, tile / tilesPerRow) + 0.5) / (float)tilesPerRow;
 	float3 t4 = normalize(cross(ddy(t1.xyz), ddx(t1.xyz)));
 	return float4(atlas.Sample(s, t3).xyz, saturate((dot(t4, i.normal) - fadeAngle) / (1 - fadeAngle)) * atlas.Sample(s, t3).w);
 }

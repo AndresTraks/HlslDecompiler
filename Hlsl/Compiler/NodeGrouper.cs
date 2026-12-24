@@ -384,8 +384,14 @@ public class NodeGrouper
 
         // Lanes of one conversion are one cast, whatever they convert: fxc keeps
         // `(float2)uint2(a & 1, a >> 1)` one utof, and the arithmetic after it one op.
+        // So are conversions two instructions made for lanes of one reader: a
+        // 10:10:10:2 unpack's `and` lane converted apart from its `ubfe` lanes,
+        // all four scaled by one mul (`float4(...) * (float4)uint4(v & 1023, ...)`).
         if (node1 is ConvertOperation convert1 && node2 is ConvertOperation convert2
-            && HlslTreeNode.IsSameInstruction(node1, node2)
+            && (HlslTreeNode.IsSameInstruction(node1, node2)
+                // An integer converted to float: a precision cast's lanes cast again.
+                || convert1.TargetType == "float" && convert1.SourceUnsigned != null
+                    && ReadByOneInstruction(node1, node2))
             && convert1.TargetType == convert2.TargetType
             && convert1.SourceUnsigned == convert2.SourceUnsigned)
         {
@@ -461,6 +467,18 @@ public class NodeGrouper
         }
 
         return false;
+    }
+
+    // Whether two nodes are read by different lanes of one instruction, through
+    // readers a template made (no instruction of their own) of one kind.
+    private static bool ReadByOneInstruction(HlslTreeNode node1, HlslTreeNode node2, int depth = 0)
+    {
+        return depth < 4 && node1.Outputs.Any(reader1 => reader1 is Operation
+            && node2.Outputs.Any(reader2 => !ReferenceEquals(reader1, reader2)
+                && (reader1.SourceInstruction != 0
+                    ? HlslTreeNode.IsSameInstruction(reader1, reader2)
+                    : reader2.SourceInstruction == 0 && reader1.GetType() == reader2.GetType()
+                        && ReadByOneInstruction(reader1, reader2, depth + 1))));
     }
 
     // A fixed index is a constant per component (`v[0][r0.x + 1]`'s vertex 0).

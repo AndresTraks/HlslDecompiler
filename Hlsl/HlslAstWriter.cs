@@ -252,6 +252,7 @@ public partial class HlslAstWriter : HlslWriter
         // and unread names go before any line is written.
         TempResolver resolver = TempResolver.Build(statements);
         _templateMatcher.TempResolver = resolver;
+        NameInstructionLanesReadLater(statements);
         ReduceAll(statements);
         resolver.RemoveUnreadAssignments(statements, _templateMatcher.Current);
         TypeUnsignedByValues(statements);
@@ -386,6 +387,352 @@ public partial class HlslAstWriter : HlslWriter
             steps = true;
         }
         return steps;
+    }
+
+    /// <summary>
+    /// An assignment that names some lanes of one instruction takes the lanes a
+    /// later statement reads raw, so the vector is one variable. A 4x resolve's
+    /// last `ftou r0.xyzw` kept .yzw in r0 for the store and its .x only in the
+    /// store's sum, as the register was reused, which wrote the unpacks as a
+    /// `float3` beside scalars, every step twice (37 instructions to 46). The
+    /// variables only the moved lane reads are read as their values, so the
+    /// cleanup after this drops them.
+    /// </summary>
+    private const int LanesReadLaterThreshold = 12;
+
+    private void NameInstructionLanesReadLater(IList<IStatement> statements)
+    {
+        for (int index = 0; index < statements.Count; index++)
+        {
+            if (statements[index] is not AssignmentStatement statement)
+            {
+                continue;
+            }
+            List<(RegisterComponentKey Key, TempAssignmentNode Assignment)> fresh = [.. statement.Outputs
+                .Where(o => o.Key.RegisterKey.IsTempRegister && o.Value is TempAssignmentNode
+                    && !(statement.Inputs.TryGetValue(o.Key, out HlslTreeNode input) && ReferenceEquals(input, o.Value)))
+                .Select(o => (o.Key, (TempAssignmentNode)o.Value))];
+            foreach (var register in fresh.GroupBy(f => f.Key.RegisterKey).ToList())
+            {
+                List<(RegisterComponentKey Key, TempAssignmentNode Assignment)> lanes = [.. register];
+                HlslTreeNode first = lanes[0].Assignment.Value;
+                // A conversion: what it converts is a vector computed once, which the
+                // lanes apart computed twice. A select's lanes read as well apart.
+                if (lanes.Count >= 4 || first is not ConvertOperation || first.SourceInstruction == 0
+                    || !lanes.All(l => l.Assignment.Value.GetType() == first.GetType()
+                        && HlslTreeNode.IsSameInstruction(l.Assignment.Value, first)
+                        && l.Assignment.Value.SourceComponent == l.Key.ComponentIndex
+                        && l.Assignment.TempVariable.WritingInstructions.Count <= 1))
+                {
+                    continue;
+                }
+                List<IStatement> later = [.. statements.Skip(index + 1)];
+                var missing = new Dictionary<int, HlslTreeNode>();
+                var readers = new List<HlslTreeNode>();
+                // Read here as well, the lane would be written twice: named, and in
+                // this statement's own values (`t3.y * damping` beside `t4`).
+                var here = new Dictionary<int, HlslTreeNode>();
+                // Its other values: the named lanes' own subtrees hold no other lane.
+                if (!FindRawLanes(fresh.Where(f => !f.Key.RegisterKey.Equals(register.Key)).Select(f => f.Assignment.Value),
+                        first, lanes.Select(l => l.Key.ComponentIndex), here, [])
+                    || here.Count != 0)
+                {
+                    continue;
+                }
+                // Only a sizeable computation: a lane of a short one (`id.y * 4`, a
+                // load) reads as well written where it is read.
+                if (!FindRawLanes(ComputedRoots(later), first, lanes.Select(l => l.Key.ComponentIndex), missing, readers)
+                    || missing.Count == 0
+                    || missing.Values.Any(node => SizeThrough(node, fresh) <= LanesReadLaterThreshold)
+                    || missing.Keys.Any(lane => statement.Outputs.ContainsKey(new RegisterComponentKey(register.Key, lane))))
+                {
+                    continue;
+                }
+                foreach ((int lane, HlslTreeNode node) in missing)
+                {
+                    InlineVariablesOnlyReadBy(node, fresh.Select(f => f.Assignment), statements);
+                    var variable = new TempVariableNode();
+                    ApplyValueTypes([variable], [node]);
+                    variable.WritingInstructions.UnionWith(lanes[0].Assignment.TempVariable.WritingInstructions);
+                    foreach (HlslTreeNode reader in readers)
+                    {
+                        for (int i = 0; i < reader.Inputs.Count; i++)
+                        {
+                            if (ReferenceEquals(reader.Inputs[i], node))
+                            {
+                                reader.Inputs[i] = variable;
+                                variable.Outputs.Add(reader);
+                            }
+                        }
+                    }
+                    foreach (IStatement next in later)
+                    {
+                        next.ReplaceHeldNode(node, variable);
+                    }
+                    statement.Outputs[new RegisterComponentKey(register.Key, lane)] = new TempAssignmentNode(variable, node);
+                }
+                DropOutputsOnlyTheseRead(statement, index, statements, missing.Values);
+            }
+        }
+    }
+
+    // The statement's other fresh outputs only the moved lanes read are no longer
+    // named: their values are written inside the lanes.
+    private static void DropOutputsOnlyTheseRead(IStatement statement, int index, IList<IStatement> statements,
+        IEnumerable<HlslTreeNode> moved)
+    {
+        var inside = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>(moved);
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (inside.Add(node))
+            {
+                foreach (HlslTreeNode input in node.Inputs)
+                {
+                    pending.Push(input);
+                }
+            }
+        }
+        // What everything else reads: later statements, and this one's other values.
+        var movedSet = HlslTreeNode.NewNodeSet();
+        movedSet.UnionWith(moved);
+        var outside = HlslTreeNode.NewNodeSet();
+        var roots = new Stack<HlslTreeNode>();
+        foreach (IStatement other in statements.Skip(index + 1))
+        {
+            // What it computes, not the registers it carries through; a return
+            // writes the outputs it carries.
+            foreach (HlslTreeNode root in other.HeldNodes.Concat(other.Outputs
+                .Where(o => !(other.Inputs.TryGetValue(o.Key, out HlslTreeNode carried) && ReferenceEquals(carried, o.Value))
+                    || other is ReturnStatement && o.Key.RegisterKey.IsOutput)
+                .Select(o => o.Value)))
+            {
+                if (root != null)
+                {
+                    roots.Push(root);
+                }
+            }
+        }
+        var candidates = new List<(RegisterComponentKey Key, TempAssignmentNode Assignment)>();
+        foreach ((RegisterComponentKey key, HlslTreeNode value) in statement.Outputs)
+        {
+            if (value is TempAssignmentNode assignment && !movedSet.Contains(assignment.Value)
+                && !(statement.Inputs.TryGetValue(key, out HlslTreeNode input) && ReferenceEquals(input, value)))
+            {
+                if (inside.Contains(assignment.Value) && assignment.Value is Operation)
+                {
+                    candidates.Add((key, assignment));
+                }
+                else
+                {
+                    roots.Push(assignment.Value);
+                }
+            }
+        }
+        // A kept output reads what it reads: walked again until nothing more is kept.
+        bool IsKept((RegisterComponentKey Key, TempAssignmentNode Assignment) c) =>
+            outside.Contains(c.Assignment.Value) || outside.Contains(c.Assignment.TempVariable)
+            || c.Assignment.TempVariable.WritingInstructions.Count > 1;
+        var kept = new HashSet<RegisterComponentKey>();
+        while (true)
+        {
+            while (roots.Count != 0)
+            {
+                HlslTreeNode node = roots.Pop();
+                if (movedSet.Contains(node) || !outside.Add(node))
+                {
+                    continue;
+                }
+                if (node is TempAssignmentNode assignment)
+                {
+                    roots.Push(assignment.TempVariable);
+                    roots.Push(assignment.Value);
+                    continue;
+                }
+                foreach (HlslTreeNode input in node.Inputs)
+                {
+                    roots.Push(input);
+                }
+            }
+            var newlyKept = candidates.Where(c => !kept.Contains(c.Key) && IsKept(c)).ToList();
+            if (newlyKept.Count == 0)
+            {
+                break;
+            }
+            foreach (var c in newlyKept)
+            {
+                kept.Add(c.Key);
+                foreach (HlslTreeNode input in c.Assignment.Value.Inputs)
+                {
+                    roots.Push(input);
+                }
+            }
+        }
+        foreach ((RegisterComponentKey key, TempAssignmentNode assignment) in candidates)
+        {
+            if (!kept.Contains(key))
+            {
+                statement.Outputs.Remove(key);
+            }
+        }
+    }
+
+    // A value's node count, reading the statement's own variables as their values.
+    private static int SizeThrough(HlslTreeNode value,
+        List<(RegisterComponentKey Key, TempAssignmentNode Assignment)> fresh)
+    {
+        var values = new Dictionary<HlslTreeNode, HlslTreeNode>(ReferenceEqualityComparer.Instance);
+        foreach ((_, TempAssignmentNode assignment) in fresh)
+        {
+            values.TryAdd(assignment.TempVariable, assignment.Value);
+        }
+        var seen = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>([value]);
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (!seen.Add(node))
+            {
+                continue;
+            }
+            if (node is TempVariableNode && values.TryGetValue(node, out HlslTreeNode held))
+            {
+                pending.Push(held);
+                continue;
+            }
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                pending.Push(input);
+            }
+        }
+        return seen.Count;
+    }
+
+    // The raw lanes of an instruction, other than those given, that statements read,
+    // and the nodes reading them; false where a lane is read through two nodes.
+    // What statements compute: held nodes and fresh outputs, and the outputs a
+    // return carries through.
+    private static IEnumerable<HlslTreeNode> ComputedRoots(IEnumerable<IStatement> statements) =>
+        statements.SelectMany(s => s.HeldNodes
+            .Concat(s.Outputs.Where(o => !(s.Inputs.TryGetValue(o.Key, out HlslTreeNode input) && ReferenceEquals(input, o.Value))
+                    || s is ReturnStatement && o.Key.RegisterKey.IsOutput)
+                .Select(o => o.Value)))
+            .Where(root => root != null);
+
+    private static bool FindRawLanes(IEnumerable<HlslTreeNode> roots, HlslTreeNode instruction,
+        IEnumerable<int> named, Dictionary<int, HlslTreeNode> missing, List<HlslTreeNode> readers)
+    {
+        var namedLanes = new HashSet<int>(named);
+        var seen = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>(roots);
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (!seen.Add(node) || node is TempVariableNode)
+            {
+                continue;
+            }
+            if (node.GetType() == instruction.GetType() && HlslTreeNode.IsSameInstruction(node, instruction))
+            {
+                if (namedLanes.Contains(node.SourceComponent)
+                    || missing.TryGetValue(node.SourceComponent, out HlslTreeNode other) && !ReferenceEquals(other, node))
+                {
+                    return false;
+                }
+                missing[node.SourceComponent] = node;
+                continue;
+            }
+            readers.Add(node);
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                pending.Push(input);
+            }
+        }
+        return true;
+    }
+
+    // Inside a value, a variable of the given assignments that nothing else reads
+    // is read as the value it holds.
+    private static void InlineVariablesOnlyReadBy(HlslTreeNode value, IEnumerable<TempAssignmentNode> assignments,
+        IList<IStatement> statements)
+    {
+        // The nodes reading each variable, within the value and outside it; by
+        // walking, as a variable's reader list keeps nodes folds replaced.
+        var within = new Dictionary<HlslTreeNode, List<HlslTreeNode>>(ReferenceEqualityComparer.Instance);
+        var seen = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>([value]);
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (!seen.Add(node) || node is TempVariableNode)
+            {
+                continue;
+            }
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                if (input is TempVariableNode)
+                {
+                    if (!within.TryGetValue(input, out List<HlslTreeNode> list))
+                    {
+                        within[input] = list = [];
+                    }
+                    list.Add(node);
+                }
+                pending.Push(input);
+            }
+        }
+        var outside = HlslTreeNode.NewNodeSet();
+        var walked = HlslTreeNode.NewNodeSet();
+        var roots = new Stack<HlslTreeNode>();
+        new StatementVisitor(statements).Visit(statement =>
+        {
+            foreach (HlslTreeNode root in statement.HeldNodes.Concat(statement.Outputs.Values))
+            {
+                if (root != null)
+                {
+                    roots.Push(root is TempAssignmentNode assignment ? assignment.Value : root);
+                }
+            }
+        });
+        while (roots.Count != 0)
+        {
+            HlslTreeNode node = roots.Pop();
+            if (seen.Contains(node) || !walked.Add(node))
+            {
+                continue;
+            }
+            if (node is TempVariableNode)
+            {
+                outside.Add(node);
+                continue;
+            }
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                roots.Push(input);
+            }
+        }
+        foreach (TempAssignmentNode assignment in assignments)
+        {
+            TempVariableNode variable = assignment.TempVariable;
+            if (!within.TryGetValue(variable, out List<HlslTreeNode> inside) || outside.Contains(variable)
+                || variable.WritingInstructions.Count > 1 || assignment.Value is not Operation)
+            {
+                continue;
+            }
+            foreach (HlslTreeNode reader in inside)
+            {
+                for (int i = 0; i < reader.Inputs.Count; i++)
+                {
+                    if (ReferenceEquals(reader.Inputs[i], variable))
+                    {
+                        reader.Inputs[i] = assignment.Value;
+                        assignment.Value.Outputs.Add(reader);
+                    }
+                }
+            }
+            variable.Outputs.Clear();
+        }
     }
 
     /// <summary>

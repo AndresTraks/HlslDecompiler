@@ -1705,6 +1705,112 @@ public partial class HlslAstWriter : HlslWriter
     }
 
     /// <summary>
+    /// A sample this statement names in part takes the lanes later statements read
+    /// of it as they were fetched: `float4 t0 = tex2D(t, uv); clip(t0.w - k);`,
+    /// not `float3 t0 = tex2D(t, uv).xyz; clip(tex2D(t, uv).w - k);`. fxc merges
+    /// the two fetches either way, so this costs nothing.
+    /// </summary>
+    private void NameSampleLanesReadLater(IStatement statement)
+    {
+        if (statement is not AssignmentStatement || !_topLevelStatements.Contains(statement))
+        {
+            return;
+        }
+        List<(RegisterComponentKey Key, TempAssignmentNode Assignment)> fresh = [.. statement.Outputs
+            .Where(o => o.Key.RegisterKey.IsTempRegister && o.Value is TempAssignmentNode
+                && !(statement.Inputs.TryGetValue(o.Key, out HlslTreeNode input) && ReferenceEquals(input, o.Value)))
+            .Select(o => (o.Key, (TempAssignmentNode)o.Value))];
+        if (fresh.Count == 0 || fresh.Count >= 4
+            || !fresh.All(f => f.Assignment.Value is TextureLoadOutputNode sample
+                && sample.SourceInstruction != 0
+                && sample.ComponentIndex == f.Key.ComponentIndex
+                && HlslTreeNode.IsSameInstruction(sample, fresh[0].Assignment.Value)
+                && f.Key.RegisterKey.Equals(fresh[0].Key.RegisterKey)
+                && f.Assignment.TempVariable.WritingInstructions.Count <= 1
+                && f.Assignment.TempVariable.DeclarationIndex == null))
+        {
+            return;
+        }
+        List<IStatement> order = [];
+        new StatementVisitor(_functionStatements).Visit(order.Add);
+        int position = order.FindIndex(s => ReferenceEquals(s, statement));
+        if (position < 0)
+        {
+            return;
+        }
+        List<IStatement> later = [.. order.Skip(position + 1)];
+        // The raw lanes of the same fetch the later statements read, and their readers.
+        var lanes = new Dictionary<int, HlslTreeNode>();
+        var readers = new List<HlslTreeNode>();
+        var seen = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>(later.SelectMany(l => l.HeldNodes
+            .Concat(l.Outputs.Where(o => !(l.Inputs.TryGetValue(o.Key, out HlslTreeNode input) && ReferenceEquals(input, o.Value)))
+                .Select(o => o.Value)))
+            .Where(root => root != null));
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (!seen.Add(node) || node is TempVariableNode)
+            {
+                continue;
+            }
+            if (node is TextureLoadOutputNode sample && HlslTreeNode.IsSameInstruction(sample, fresh[0].Assignment.Value))
+            {
+                if (fresh.Any(f => f.Key.ComponentIndex == sample.ComponentIndex))
+                {
+                    return;
+                }
+                if (lanes.TryGetValue(sample.ComponentIndex, out HlslTreeNode other) && !ReferenceEquals(other, sample))
+                {
+                    return;
+                }
+                lanes[sample.ComponentIndex] = sample;
+                continue;
+            }
+            readers.Add(node);
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                pending.Push(input);
+            }
+        }
+        RegisterKey register = fresh[0].Key.RegisterKey;
+        if (lanes.Count == 0 || lanes.Keys.Any(lane => statement.Outputs.ContainsKey(new RegisterComponentKey(register, lane))))
+        {
+            return;
+        }
+        foreach ((int lane, HlslTreeNode sample) in lanes)
+        {
+            // Unlaid like the statement's own lanes: grouped by register when compiled.
+            var variable = new TempVariableNode();
+            ApplyValueTypes([variable], [sample]);
+            variable.WritingInstructions.UnionWith(fresh[0].Assignment.TempVariable.WritingInstructions);
+            foreach (HlslTreeNode reader in readers)
+            {
+                for (int i = 0; i < reader.Inputs.Count; i++)
+                {
+                    if (ReferenceEquals(reader.Inputs[i], sample))
+                    {
+                        reader.Inputs[i] = variable;
+                        variable.Outputs.Add(reader);
+                    }
+                }
+            }
+            foreach (IStatement next in later)
+            {
+                next.ReplaceHeldNode(sample, variable);
+                foreach (var map in new[] { next.Outputs, next.Inputs })
+                {
+                    foreach (var key in map.Where(o => ReferenceEquals(o.Value, sample)).Select(o => o.Key).ToList())
+                    {
+                        map[key] = variable;
+                    }
+                }
+            }
+            statement.Outputs[new RegisterComponentKey(register, lane)] = new TempAssignmentNode(variable, sample);
+        }
+    }
+
+    /// <summary>
     /// Before an assignment, names what later statements read of the old value of a
     /// variable it reassigns (see AssignmentStatement.OldValueReadsAfter).
     /// </summary>
@@ -1828,6 +1934,7 @@ public partial class HlslAstWriter : HlslWriter
     {
         NameLoadsOverwrittenBy(statement);
         NameLoadLanesTogether(statement);
+        NameSampleLanesReadLater(statement);
         if (statement is AssignmentStatement assignmentStatement)
         {
             NameOldValueReads(assignmentStatement);

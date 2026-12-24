@@ -854,7 +854,7 @@ public abstract class HlslWriter
                 .Where(IsNamedBuffer)
                 .GroupBy(d => d.BufferName))
             {
-                WriteLine($"cbuffer {buffer.Key} : register(b{buffer.First().RegisterIndex}{SpaceSuffix(buffer.First().Space)})");
+                WriteLine($"cbuffer {buffer.Key} : register(b{buffer.First().DeclaredRegisterIndex ?? buffer.First().RegisterIndex}{SpaceSuffix(buffer.First().Space)})");
                 WriteLine("{");
                 indent = "\t";
                 bool saysWhereItGoes = NeedsPackOffset(buffer);
@@ -883,7 +883,7 @@ public abstract class HlslWriter
                     r.ShaderInputType == D3DShaderInputType.TBuffer && r.Name == textureBuffer.Key);
                 WriteLine(binding == null
                     ? $"tbuffer {textureBuffer.Key}"
-                    : $"tbuffer {textureBuffer.Key} : register(t{binding.BindPoint}{SpaceSuffix(binding.Space)})");
+                    : $"tbuffer {textureBuffer.Key} : register(t{binding.DeclaredBindPoint}{SpaceSuffix(binding.Space)})");
                 WriteLine("{");
                 indent = "\t";
                 // Once per variable: the table lists one per register it occupies.
@@ -1086,22 +1086,25 @@ public abstract class HlslWriter
                     explicitSlot = bindPoint != resource.BindPoint;
                 }
                 string slot;
+                // The register the source declares, the decompiler's own moved
+                // apart from another space's.
+                int declaredBindPoint = bindPoint + resource.DeclaredBindPoint - resource.BindPoint;
                 if (resource.ShaderInputType == D3DShaderInputType.Texture)
                 {
                     slot = !explicitSlot && resource.Space == 0 && bindPoint == nextTexture && IsLowestFree(resource, isSampler: false)
-                        ? "" : $" : register(t{bindPoint}{SpaceSuffix(resource.Space)})";
+                        ? "" : $" : register(t{declaredBindPoint}{SpaceSuffix(resource.Space)})";
                     nextTexture = bindPoint + count;
                 }
                 else if (resource.ShaderInputType == D3DShaderInputType.Sampler)
                 {
                     slot = !explicitSlot && resource.Space == 0 && bindPoint == nextSampler && IsLowestFree(resource, isSampler: true)
-                        ? "" : $" : register(s{bindPoint}{SpaceSuffix(resource.Space)})";
+                        ? "" : $" : register(s{declaredBindPoint}{SpaceSuffix(resource.Space)})";
                     nextSampler = bindPoint + count;
                 }
                 else
                 {
                     bool isView = resource.ShaderInputType is D3DShaderInputType.Structured or D3DShaderInputType.ByteAddress;
-                    slot = $" : register({(isView ? 't' : 'u')}{bindPoint}{SpaceSuffix(resource.Space)})";
+                    slot = $" : register({(isView ? 't' : 'u')}{declaredBindPoint}{SpaceSuffix(resource.Space)})";
                 }
                 string coherent = IsGloballyCoherent(resource) ? "globallycoherent " : "";
                 WriteLine($"{coherent}{typeName} {name}{slot};");
@@ -1208,7 +1211,7 @@ public abstract class HlslWriter
         }
         int globalsSlot = globals[0].RegisterIndex;
         var taken = _registers.ConstantDeclarations.OfType<D3D10ConstantDeclaration>()
-            .Where(d => !d.IsTextureBuffer && d.BufferName != "$Globals")
+            .Where(d => !d.IsTextureBuffer && d.BufferName != "$Globals" && d.Space == 0)
             .Select(d => (int)d.RegisterIndex)
             .ToHashSet();
         bool any = false;

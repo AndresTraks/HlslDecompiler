@@ -25,6 +25,10 @@ public class ResourceDefinition
     // Shader model 5.1's register space; 0 before it.
     public int Space { get; internal set; }
 
+    // The register the source binds, where BindPoint is the decompiler's own: 5.1
+    // ranges of two spaces on one register are moved apart.
+    public int DeclaredBindPoint { get; internal set; }
+
     public ResourceDefinition(
         string name, 
         D3DShaderInputType shaderInputType, 
@@ -41,6 +45,7 @@ public class ResourceDefinition
         ResourceViewDimension = resourceViewDimension;
         NumSamples = numSamples;
         BindPoint = bindPoint;
+        DeclaredBindPoint = bindPoint;
         BindCount = bindCount;
         Flags = flags;
     }

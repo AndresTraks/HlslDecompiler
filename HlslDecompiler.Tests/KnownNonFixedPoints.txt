@@ -87,3 +87,4 @@ reworded cs_5_0/address_named_without_its_literal_lane
 reordered ps_3_0/derivative_named_with_its_own_lanes
 reworded ps_5_0/pcf_taps_read_their_base_by_name
 reworded vs_4_0/packed_colour
+reordered cs_5_1/resource_arrays_in_spaces

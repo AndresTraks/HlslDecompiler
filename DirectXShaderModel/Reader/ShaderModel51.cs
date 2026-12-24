@@ -1,36 +1,101 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace HlslDecompiler.DirectXShaderModel;
 
 /// <summary>
 /// Shader model 5.1 names a resource by a range: an ID and the registers it binds,
 /// `dcl_resource_texture2d T0[3:3], space=0`, read as `T0[3]`, the ID first and the
-/// absolute register after it. One register, the range is 5.0's resource: the ID is
-/// dropped, from declarations the upper bound and the space too (the binding
-/// records keep the space), and the rest reads the shader as 5.0's. A range of more
-/// registers, or one read by a computed index, is an array 5.0 has no form for.
+/// absolute register after it. The ID is dropped, from declarations the upper bound
+/// and the space too (the binding records keep the space), and the rest reads the
+/// shader as 5.0's. A range of several registers is declared once per register, as
+/// 5.0 declares an array's elements; element is which one. A range read by a
+/// computed index is an array 5.0 has no form for.
 /// </summary>
-internal static class ShaderModel51
+internal sealed class ShaderModel51
 {
-    public static uint[] Downlevel(D3D10Opcode opcode, uint[] tokens)
+    // A binding's range: register class (b, t, s, u), ID, space and registers.
+    public sealed record Range(char Class, int Id, int Space, int BindPoint, int BindCount);
+
+    // Shifts of a range's registers, by class and ID.
+    private readonly Dictionary<(char, int), int> _shifts;
+
+    public ShaderModel51(Dictionary<(char, int), int> shifts)
     {
+        _shifts = shifts;
+    }
+
+    public static char RegisterClass(D3DShaderInputType type) => type switch
+    {
+        D3DShaderInputType.CBuffer => 'b',
+        D3DShaderInputType.Sampler => 's',
+        D3DShaderInputType.TBuffer or D3DShaderInputType.Texture
+            or D3DShaderInputType.Structured or D3DShaderInputType.ByteAddress => 't',
+        _ => 'u',
+    };
+
+    private static char RegisterClass(OperandType type) => type switch
+    {
+        OperandType.ConstantBuffer => 'b',
+        OperandType.Sampler => 's',
+        OperandType.Resource => 't',
+        _ => 'u',
+    };
+
+    /// <summary>
+    /// The decompiler knows a resource by its register. Ranges of two spaces on one
+    /// register are moved apart: space 0's, then each other in order, keep their
+    /// registers unless an earlier one holds them; one that would overlap is moved
+    /// above every register of its class.
+    /// </summary>
+    public static Dictionary<(char, int), int> SeparateSpaces(IList<Range> ranges)
+    {
+        var shifts = new Dictionary<(char, int), int>();
+        foreach (var byClass in ranges.Where(r => r.BindCount > 0 && r.BindCount <= MaxRangeLength)
+            .GroupBy(r => r.Class))
+        {
+            int free = byClass.Max(r => r.BindPoint + r.BindCount);
+            var placed = new List<(int Start, int End)>();
+            foreach (Range range in byClass.OrderBy(r => r.Space).ThenBy(r => r.BindPoint))
+            {
+                int start = range.BindPoint;
+                int end = start + range.BindCount;
+                if (placed.Any(p => p.Start < end && start < p.End))
+                {
+                    shifts[(range.Class, range.Id)] = free - start;
+                    start = free;
+                    end = free + range.BindCount;
+                    free = end;
+                }
+                placed.Add((start, end));
+            }
+        }
+        return shifts;
+    }
+
+    // The most registers a range is declared over; an unbounded range is refused.
+    private const int MaxRangeLength = 128;
+
+    public uint[] Downlevel(D3D10Opcode opcode, uint[] tokens, int element, out int rangeLength)
+    {
+        rangeLength = 1;
         switch (opcode)
         {
             // The operand, then: the size and the space.
             case D3D10Opcode.DclConstantBuffer:
-                return Declaration(tokens, trailing: 1, sizeIndex: true);
+                return Declaration(tokens, trailing: 1, sizeIndex: true, element, out rangeLength);
             // The operand, then a return type or a stride, and the space.
             case D3D10Opcode.DclResource:
             case D3D10Opcode.DclResourceStructured:
             case D3D10Opcode.DclUnorderedAccessViewTyped:
             case D3D10Opcode.DclUnorderedAccessViewStructured:
-                return Declaration(tokens, trailing: 1, sizeIndex: false);
+                return Declaration(tokens, trailing: 1, sizeIndex: false, element, out rangeLength);
             // The operand, then the space.
             case D3D10Opcode.DclSampler:
             case D3D10Opcode.DclResourceRaw:
             case D3D10Opcode.DclUnorderedAccessViewRaw:
-                return Declaration(tokens, trailing: 0, sizeIndex: false);
+                return Declaration(tokens, trailing: 0, sizeIndex: false, element, out rangeLength);
         }
         if (opcode.IsDeclaration())
         {
@@ -52,7 +117,8 @@ internal static class ShaderModel51
     // `CB0[2:2][4]`, then the size dword and the space: `cb2[4]`, the size made the
     // second index, as 5.0 writes it. Others: `T0[3:3]` to `t3`, keeping what
     // follows the operand but the space.
-    private static uint[] Declaration(uint[] tokens, int trailing, bool sizeIndex)
+    private uint[] Declaration(uint[] tokens, int trailing, bool sizeIndex,
+        int element, out int rangeLength)
     {
         uint token = tokens[0];
         int i = 1;
@@ -66,13 +132,21 @@ internal static class ShaderModel51
         {
             throw new NotSupportedException("A shader model 5.1 resource declaration of an unexpected form.");
         }
+        uint id = tokens[i];
         uint lower = tokens[i + 1];
         uint upper = tokens[i + 2];
+        int shift = _shifts.GetValueOrDefault((RegisterClass((OperandType)((token >> 12) & 0xFF)), (int)id));
         i += 3;
-        if (lower != upper)
+        if (upper < lower || upper - lower >= MaxRangeLength)
         {
-            throw new NotSupportedException("Shader model 5.1 resource arrays are not supported yet.");
+            throw new NotSupportedException("Unbounded shader model 5.1 resource arrays are not supported.");
         }
+        // A buffer array, ConstantBuffer<T> b[n], has no 5.0 form.
+        if (sizeIndex && upper != lower)
+        {
+            throw new NotSupportedException("Shader model 5.1 constant buffer arrays are not supported yet.");
+        }
+        rangeLength = (int)(upper - lower + 1);
         var output = new List<uint>();
         // One index, or two for a buffer's register and size; immediate either way.
         uint dimension = sizeIndex ? 2u : 1u;
@@ -81,7 +155,7 @@ internal static class ShaderModel51
         {
             output.Add(ext);
         }
-        output.Add(lower);
+        output.Add((uint)(lower + element + shift));
         if (sizeIndex)
         {
             output.Add(tokens[i++]);
@@ -95,7 +169,7 @@ internal static class ShaderModel51
     }
 
     // Copies the operand at i, its resource ID dropped, and returns the index past it.
-    private static int CopyOperand(uint[] tokens, int i, List<uint> output)
+    private int CopyOperand(uint[] tokens, int i, List<uint> output)
     {
         uint token = tokens[i++];
         int tokenAt = output.Count;
@@ -125,6 +199,7 @@ internal static class ShaderModel51
         }
         int dimension = (int)((token >> 20) & 3);
         bool dropFirst = IsResource(type) && dimension >= 2;
+        int shift = 0;
         for (int r = 0; r < dimension; r++)
         {
             var representation = (D3D10OperandIndexRepresentation)((token >> (22 + r * 3)) & 7);
@@ -134,17 +209,18 @@ internal static class ShaderModel51
                 {
                     throw new NotSupportedException("A shader model 5.1 resource ID of an unexpected form.");
                 }
+                shift = _shifts.GetValueOrDefault((RegisterClass(type), (int)tokens[i]));
                 i++;
                 continue;
             }
             if (dropFirst && r == 1 && representation != D3D10OperandIndexRepresentation.Immediate32)
             {
-                throw new NotSupportedException("Shader model 5.1 resource arrays are not supported yet.");
+                throw new NotSupportedException("Shader model 5.1 resource arrays read by a computed index are not supported yet.");
             }
             switch (representation)
             {
                 case D3D10OperandIndexRepresentation.Immediate32:
-                    output.Add(tokens[i++]);
+                    output.Add(dropFirst && r == 1 ? (uint)(tokens[i++] + shift) : tokens[i++]);
                     break;
                 case D3D10OperandIndexRepresentation.Immediate64:
                     output.Add(tokens[i++]);

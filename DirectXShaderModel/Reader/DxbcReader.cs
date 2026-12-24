@@ -85,7 +85,14 @@ public class DxbcReader : BinaryReader
 
                 // Each buffer's cb slot, from the resource bindings; the buffer
                 // list order is not the slot order.
+                // 5.1 ranges moved apart from another space's on the same registers.
+                Dictionary<(char, int), int> rangeShifts = bindingRecordSize >= 40
+                    ? ShaderModel51.SeparateSpaces(ReadRanges(chunkOffset + resourceBindingOffset + 8,
+                        resourceBindingCount, bindingRecordSize))
+                    : [];
+                _shaderModel51 = new ShaderModel51(rangeShifts);
                 var bufferSlots = new Dictionary<string, int>();
+                var bufferDeclaredSlots = new Dictionary<string, int>();
                 var bufferSpaces = new Dictionary<string, int>();
                 long bindingsStart = chunkOffset + resourceBindingOffset + 8;
                 for (int i = 0; i < resourceBindingCount; i++)
@@ -96,11 +103,14 @@ public class DxbcReader : BinaryReader
                     BaseStream.Position = bindingsStart + i * bindingRecordSize + 20;
                     int boundPoint = ReadInt32();
                     int boundSpace = BindingSpace(bindingsStart + i * bindingRecordSize, bindingRecordSize);
+                    int boundShift = RangeShift(rangeShifts, bindingsStart + i * bindingRecordSize,
+                        bindingRecordSize, boundType);
                     if (boundType is D3DShaderInputType.CBuffer or D3DShaderInputType.TBuffer)
                     {
                         BaseStream.Position = chunkOffset + boundNameOffset + 8;
                         string boundName = ReadStringNullTerminated();
-                        bufferSlots[boundName] = boundPoint;
+                        bufferSlots[boundName] = boundPoint + boundShift;
+                        bufferDeclaredSlots[boundName] = boundPoint;
                         bufferSpaces[boundName] = boundSpace;
                     }
                 }
@@ -148,6 +158,8 @@ public class DxbcReader : BinaryReader
                             BufferName = bufferName,
                             IsTextureBuffer = bufferType == D3DCbufferType.Tbuffer,
                             Space = bufferSpaces.GetValueOrDefault(bufferName),
+                            DeclaredRegisterIndex = bufferDeclaredSlots.TryGetValue(bufferName, out int declaredSlot)
+                                ? declaredSlot : null,
                         };
                         constantDeclarations.Add(description);
                     }
@@ -168,6 +180,36 @@ public class DxbcReader : BinaryReader
 
                     BaseStream.Position = chunkOffset + bindingNameOffset + 8;
                     string name = ReadStringNullTerminated();
+                    int space = BindingSpace(resourceBindingOffset + i * bindingRecordSize, bindingRecordSize);
+                    int shift = RangeShift(rangeShifts, resourceBindingOffset + i * bindingRecordSize,
+                        bindingRecordSize, shaderInputType);
+
+                    // A 5.1 array binds its range once: listed per element, as 5.0
+                    // lists the elements it reads (layers[0], layers[2]).
+                    if (bindingRecordSize >= 40 && bindCount > 1
+                        && shaderInputType is not (D3DShaderInputType.CBuffer or D3DShaderInputType.TBuffer))
+                    {
+                        for (int k = 0; k < bindCount; k++)
+                        {
+                            resourceDefinitions.Add(new ResourceDefinition(
+                                ResourceIdentifier(name) + $"[{k}]",
+                                shaderInputType,
+                                resourceReturnType,
+                                resourceViewDimension,
+                                numSamples,
+                                bindPoint + shift + k,
+                                1,
+                                flags)
+                            {
+                                Space = space,
+                                DeclaredBindPoint = bindPoint + k,
+                                // Described as its first element, palettes[0].
+                                ElementType = structuredElements.GetValueOrDefault(name + "[0]")
+                                    ?? structuredElements.GetValueOrDefault(name),
+                            });
+                        }
+                        continue;
+                    }
 
                     var resourceDefinition = new ResourceDefinition(
                         ResourceIdentifier(name),
@@ -175,14 +217,15 @@ public class DxbcReader : BinaryReader
                         resourceReturnType,
                         resourceViewDimension,
                         numSamples,
-                        bindPoint,
+                        bindPoint + shift,
                         bindCount,
                         flags);
                     if (structuredElements.TryGetValue(name, out ShaderTypeInfo element))
                     {
                         resourceDefinition.ElementType = element;
                     }
-                    resourceDefinition.Space = BindingSpace(resourceBindingOffset + i * bindingRecordSize, bindingRecordSize);
+                    resourceDefinition.Space = space;
+                    resourceDefinition.DeclaredBindPoint = bindPoint;
                     resourceDefinitions.Add(resourceDefinition);
                 }
             }
@@ -235,9 +278,21 @@ public class DxbcReader : BinaryReader
                 long chunkEnd = BaseStream.Position + chunkSize - 8;
                 while (BaseStream.Position < chunkEnd)
                 {
+                    long instructionStart = BaseStream.Position;
+                    _rangeElement = 0;
+                    _rangeLength = 1;
                     D3D10Instruction instruction = ReadInstruction();
                     InstructionVerifier.Verify(instruction);
                     instructions.Add(instruction);
+                    // A 5.1 range of registers, declared again for each after the first.
+                    long instructionEnd = BaseStream.Position;
+                    for (int element = 1; element < _rangeLength; element++)
+                    {
+                        BaseStream.Position = instructionStart;
+                        _rangeElement = element;
+                        instructions.Add(ReadInstruction());
+                    }
+                    BaseStream.Position = instructionEnd;
                 }
             }
         }
@@ -420,6 +475,42 @@ public class DxbcReader : BinaryReader
     }
 
     private bool _isShaderModel51;
+    private ShaderModel51 _shaderModel51;
+    private int _rangeElement;
+    private int _rangeLength = 1;
+
+    // Each 5.1 binding's range: its ID, register class, space and registers.
+    private List<ShaderModel51.Range> ReadRanges(long bindingsStart, int count, int recordSize)
+    {
+        var ranges = new List<ShaderModel51.Range>();
+        for (int i = 0; i < count; i++)
+        {
+            BaseStream.Position = bindingsStart + i * recordSize + 4;
+            var type = (D3DShaderInputType)ReadInt32();
+            BaseStream.Position = bindingsStart + i * recordSize + 20;
+            int bindPoint = ReadInt32();
+            int bindCount = ReadInt32();
+            BaseStream.Position = bindingsStart + i * recordSize + 32;
+            int space = ReadInt32();
+            int id = ReadInt32();
+            ranges.Add(new ShaderModel51.Range(ShaderModel51.RegisterClass(type), id, space, bindPoint, bindCount));
+        }
+        return ranges;
+    }
+
+    private int RangeShift(Dictionary<(char, int), int> shifts, long record, int recordSize,
+        D3DShaderInputType type)
+    {
+        if (recordSize < 40)
+        {
+            return 0;
+        }
+        long position = BaseStream.Position;
+        BaseStream.Position = record + 36;
+        int id = ReadInt32();
+        BaseStream.Position = position;
+        return shifts.GetValueOrDefault((ShaderModel51.RegisterClass(type), id));
+    }
 
     // The register space of a binding record, which only shader model 5.1's has.
     private int BindingSpace(long record, int recordSize)
@@ -513,7 +604,8 @@ public class DxbcReader : BinaryReader
         }
         if (_isShaderModel51)
         {
-            operandTokens = ShaderModel51.Downlevel(opcode, operandTokens);
+            operandTokens = (_shaderModel51 ?? new ShaderModel51([])).Downlevel(
+                opcode, operandTokens, _rangeElement, out _rangeLength);
         }
 
         // Bit 16 of a UAV declaration is globallycoherent, not a sample count.

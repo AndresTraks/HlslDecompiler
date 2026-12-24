@@ -1149,8 +1149,14 @@ public class D3D10Instruction : Instruction
     // Zero for a relative index (cb0[r0.x]); check GetIndexRepresentation.
     public int GetParamConstantBufferOffset(int index)
     {
-        return IsRelativelyAddressed(index, ConstantBufferElementIndex)
-            ? 0
+        if (IsRelativelyAddressed(index, ConstantBufferElementIndex))
+        {
+            return 0;
+        }
+        // A buffer picked at run time (5.1's `cb[r0.y + 4][1]`) has its index
+        // operand between the two immediates.
+        return IsRelativelyAddressed(index, 0)
+            ? (int)OperandTokens.GetOperandIndices(index)[ConstantBufferElementIndex].Immediate
             : (int)GetParamIndexImmediate32(index, 2);
     }
 

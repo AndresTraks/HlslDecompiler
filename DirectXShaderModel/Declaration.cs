@@ -119,6 +119,13 @@ public class D3D10ConstantDeclaration : ConstantDeclaration
     // from another space's.
     public int? DeclaredRegisterIndex { get; init; }
 
+    // An element of a 5.1 buffer array, `ConstantBuffer<Material> materials[4]`:
+    // the array's name and length, the element's index. The buffer is named as
+    // the element, `materials[2]`, and so is its one variable.
+    public string ArrayName { get; init; }
+    public int ArrayLength { get; init; }
+    public int ArrayElement { get; init; }
+
     public D3D10ConstantDeclaration(string name, short registerIndex, int variableSize, int variableOffset, ShaderTypeInfo typeInfo, int offset)
         : base(name, registerIndex, typeInfo)
     {

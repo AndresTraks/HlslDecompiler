@@ -4912,6 +4912,28 @@ public class InstructionParser
         return new RelativeAddressNode(componentKey, index);
     }
 
+    // `materials[pick].color`, 5.1's `CB2[r0.y + 0][0]`: a buffer array's element
+    // picked at run time, read as the array's first buffer at that offset.
+    private HlslTreeNode GetIndexedConstantBufferInput(
+        D3D10Instruction instruction,
+        int operandIndex,
+        int componentIndex,
+        D3D10OperandTokenCollection.OperandIndex[] operandIndices)
+    {
+        if (operandIndices.Length != 2 || operandIndices[1].IsRelative)
+        {
+            throw new NotSupportedException(
+                "A constant buffer array's element picked at run time, read at a computed offset.");
+        }
+        var registerKey = new D3D10RegisterKey(
+            OperandType.ConstantBuffer,
+            (int)operandIndices[0].Immediate,
+            (int)operandIndices[1].Immediate);
+        byte[] swizzle = instruction.GetSourceSwizzleComponents(operandIndex);
+        return GetIndexedResource(instruction, operandIndex,
+            new RegisterComponentKey(registerKey, swizzle[componentIndex]));
+    }
+
     // v[r0.x][0]: a dynamically indexed vertex of a GS/HS input.
     private HlslTreeNode GetDynamicVertexInput(
         D3D10Instruction instruction,
@@ -5342,6 +5364,8 @@ public class InstructionParser
         OperandType operandType = instruction.GetOperandType(operandIndex);
         HlslTreeNode input = operandType switch
         {
+            OperandType.ConstantBuffer when operandIndices[0].IsRelative => GetIndexedConstantBufferInput(
+                instruction, operandIndex, componentIndex, operandIndices),
             OperandType.ConstantBuffer => GetDynamicConstantBufferInput(
                 instruction, operandIndex, componentIndex, operandIndices),
             OperandType.ImmediateConstantBuffer => GetImmediateConstantBufferInput(

@@ -4642,6 +4642,34 @@ public class HlslSimpleWriter : HlslWriter
         return $"x{operandIndices[0].Immediate}[{index}]";
     }
 
+    // `materials[0].roughness` read through a computed buffer index: `materials[r0.z].roughness`.
+    private string PickedBufferName(D3D10Instruction instruction, int operandIndex,
+        D3D10RegisterKey registerKey, byte component, string name)
+    {
+        if (_registers.FindConstant(registerKey, component) is not
+                D3D10ConstantDeclaration { ArrayName: string array, BufferName: string element, ArrayElement: int first }
+            || RegisterState.ElementNamed(name, element) is not int at)
+        {
+            throw new NotSupportedException($"{name} is read by a computed buffer index, but is not a buffer array's element.");
+        }
+        (OperandType indexType, int indexNumber, byte indexComponent) =
+            instruction.OperandTokens.GetRelativeIndexOperand(operandIndex, 0);
+        if (indexType != OperandType.Temp)
+        {
+            throw new NotImplementedException(indexType.ToString());
+        }
+        string index = $"r{indexNumber}.{"xyzw"[indexComponent]}";
+        if (first != 0)
+        {
+            index = RegisterState.OffsetIndex(index, first);
+        }
+        if (instruction.IsOperandNonUniform(operandIndex))
+        {
+            index = $"NonUniformResourceIndex({index})";
+        }
+        return $"{name[..at]}{array}[{index}]{name[(at + element.Length)..]}";
+    }
+
     private string GetDynamicOperandName(
         D3D10Instruction instruction,
         int operandIndex,
@@ -5317,6 +5345,15 @@ public class HlslSimpleWriter : HlslWriter
         {
             registerKey = new D3D10RegisterKey(OperandType.Output, (int)operandIndices[0].Immediate);
         }
+        // A buffer array's element picked at run time, 5.1's `CB2[r0.y + 0][1]`:
+        // named as the first element's read, `materials[0].roughness`, then picked.
+        bool pickedBuffer = registerKey.OperandType == OperandType.ConstantBuffer
+            && operandIndices is [{ IsRelative: true }, { IsRelative: false }];
+        if (pickedBuffer)
+        {
+            registerKey = new D3D10RegisterKey(OperandType.ConstantBuffer,
+                (int)operandIndices[0].Immediate, (int)operandIndices[1].Immediate);
+        }
         string registerName;
         bool isPackedScalar = false;
         StructMemberAccess dynamicMember = null;
@@ -5324,7 +5361,7 @@ public class HlslSimpleWriter : HlslWriter
         {
             registerName = GetIndexableTempOperandName(instruction, operandIndex, operandIndices);
         }
-        else if (!isClassData && operandIndices.Any(i => i.IsRelative))
+        else if (!isClassData && !pickedBuffer && operandIndices.Any(i => i.IsRelative))
         {
             registerName = GetDynamicOperandName(instruction, operandIndex, operandIndices, out dynamicMember);
             isPackedScalar = dynamicMember != null && dynamicMember.Width == 1;
@@ -5354,8 +5391,12 @@ public class HlslSimpleWriter : HlslWriter
             registerName = _registers.GetRegisterName(new RegisterComponentKey(registerKey, component));
             isPackedScalar = _registers.GetRegisterMaskedLength(
                 new RegisterComponentKey(registerKey, component)) == 1;
+            if (pickedBuffer)
+            {
+                registerName = PickedBufferName(instruction, operandIndex, registerKey, component, registerName);
+            }
             // One read may span several packed variables.
-            if (_destinationMaskOverride == null
+            else if (_destinationMaskOverride == null
                 && TryNamePackedComponents(instruction, operandIndex, registerKey, out string packed))
             {
                 return ApplyModifier(modifier, packed);

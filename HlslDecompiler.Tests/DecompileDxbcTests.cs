@@ -816,6 +816,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_1", "endian_swap_kept_unsigned")]
     [TestCase("ps_5_1", "unbounded_texture_arrays")]
     [TestCase("ps_5_1", "bindless_material_and_sampler")]
+    [TestCase("ps_5_1", "constant_buffer_array_materials")]
     [TestCase("cs_5_0", "double_maximum_not_copied_after_loop")]
     [TestCase("gs_5_0", "vertices_appended_by_unrolled_loop")]
     [TestCase("gs_5_0", "vertex_pairs_emitted_in_a_loop")]
@@ -847,6 +848,8 @@ public class DecompileDxbcTests
     [TestCase("cs_5_1", "indexed_views_and_atomics")]
     [TestCase("cs_5_1", "picked_structured_elements")]
     [TestCase("cs_5_1", "picked_append_consume_counters")]
+    [TestCase("cs_5_1", "constant_buffer_array_instances")]
+    [TestCase("vs_5_1", "bones_from_constant_buffer_array")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

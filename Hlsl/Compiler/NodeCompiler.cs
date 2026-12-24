@@ -5637,15 +5637,16 @@ public sealed class NodeCompiler
             {
                 if (member.Width <= 1)
                 {
-                    return member.Name;
+                    return IndexedConstantName(member.Name, shaderInput);
                 }
                 string memberSwizzle = GetAstSourceSwizzleName(
                     componentsWithIndices, member.Width, promoteToVectorSize);
-                return $"{member.Name}{memberSwizzle}";
+                return IndexedConstantName($"{member.Name}{memberSwizzle}", shaderInput);
             }
 
             // Not a plain swizzle: a matrix column component is a subscripted element.
-            return _registers.GetRegisterComponents(shaderInput.RegisterComponentKey, swizzle);
+            return IndexedConstantName(
+                _registers.GetRegisterComponents(shaderInput.RegisterComponentKey, swizzle), shaderInput);
         }
 
         if (first is ResourceLoadNode resourceLoad)
@@ -6436,6 +6437,23 @@ public sealed class NodeCompiler
     /// read through an index is `cascades[layer]`, `cascades[layer + 2]` past the
     /// first element.
     /// </summary>
+    /// <summary>
+    /// A constant of a buffer array's element picked at run time, named as the
+    /// first element's, `materials[0].color`: `materials[pick].color`.
+    /// </summary>
+    internal string IndexedConstantName(string compiled, RegisterInputNode input)
+    {
+        if (input is not IndexedResourceNode
+            || input.RegisterComponentKey.RegisterKey is not D3D10RegisterKey { OperandType: OperandType.ConstantBuffer } key
+            || _registers.FindConstant(key, input.RegisterComponentKey.ComponentIndex) is not
+                D3D10ConstantDeclaration { ArrayName: not null, BufferName: string element }
+            || RegisterState.ElementNamed(compiled, element) is not int at)
+        {
+            return compiled;
+        }
+        return compiled[..at] + ResourceName(element, input) + compiled[(at + element.Length)..];
+    }
+
     public string ResourceName(string name, HlslTreeNode resource)
     {
         if (resource is not IndexedResourceNode indexed)

@@ -165,10 +165,11 @@ internal sealed class ShaderModel51
         char registerClass = RegisterClass((OperandType)((token >> 12) & 0xFF));
         int shift = _shifts.GetValueOrDefault((registerClass, (int)id));
         i += 3;
-        // A buffer array, ConstantBuffer<T> b[n], has no 5.0 form.
-        if (sizeIndex && upper != lower)
+        // A buffer array, ConstantBuffer<T> b[n], is declared per buffer as the
+        // others; one without a length is not.
+        if (sizeIndex && upper == uint.MaxValue)
         {
-            throw new NotSupportedException("Shader model 5.1 constant buffer arrays are not supported yet.");
+            throw new NotSupportedException("Unbounded shader model 5.1 constant buffer arrays are not supported.");
         }
         if (upper == uint.MaxValue)
         {

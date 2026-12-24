@@ -2569,6 +2569,17 @@ public sealed class RegisterState
         return count == 1 ? element : (count - 1) * ((element + 15) / 16 * 16) + element;
     }
 
+    /// <summary>
+    /// Where a buffer array's element, `bones[0]`, is named in a read of it, a
+    /// whole name (`transpose(bones[0].m)[0]`); null unless once.
+    /// </summary>
+    public static int? ElementNamed(string read, string element)
+    {
+        var matches = System.Text.RegularExpressions.Regex.Matches(read,
+            $@"(?<![\w.\]]){System.Text.RegularExpressions.Regex.Escape(element)}(?![\w\[])");
+        return matches.Count == 1 ? matches[0].Index : null;
+    }
+
     /// <summary>Null unless groupshared memory wider than one register.</summary>
     public (string Name, int Components, int ComponentBase)? ThreadGroupSharedMember(
         RegisterKey resourceKey, int byteOffset)

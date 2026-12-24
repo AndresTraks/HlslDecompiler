@@ -854,6 +854,17 @@ public abstract class HlslWriter
                 .Where(IsNamedBuffer)
                 .GroupBy(d => d.BufferName))
             {
+                // A buffer array, declared once, by its first element.
+                if (buffer.First() is { ArrayName: string arrayName } element)
+                {
+                    if (element.ArrayElement == 0)
+                    {
+                        WriteLine($"ConstantBuffer<{compiler.TypeName(element.TypeInfo)}> {arrayName}[{element.ArrayLength}]"
+                            + $" : register(b{element.DeclaredRegisterIndex ?? element.RegisterIndex}{SpaceSuffix(element.Space)});");
+                        WriteLine();
+                    }
+                    continue;
+                }
                 WriteLine($"cbuffer {buffer.Key} : register(b{buffer.First().DeclaredRegisterIndex ?? buffer.First().RegisterIndex}{SpaceSuffix(buffer.First().Space)})");
                 WriteLine("{");
                 indent = "\t";

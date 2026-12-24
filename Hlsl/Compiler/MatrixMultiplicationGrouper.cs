@@ -18,6 +18,47 @@ public class MatrixMultiplicationGrouper
     // mul(float2xM, floatN) is compiled as mul((float2xN)float2xM, floatN).
     public MatrixMultiplicationContext TryGetMultiplicationGroup(IList<HlslTreeNode> components)
     {
+        MatrixMultiplicationContext context = TryGetGroup(components);
+        if (context?.MatrixDeclaration is not D3D10ConstantDeclaration { ArrayName: not null } element)
+        {
+            return context;
+        }
+        // A buffer array's element picked at run time, `instances[i].world`: its
+        // reads are of the first element's registers, and are one matrix only
+        // when one index picks them all.
+        var reads = new List<RegisterInputNode>();
+        var seen = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>(components);
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (!seen.Add(node))
+            {
+                continue;
+            }
+            if (node is RegisterInputNode read)
+            {
+                if (ReferenceEquals(_registers.FindConstant(read), element))
+                {
+                    reads.Add(read);
+                }
+                continue;
+            }
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                pending.Push(input);
+            }
+        }
+        if (reads.Count == 0 || reads.Any(read => !NodeGrouper.SameResourceIndex(read, reads[0])))
+        {
+            return null;
+        }
+        context.MatrixRead = reads[0];
+        return context;
+    }
+
+    private MatrixMultiplicationContext TryGetGroup(IList<HlslTreeNode> components)
+    {
         if (components.All(c => c is AddOperation))
         {
             HlslTreeNode[] submatrixNodes = components.Select(g => g.Inputs[0]).ToArray();
@@ -1065,6 +1106,10 @@ public class MatrixMultiplicationContext
     }
 
     public HlslTreeNode[] Vector { get; }
+
+    // A read of the matrix, which names a buffer array's element picked at run
+    // time by its index; null otherwise.
+    public RegisterInputNode MatrixRead { get; set; }
 
     // Null for a structured buffer matrix, named by the Structured* properties.
     public ConstantDeclaration MatrixDeclaration { get; }

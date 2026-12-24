@@ -95,6 +95,7 @@ public class DxbcReader : BinaryReader
                 var bufferSlots = new Dictionary<string, int>();
                 var bufferDeclaredSlots = new Dictionary<string, int>();
                 var bufferSpaces = new Dictionary<string, int>();
+                var bufferCounts = new Dictionary<string, int>();
                 long bindingsStart = chunkOffset + resourceBindingOffset + 8;
                 for (int i = 0; i < resourceBindingCount; i++)
                 {
@@ -103,6 +104,7 @@ public class DxbcReader : BinaryReader
                     var boundType = (D3DShaderInputType)ReadInt32();
                     BaseStream.Position = bindingsStart + i * bindingRecordSize + 20;
                     int boundPoint = ReadInt32();
+                    int boundCount = ReadInt32();
                     int boundSpace = BindingSpace(bindingsStart + i * bindingRecordSize, bindingRecordSize);
                     int boundShift = RangeShift(rangeShifts, bindingsStart + i * bindingRecordSize,
                         bindingRecordSize, boundType);
@@ -113,6 +115,7 @@ public class DxbcReader : BinaryReader
                         bufferSlots[boundName] = boundPoint + boundShift;
                         bufferDeclaredSlots[boundName] = boundPoint;
                         bufferSpaces[boundName] = boundSpace;
+                        bufferCounts[boundName] = boundCount;
                     }
                 }
 
@@ -154,15 +157,31 @@ public class DxbcReader : BinaryReader
                             continue;
                         }
 
-                        var description = new D3D10ConstantDeclaration(ResourceIdentifier(name), registerNumber, variableSize, variableOffset, typeInfo, elementOffset)
+                        // A 5.1 buffer array, ConstantBuffer<T> b[n]: one buffer per
+                        // element, each its own register, its variable named as it.
+                        int arrayLength = bufferCounts.GetValueOrDefault(bufferName, 1);
+                        if (arrayLength != 1 && (name != bufferName || variableCount != 1))
                         {
-                            BufferName = bufferName,
-                            IsTextureBuffer = bufferType == D3DCbufferType.Tbuffer,
-                            Space = bufferSpaces.GetValueOrDefault(bufferName),
-                            DeclaredRegisterIndex = bufferDeclaredSlots.TryGetValue(bufferName, out int declaredSlot)
-                                ? declaredSlot : null,
-                        };
-                        constantDeclarations.Add(description);
+                            throw new NotSupportedException($"A constant buffer array {bufferName} of an unexpected form.");
+                        }
+                        for (int k = 0; k < arrayLength; k++)
+                        {
+                            string elementName = arrayLength == 1 ? bufferName : $"{bufferName}[{k}]";
+                            var description = new D3D10ConstantDeclaration(
+                                arrayLength == 1 ? ResourceIdentifier(name) : elementName,
+                                (short)(registerNumber + k), variableSize, variableOffset, typeInfo, elementOffset)
+                            {
+                                BufferName = elementName,
+                                IsTextureBuffer = bufferType == D3DCbufferType.Tbuffer,
+                                Space = bufferSpaces.GetValueOrDefault(bufferName),
+                                DeclaredRegisterIndex = bufferDeclaredSlots.TryGetValue(bufferName, out int declaredSlot)
+                                    ? declaredSlot + k : null,
+                                ArrayName = arrayLength == 1 ? null : bufferName,
+                                ArrayLength = arrayLength == 1 ? 0 : arrayLength,
+                                ArrayElement = k,
+                            };
+                            constantDeclarations.Add(description);
+                        }
                     }
                 }
 

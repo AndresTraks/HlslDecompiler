@@ -148,6 +148,6 @@ public sealed class MatrixMultiplicationCompiler
         {
             matrixName += context.MemberPath;
         }
-        return matrixName;
+        return context.MatrixRead == null ? matrixName : nodeCompiler.IndexedConstantName(matrixName, context.MatrixRead);
     }
 }

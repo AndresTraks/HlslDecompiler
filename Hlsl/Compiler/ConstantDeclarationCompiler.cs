@@ -89,6 +89,9 @@ public sealed class ConstantDeclarationCompiler
         return $"{typeName} {declaration.Name}{GetArrayCountSpecifier(declaration.TypeInfo)};";
     }
 
+    // `Material` for a ConstantBuffer<Material>.
+    public string TypeName(ShaderTypeInfo typeInfo) => GetTypeName(typeInfo);
+
     // A non-array reports 0 or 1. RegisterCount is no substitute: an element can
     // take one register or several.
     private static string GetArrayCountSpecifier(ShaderTypeInfo typeInfo)

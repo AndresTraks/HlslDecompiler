@@ -1595,18 +1595,23 @@ public class D3D10Machine
 
     private bool IsCube(int resource)
     {
-        return _shader.Instructions.OfType<D3D10Instruction>()
-            .FirstOrDefault(i => i.Opcode == D3D10Opcode.DclResource
-                && i.GetParamRegisterNumber(0) == resource)
+        return TextureDeclaration(resource)
             ?.GetResourceDimension() is ResourceDimension.TextureCube or ResourceDimension.TextureCubeArray;
+    }
+
+    // The texture's dcl_resource. An element of an unbounded 5.1 array read at a
+    // computed index is declared by the array's first: the nearest below it.
+    private D3D10Instruction TextureDeclaration(int resource)
+    {
+        return _shader.Instructions.OfType<D3D10Instruction>()
+            .Where(i => i.Opcode == D3D10Opcode.DclResource && i.GetParamRegisterNumber(0) <= resource)
+            .MaxBy(i => i.GetParamRegisterNumber(0));
     }
 
     // Coordinate count from dcl_resource; four without one.
     private int TextureDimensions(int resource)
     {
-        D3D10Instruction declaration = _shader.Instructions.OfType<D3D10Instruction>()
-            .FirstOrDefault(i => i.Opcode == D3D10Opcode.DclResource
-                && i.GetParamRegisterNumber(0) == resource);
+        D3D10Instruction declaration = TextureDeclaration(resource);
         return declaration?.GetResourceDimension() switch
         {
             ResourceDimension.Buffer or ResourceDimension.Texture1D => 1,

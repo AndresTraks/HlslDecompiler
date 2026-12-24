@@ -1083,7 +1083,8 @@ public abstract class HlslWriter
                     name = array.Declarator;
                     count = array.Length;
                     bindPoint = array.BindPoint;
-                    explicitSlot = bindPoint != resource.BindPoint;
+                    // Unbounded, it takes every register above its own.
+                    explicitSlot = bindPoint != resource.BindPoint || resource.IsUnbounded;
                 }
                 string slot;
                 // The register the source declares, the decompiler's own moved
@@ -1169,8 +1170,10 @@ public abstract class HlslWriter
             {
                 continue;
             }
-            var array = new ResourceArray(byName.Key.name + string.Concat(lengths.Select(l => $"[{l}]")),
-                length, bindPoint, first.resource);
+            string declarator = first.resource.IsUnbounded && lengths.Length == 1
+                ? byName.Key.name + "[]"
+                : byName.Key.name + string.Concat(lengths.Select(l => $"[{l}]"));
+            var array = new ResourceArray(declarator, length, bindPoint, first.resource);
             foreach (var element in byName)
             {
                 arrays[element.resource] = array;

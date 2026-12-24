@@ -29,6 +29,9 @@ public class ResourceDefinition
     // ranges of two spaces on one register are moved apart.
     public int DeclaredBindPoint { get; internal set; }
 
+    // An element of a 5.1 array declared without a length, `Texture2D maps[]`.
+    public bool IsUnbounded { get; internal set; }
+
     public ResourceDefinition(
         string name, 
         D3DShaderInputType shaderInputType, 

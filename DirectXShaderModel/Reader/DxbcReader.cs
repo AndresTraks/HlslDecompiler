@@ -90,6 +90,7 @@ public class DxbcReader : BinaryReader
                     ? ShaderModel51.SeparateSpaces(ReadRanges(chunkOffset + resourceBindingOffset + 8,
                         resourceBindingCount, bindingRecordSize))
                     : [];
+                _shifts = rangeShifts;
                 _shaderModel51 = new ShaderModel51(rangeShifts);
                 var bufferSlots = new Dictionary<string, int>();
                 var bufferDeclaredSlots = new Dictionary<string, int>();
@@ -186,10 +187,12 @@ public class DxbcReader : BinaryReader
 
                     // A 5.1 array binds its range once: listed per element, as 5.0
                     // lists the elements it reads (layers[0], layers[2]).
-                    if (bindingRecordSize >= 40 && bindCount > 1
+                    // An unbounded one, count 0, by its first element; the others
+                    // read are added with the shader.
+                    if (bindingRecordSize >= 40 && bindCount is > 1 or 0
                         && shaderInputType is not (D3DShaderInputType.CBuffer or D3DShaderInputType.TBuffer))
                     {
-                        for (int k = 0; k < bindCount; k++)
+                        for (int k = 0; k < Math.Max(bindCount, 1); k++)
                         {
                             resourceDefinitions.Add(new ResourceDefinition(
                                 ResourceIdentifier(name) + $"[{k}]",
@@ -206,6 +209,7 @@ public class DxbcReader : BinaryReader
                                 // Described as its first element, palettes[0].
                                 ElementType = structuredElements.GetValueOrDefault(name + "[0]")
                                     ?? structuredElements.GetValueOrDefault(name),
+                                IsUnbounded = bindCount == 0,
                             });
                         }
                         continue;
@@ -275,25 +279,21 @@ public class DxbcReader : BinaryReader
                 // Shader model 5.1 indexes resources by range: written as 5.0's.
                 _isShaderModel51 = ((version >> 4) & 0xF) == 5 && (version & 0xF) == 1;
                 int chunkSize = ReadInt32() * 4;
+                long chunkStart = BaseStream.Position;
                 long chunkEnd = BaseStream.Position + chunkSize - 8;
-                while (BaseStream.Position < chunkEnd)
+                int firstInstruction = instructions.Count;
+                ReadShaderCode(chunkEnd, instructions);
+                // An unbounded range's elements read at a fixed index, declared
+                // once they are known.
+                if (_shaderModel51 is { } read
+                    && read.UnboundedLengthsRead.Any(range => range.Value > 1))
                 {
-                    long instructionStart = BaseStream.Position;
-                    _rangeElement = 0;
-                    _rangeLength = 1;
-                    D3D10Instruction instruction = ReadInstruction();
-                    InstructionVerifier.Verify(instruction);
-                    instructions.Add(instruction);
-                    // A 5.1 range of registers, declared again for each after the first.
-                    long instructionEnd = BaseStream.Position;
-                    for (int element = 1; element < _rangeLength; element++)
-                    {
-                        BaseStream.Position = instructionStart;
-                        _rangeElement = element;
-                        instructions.Add(ReadInstruction());
-                    }
-                    BaseStream.Position = instructionEnd;
+                    _shaderModel51 = new ShaderModel51(_shifts, read.UnboundedLengthsRead);
+                    instructions.RemoveRange(firstInstruction, instructions.Count - firstInstruction);
+                    BaseStream.Position = chunkStart;
+                    ReadShaderCode(chunkEnd, instructions);
                 }
+                AddUnboundedElements(resourceDefinitions);
             }
         }
 
@@ -476,6 +476,68 @@ public class DxbcReader : BinaryReader
 
     private bool _isShaderModel51;
     private ShaderModel51 _shaderModel51;
+    private Dictionary<(char, int), int> _shifts = [];
+
+    private void ReadShaderCode(long chunkEnd, List<Instruction> instructions)
+    {
+        while (BaseStream.Position < chunkEnd)
+        {
+            long instructionStart = BaseStream.Position;
+            _rangeElement = 0;
+            _rangeLength = 1;
+            D3D10Instruction instruction = ReadInstruction();
+            InstructionVerifier.Verify(instruction);
+            instructions.Add(instruction);
+            // A 5.1 range of registers, declared again for each after the first.
+            long instructionEnd = BaseStream.Position;
+            for (int element = 1; element < _rangeLength; element++)
+            {
+                BaseStream.Position = instructionStart;
+                _rangeElement = element;
+                instructions.Add(ReadInstruction());
+            }
+            BaseStream.Position = instructionEnd;
+        }
+    }
+
+    // An unbounded range's elements after its first, as many as it is declared
+    // over: reflection lists the first.
+    private void AddUnboundedElements(List<ResourceDefinition> resourceDefinitions)
+    {
+        if (_shaderModel51 == null)
+        {
+            return;
+        }
+        for (int r = resourceDefinitions.Count - 1; r >= 0; r--)
+        {
+            ResourceDefinition first = resourceDefinitions[r];
+            if (!first.IsUnbounded || !first.Name.EndsWith("[0]", StringComparison.Ordinal)
+                || !_shaderModel51.UnboundedElements.TryGetValue(
+                    (ShaderModel51.RegisterClass(first.ShaderInputType), first.BindPoint), out int length))
+            {
+                continue;
+            }
+            string name = first.Name[..^"[0]".Length];
+            for (int k = length - 1; k >= 1; k--)
+            {
+                resourceDefinitions.Insert(r + 1, new ResourceDefinition(
+                    $"{name}[{k}]",
+                    first.ShaderInputType,
+                    first.ResourceReturnType,
+                    first.ResourceViewDimension,
+                    first.NumSamples,
+                    first.BindPoint + k,
+                    1,
+                    first.Flags)
+                {
+                    Space = first.Space,
+                    DeclaredBindPoint = first.DeclaredBindPoint + k,
+                    ElementType = first.ElementType,
+                    IsUnbounded = true,
+                });
+            }
+        }
+    }
     private int _rangeElement;
     private int _rangeLength = 1;
 

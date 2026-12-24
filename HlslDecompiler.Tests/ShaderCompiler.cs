@@ -17,6 +17,14 @@ public static class ShaderCompiler
     // Flags1 for fxc /Op.
     public const uint NoPreshader = 1 << 8;
 
+    // Flags1 for fxc /enable_unbounded_descriptor_tables, which shader model 5.1's
+    // `Texture2D maps[]` needs. Given to every 5.1 compile: it changes no code,
+    // only the compile flags reflection records.
+    private const uint EnableUnboundedDescriptorTables = 1 << 20;
+
+    private static uint ProfileFlags(string profile, uint flags) =>
+        profile.EndsWith("_5_1", StringComparison.Ordinal) ? flags | EnableUnboundedDescriptorTables : flags;
+
     // D3D_COMPILE_STANDARD_FILE_INCLUDE, as fxc resolves #include.
     private static readonly IntPtr StandardFileInclude = 1;
 
@@ -68,6 +76,7 @@ public static class ShaderCompiler
     public static string Compile(string profile, string entryPoint, string sourceFilename, string objectFilename,
         uint flags = 0)
     {
+        flags = ProfileFlags(profile, flags);
         if (!OperatingSystem.IsWindows())
         {
             return CompileWithFxc(profile, entryPoint, sourceFilename, objectFilename, flags);
@@ -179,6 +188,10 @@ public static class ShaderCompiler
         if ((flags & NoPreshader) != 0)
         {
             startInfo.ArgumentList.Add("/Op");
+        }
+        if ((flags & EnableUnboundedDescriptorTables) != 0)
+        {
+            startInfo.ArgumentList.Add("/enable_unbounded_descriptor_tables");
         }
         startInfo.ArgumentList.Add(AsFxcPath(sourceFilename));
         startInfo.ArgumentList.Add("/Fo");

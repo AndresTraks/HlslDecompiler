@@ -813,6 +813,8 @@ public class DecompileDxbcTests
     [TestCase("ps_5_1", "lit_texture")]
     [TestCase("ps_5_1", "non_uniform_texture_index")]
     [TestCase("ps_5_1", "endian_swap_kept_unsigned")]
+    [TestCase("ps_5_1", "unbounded_texture_arrays")]
+    [TestCase("ps_5_1", "bindless_material_and_sampler")]
     [TestCase("cs_5_0", "double_maximum_not_copied_after_loop")]
     [TestCase("gs_5_0", "vertices_appended_by_unrolled_loop")]
     [TestCase("gs_5_0", "vertex_pairs_emitted_in_a_loop")]

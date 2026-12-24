@@ -11,7 +11,8 @@ namespace HlslDecompiler.DirectXShaderModel;
 /// and the space too (the binding records keep the space), and the rest reads the
 /// shader as 5.0's. A range of several registers is declared once per register, as
 /// 5.0 declares an array's elements; element is which one. A range read by a
-/// computed index is an array 5.0 has no form for.
+/// computed index is an array 5.0 has no form for. An unbounded range,
+/// `T0[0:*]`, is declared through the elements read at a fixed index.
 /// </summary>
 internal sealed class ShaderModel51
 {
@@ -21,10 +22,36 @@ internal sealed class ShaderModel51
     // Shifts of a range's registers, by class and ID.
     private readonly Dictionary<(char, int), int> _shifts;
 
-    public ShaderModel51(Dictionary<(char, int), int> shifts)
+    public ShaderModel51(Dictionary<(char, int), int> shifts,
+        Dictionary<(char, int), int> unboundedLengths = null)
     {
         _shifts = shifts;
+        _unboundedLengths = unboundedLengths ?? [];
     }
+
+    /// <summary>
+    /// An unbounded range, `Texture2D maps[] : register(t0, space1)`, has no last
+    /// register to declare it through: it is declared through the last element the
+    /// shader reads at a fixed index, at least the first. Those are known only once
+    /// the shader is read, so a shader reading such elements is read again.
+    /// </summary>
+    private readonly Dictionary<(char, int), int> _unboundedLengths;
+
+    // Each unbounded range's first register, by class and ID, as declared.
+    private readonly Dictionary<(char, int), uint> _unboundedLower = [];
+
+    // The elements read so far, by class and ID: through the last one read at a
+    // fixed index.
+    public Dictionary<(char, int), int> UnboundedLengthsRead { get; } = [];
+
+    // The unbounded ranges read, by class and their first register as the
+    // decompiler knows it: how many elements are declared.
+    public Dictionary<(char, int), int> UnboundedElements { get; } = [];
+
+    // The registers an unbounded range is given when ranges are moved apart.
+    public const int UnboundedSpan = 1 << 16;
+
+    private static int Span(Range range) => range.BindCount == 0 ? UnboundedSpan : range.BindCount;
 
     public static char RegisterClass(D3DShaderInputType type) => type switch
     {
@@ -52,20 +79,20 @@ internal sealed class ShaderModel51
     public static Dictionary<(char, int), int> SeparateSpaces(IList<Range> ranges)
     {
         var shifts = new Dictionary<(char, int), int>();
-        foreach (var byClass in ranges.Where(r => r.BindCount > 0 && r.BindCount <= MaxRangeLength)
+        foreach (var byClass in ranges.Where(r => r.BindCount <= MaxRangeLength)
             .GroupBy(r => r.Class))
         {
-            int free = byClass.Max(r => r.BindPoint + r.BindCount);
+            int free = byClass.Max(r => r.BindPoint + Span(r));
             var placed = new List<(int Start, int End)>();
             foreach (Range range in byClass.OrderBy(r => r.Space).ThenBy(r => r.BindPoint))
             {
                 int start = range.BindPoint;
-                int end = start + range.BindCount;
+                int end = start + Span(range);
                 if (placed.Any(p => p.Start < end && start < p.End))
                 {
                     shifts[(range.Class, range.Id)] = free - start;
                     start = free;
-                    end = free + range.BindCount;
+                    end = free + Span(range);
                     free = end;
                 }
                 placed.Add((start, end));
@@ -74,7 +101,7 @@ internal sealed class ShaderModel51
         return shifts;
     }
 
-    // The most registers a range is declared over; an unbounded range is refused.
+    // The most registers a bounded range is declared over.
     private const int MaxRangeLength = 128;
 
     public uint[] Downlevel(D3D10Opcode opcode, uint[] tokens, int element, out int rangeLength)
@@ -135,18 +162,28 @@ internal sealed class ShaderModel51
         uint id = tokens[i];
         uint lower = tokens[i + 1];
         uint upper = tokens[i + 2];
-        int shift = _shifts.GetValueOrDefault((RegisterClass((OperandType)((token >> 12) & 0xFF)), (int)id));
+        char registerClass = RegisterClass((OperandType)((token >> 12) & 0xFF));
+        int shift = _shifts.GetValueOrDefault((registerClass, (int)id));
         i += 3;
-        if (upper < lower || upper - lower >= MaxRangeLength)
-        {
-            throw new NotSupportedException("Unbounded shader model 5.1 resource arrays are not supported.");
-        }
         // A buffer array, ConstantBuffer<T> b[n], has no 5.0 form.
         if (sizeIndex && upper != lower)
         {
             throw new NotSupportedException("Shader model 5.1 constant buffer arrays are not supported yet.");
         }
-        rangeLength = (int)(upper - lower + 1);
+        if (upper == uint.MaxValue)
+        {
+            _unboundedLower[(registerClass, (int)id)] = lower;
+            rangeLength = _unboundedLengths.GetValueOrDefault((registerClass, (int)id), 1);
+            UnboundedElements[(registerClass, (int)(lower + shift))] = rangeLength;
+        }
+        else if (upper < lower || upper - lower >= MaxRangeLength)
+        {
+            throw new NotSupportedException("Shader model 5.1 resource arrays this long are not supported.");
+        }
+        else
+        {
+            rangeLength = (int)(upper - lower + 1);
+        }
         var output = new List<uint>();
         // One index, or two for a buffer's register and size; immediate either way.
         uint dimension = sizeIndex ? 2u : 1u;
@@ -200,6 +237,7 @@ internal sealed class ShaderModel51
         int dimension = (int)((token >> 20) & 3);
         bool dropFirst = IsResource(type) && dimension >= 2;
         int shift = 0;
+        (char, int) rangeKey = default;
         uint representations = (token >> 22) & 0x1FF;
         for (int r = 0; r < dimension; r++)
         {
@@ -210,7 +248,8 @@ internal sealed class ShaderModel51
                 {
                     throw new NotSupportedException("A shader model 5.1 resource ID of an unexpected form.");
                 }
-                shift = _shifts.GetValueOrDefault((RegisterClass(type), (int)tokens[i]));
+                rangeKey = (RegisterClass(type), (int)tokens[i]);
+                shift = _shifts.GetValueOrDefault(rangeKey);
                 i++;
                 continue;
             }
@@ -229,6 +268,11 @@ internal sealed class ShaderModel51
             switch (representation)
             {
                 case D3D10OperandIndexRepresentation.Immediate32:
+                    if (dropFirst && r == 1 && _unboundedLower.TryGetValue(rangeKey, out uint lower))
+                    {
+                        UnboundedLengthsRead[rangeKey] = Math.Max(
+                            UnboundedLengthsRead.GetValueOrDefault(rangeKey, 1), (int)(tokens[i] - lower) + 1);
+                    }
                     output.Add(dropFirst && r == 1 ? (uint)(tokens[i++] + shift) : tokens[i++]);
                     break;
                 case D3D10OperandIndexRepresentation.Immediate64:

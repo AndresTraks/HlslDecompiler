@@ -2227,7 +2227,8 @@ public sealed class NodeCompiler
     /// </summary>
     private string TrySignedOffsets(List<HlslTreeNode> components)
     {
-        if (components.Count < 2 || !components.All(IsFloatValued))
+        // Shader model 1-3 arithmetic is float; it records no kinds.
+        if (components.Count < 2 || !_registers.IsShaderModel3OrEarlier && !components.All(IsFloatValued))
         {
             return null;
         }

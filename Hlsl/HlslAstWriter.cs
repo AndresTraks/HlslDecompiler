@@ -2610,7 +2610,7 @@ public partial class HlslAstWriter : HlslWriter
         }
         // `if (a < t) discard;`, which shader model 3 kills with as `texkill` of
         // `cmp r, a - t, 0, -1` in every lane: the select's other side.
-        if (DiscardCondition(values[0]) is ComparisonNode discarded)
+        if (DiscardCondition(values[0]) is HlslTreeNode discarded)
         {
             WriteLine($"if ({_compiler.CompilePredicate([discarded])}) discard;");
             return;
@@ -2619,7 +2619,7 @@ public partial class HlslAstWriter : HlslWriter
         WriteLine($"clip({compiled});");
     }
 
-    private static ComparisonNode DiscardCondition(HlslTreeNode[] lanes)
+    private static HlslTreeNode DiscardCondition(HlslTreeNode[] lanes)
     {
         if (lanes.Length == 0
             || !lanes.All(lane => lane is CompareOperation
@@ -2633,9 +2633,50 @@ public partial class HlslAstWriter : HlslWriter
         // Killed where the value is negative; a float difference is the
         // comparison of the two.
         HlslTreeNode value = lanes[0].Inputs[0];
-        return value is SubtractOperation difference
+        // The negated sum of 0-or-1 masks, one per test, is negative where any
+        // test holds: `if (p.x < b.x || p.y < b.y) discard;`, not
+        // `if (-((p.x >= b.x ? 0 : 1) + (p.y >= b.y ? 0 : 1)) < 0) discard;`.
+        if (value is NegateOperation { Inputs: [var sum] } && AnyMaskSet(sum) is HlslTreeNode any)
+        {
+            return any;
+        }
+        return Negative(value);
+
+        static ComparisonNode Negative(HlslTreeNode value) => value is SubtractOperation difference
             ? new ComparisonNode(difference.Minuend, difference.Subtrahend, IfComparison.LT)
             : new ComparisonNode(value, new ConstantNode(0), IfComparison.LT);
+        static ComparisonNode NotNegative(HlslTreeNode value) => value is SubtractOperation difference
+            ? new ComparisonNode(difference.Minuend, difference.Subtrahend, IfComparison.GE)
+            : new ComparisonNode(value, new ConstantNode(0), IfComparison.GE);
+        // Where a sum of masks, each `cmp` of 0 and 1, is above zero.
+        static HlslTreeNode AnyMaskSet(HlslTreeNode sum) => sum switch
+        {
+            AddOperation add => AnyMaskSet(add.Inputs[0]) is HlslTreeNode a && AnyMaskSet(add.Inputs[1]) is HlslTreeNode b
+                ? new LogicalOrOperation(a, b)
+                : null,
+            // `any(...)` recompiled: the masks dotted with themselves, each 0 or 1.
+            DotProductOperation dot when dot.X.Inputs.Count == dot.Y.Inputs.Count
+                && dot.X.Inputs.Zip(dot.Y.Inputs).All(p => NodeGrouper.AreNodesEquivalent(p.First, p.Second))
+                => AnyLaneSet(dot.X.Inputs),
+            CompareOperation { GreaterEqualValue: ConstantNode { Value: 0 }, LessValue: ConstantNode { Value: 1 } } mask
+                => Negative(mask.Value),
+            CompareOperation { GreaterEqualValue: ConstantNode { Value: 1 }, LessValue: ConstantNode { Value: 0 } } mask
+                => NotNegative(mask.Value),
+            _ => null,
+        };
+        static HlslTreeNode AnyLaneSet(IList<HlslTreeNode> lanes)
+        {
+            HlslTreeNode any = null;
+            foreach (HlslTreeNode lane in lanes)
+            {
+                if (AnyMaskSet(lane) is not HlslTreeNode set)
+                {
+                    return null;
+                }
+                any = any == null ? set : new LogicalOrOperation(any, set);
+            }
+            return any;
+        }
     }
 
     /// <summary>

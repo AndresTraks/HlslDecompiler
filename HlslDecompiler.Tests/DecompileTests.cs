@@ -264,6 +264,7 @@ public class DecompileTests
     [TestCase("ps_3_0", "fogged_sample_kept_whole")]
     [TestCase("ps_3_0", "derivative_named_with_its_own_lanes")]
     [TestCase("ps_3_0", "select_lane_written_and_read_again")]
+    [TestCase("ps_3_0", "discard_on_either_bound")]
     [TestCase("vs_2_0", "wave_gradient_accumulated_whole")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {

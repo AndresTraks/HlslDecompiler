@@ -12,7 +12,7 @@ struct CS_IN
 [numthreads(16, 16, 1)]
 void main(CS_IN i)
 {
-	int2 t0 = (i.sv_groupid.xy * 16) - 1;
+	uint2 t0 = (i.sv_groupid.xy * 16) - 1;
 	for (uint t1 = 16 * i.sv_groupthreadid.y + i.sv_groupthreadid.x; t1 < 324; t1 += 256) {
 		uint t2 = t1 / 18;
 		g0[t2][t1 % 18] = inTex.Load(int3(t0 + int2(t1 % 18, t2), 0));

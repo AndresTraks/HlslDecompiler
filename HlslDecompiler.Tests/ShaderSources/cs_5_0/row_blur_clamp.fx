@@ -16,7 +16,7 @@ void main(CS_IN i)
 	g0[t0.x] = src.Load(int3(i.sv_dispatchthreadid.xy, 0));
 	if (i.sv_groupthreadid.x < 4) {
 		int t1 = i.sv_dispatchthreadid.x - 4;
-		int t2 = i.sv_dispatchthreadid.x + 64;
+		uint t2 = i.sv_dispatchthreadid.x + 64;
 		g0[i.sv_groupthreadid.x] = src.Load(int3(max(t1, 0), i.sv_dispatchthreadid.y, 0));
 		g0[i.sv_groupthreadid.x + 68] = src.Load(int3(t2, i.sv_dispatchthreadid.y, 0));
 	}

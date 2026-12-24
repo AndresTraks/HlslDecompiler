@@ -784,6 +784,18 @@ public partial class HlslAstWriter : HlslWriter
             {
                 variable.IsUnsigned = true;
             }
+            // Every value a uint, by its graph or its text, none a literal: the
+            // arithmetic of uint inputs, `t0 = id.x * 64 + gi`, or an endian swap's
+            // `t1 = (t0.x >> 16) | (t0.x << 16)` and `t1 = t0.x` of a uint4 texel.
+            else if (computed.Count != 0 && computed.Count == assigned.Count
+                && computed.All(value => value is TempVariableNode { IsUnsigned: true }
+                    || value is not TempVariableNode
+                        && (ValueTypes.IsUnsignedValue(value) == true
+                            || ValueTypes.IsUnsignedValue(value) == null && _compiler.IsUnsignedText(value)))
+                && !ValueTypes.IsReadSigned(variable))
+            {
+                variable.IsUnsigned = true;
+            }
         }
     }
 

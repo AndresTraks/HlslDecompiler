@@ -17,7 +17,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	}
 	GroupMemoryBarrierWithGroupSync();
 	InterlockedAdd(g0.z, sv_dispatchthreadid.x);
-	int t0 = 1 << sv_dispatchthreadid.x;
+	uint t0 = 1 << sv_dispatchthreadid.x;
 	InterlockedOr(columns[sv_dispatchthreadid.x]._m12, t0);
 	InterlockedOr(rows[sv_dispatchthreadid.x]._m12, t0);
 	InterlockedMax(columns[sv_dispatchthreadid.x]._m01, sv_dispatchthreadid.x);

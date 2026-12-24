@@ -6976,6 +6976,9 @@ public sealed class NodeCompiler
             // The branches, not the condition.
             case MoveConditionalOperation select:
                 return IsUnsignedAlready(select.Inputs[1]) || IsUnsignedAlready(select.Inputs[2]);
+            // Written as shifts, masks and an or of the field and the value.
+            case BitFieldInsertOperation insert:
+                return IsUnsignedAlready(insert.Insert) || IsUnsignedAlready(insert.Inputs[3]);
             // Operations that promote to unsigned.
             case AddOperation or SubtractOperation or MultiplyOperation
                 or ShiftLeftOperation or MinimumOperation or MaximumOperation or ClampOperation

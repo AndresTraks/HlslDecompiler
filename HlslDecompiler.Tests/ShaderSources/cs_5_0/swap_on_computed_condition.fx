@@ -18,7 +18,7 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	if (t1 < 6) {
 		t0 &= -4;
 		t2 |= 3;
-		int3 t3 = t2.xyz - t0.xyz;
+		uint3 t3 = t2.xyz - t0.xyz;
 		if (t1 < 3) {
 			int t4 = t0.w;
 			int t5 = t0.z;

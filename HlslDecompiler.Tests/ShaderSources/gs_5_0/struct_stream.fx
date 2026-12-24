@@ -21,7 +21,7 @@ void main(point GS_IN i[1], inout TriangleStream<GS_OUT> stream)
 	o.texcoord = 0;
 	o.id = i[0].id * 4;
 	stream.Append(o);
-	int t0 = (i[0].id << 2) | 3;
+	uint t0 = (i[0].id << 2) | 3;
 	o.sv_position = i[0].sv_position + float4(0.100000001, 0, 0, 0);
 	o.texcoord = float2(1, 0);
 	o.id = (i[0].id << 2) | 1;

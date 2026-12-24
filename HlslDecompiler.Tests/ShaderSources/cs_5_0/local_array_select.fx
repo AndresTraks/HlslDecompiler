@@ -10,9 +10,9 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	x0[0].x = sv_dispatchthreadid.x;
 	x0[1].x = 3 * sv_dispatchthreadid.x;
 	x0[2].x = sv_dispatchthreadid.x ^ 5;
-	int2 t0 = sv_dispatchthreadid.x + int2(1, 2);
+	uint2 t0 = sv_dispatchthreadid.x + uint2(1, 2);
 	x0[3].x = sv_dispatchthreadid.x + 9;
-	int2 t1 = t0 & 3;
+	uint2 t1 = t0 & 3;
 	x1[0].x = 1065353216;
 	x1[1].x = 1073741824;
 	x1[2].x = 1077936128;

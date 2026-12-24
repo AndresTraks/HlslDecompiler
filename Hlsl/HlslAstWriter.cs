@@ -1283,6 +1283,7 @@ public partial class HlslAstWriter : HlslWriter
     private void WriteStatements(IList<IStatement> statements)
     {
         _blockCounters.Push([]);
+        var namedStructures = SaveNamedStructures();
         if (statements.Count != 0 && statements.All(_topLevelStatements.Contains))
         {
             PlanModifiedElements(statements);
@@ -1321,6 +1322,7 @@ public partial class HlslAstWriter : HlslWriter
         finally
         {
             _blockCounters.Pop();
+            RestoreNamedStructures(namedStructures);
         }
     }
 
@@ -6128,6 +6130,7 @@ public partial class HlslAstWriter : HlslWriter
         _compiler.LoopVariableName = loop.Counter;
         _loopDepth++;
         _blockCounters.Push([]);
+        var namedStructures = SaveNamedStructures();
         try
         {
             List<HlslTreeNode[]> roots = [.. terms.Select(variable => variable.ToArray())];
@@ -6138,6 +6141,7 @@ public partial class HlslAstWriter : HlslWriter
         }
         finally
         {
+            RestoreNamedStructures(namedStructures);
             _blockCounters.Pop();
             _loopDepth--;
             _compiler.LoopVariableName = enclosingLoopVariable;

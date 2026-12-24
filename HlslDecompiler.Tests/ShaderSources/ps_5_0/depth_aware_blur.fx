@@ -37,7 +37,7 @@ float4 main(PS_IN i) : SV_Target
 		float t9 = t7 * t8;
 		float4 t10 = source.Sample(linearSampler, t5);
 		t1 += t9 * t10;
-		t3 += t7 * t8;
+		t3 += t9;
 	}
 	float4 t11 = source.Sample(linearSampler, i.texcoord);
 	return t3 > 0 ? t1 / t3 : t11;

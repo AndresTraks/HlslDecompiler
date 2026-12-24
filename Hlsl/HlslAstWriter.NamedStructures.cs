@@ -14,8 +14,8 @@ namespace HlslDecompiler.Hlsl;
 /// the repetition.
 ///
 /// Only arithmetic over constants, non-temp registers and variables assigned
-/// once; only values named at the top level, outside loops and branches, so the
-/// name is in scope and holds the value wherever it is read later.
+/// once; read only in the block the name is declared in, and the blocks inside
+/// it, so the name is in scope and holds the value wherever it is read later.
 /// </summary>
 public partial class HlslAstWriter
 {
@@ -99,11 +99,6 @@ public partial class HlslAstWriter
     // After a group is written: its values, by structure, are its lanes.
     private void RecordNamedStructures(HlslTreeNode[] group)
     {
-        if (_loopDepth > 0 || _branchDepth > 0
-            || _currentStatement != null && !_topLevelStatements.Contains(_currentStatement))
-        {
-            return;
-        }
         var memo = new Dictionary<HlslTreeNode, string>(ReferenceEqualityComparer.Instance);
         foreach (HlslTreeNode node in group)
         {
@@ -115,6 +110,22 @@ public partial class HlslAstWriter
                 continue;
             }
             _namedStructures.TryAdd(structure, (assignment.Value, assignment.TempVariable));
+        }
+    }
+
+    // The names recorded when a block starts, restored when it ends: a name
+    // declared in a loop or a branch is out of scope after it. Inside a loop
+    // body a name is assigned again each iteration before any later read in it,
+    // as its leaves are constants, inputs and variables assigned once.
+    private Dictionary<string, (HlslTreeNode Value, TempVariableNode Lane)> SaveNamedStructures() =>
+        new(_namedStructures);
+
+    private void RestoreNamedStructures(Dictionary<string, (HlslTreeNode Value, TempVariableNode Lane)> saved)
+    {
+        _namedStructures.Clear();
+        foreach (var entry in saved)
+        {
+            _namedStructures[entry.Key] = entry.Value;
         }
     }
 

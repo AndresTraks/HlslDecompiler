@@ -492,7 +492,10 @@ public class NodeGrouper
     // A fixed index is a constant per component (`v[0][r0.x + 1]`'s vertex 0).
     private static bool IsSameIndex(HlslTreeNode index1, HlslTreeNode index2)
     {
+        // Or the same value built twice: a select chain fxc made for each lane of
+        // `colors[i].zyxw` is recovered with its own `(int)i` per lane.
         return ReferenceEquals(index1, index2)
+            || index1 is ConvertOperation && AreNodesEquivalent(index1, index2)
             || index1 is ConstantNode { IntegerValue: int value1 }
                 && index2 is ConstantNode { IntegerValue: int value2 }
                 && value1 == value2;

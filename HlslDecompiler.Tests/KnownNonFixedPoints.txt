@@ -90,3 +90,4 @@ reworded vs_4_0/packed_colour
 reordered cs_5_1/resource_arrays_in_spaces
 reworded ps_5_1/endian_swap_kept_unsigned
 reordered ps_5_1/unbounded_texture_arrays
+reworded ps_3_0/swizzled_element_of_selected_array

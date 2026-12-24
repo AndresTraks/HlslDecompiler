@@ -2311,7 +2311,14 @@ public sealed class NodeCompiler
             return null;
         }
         // Its lanes in the result's places, `.xy` for two lanes, so the zero's
-        // lane is known; fxc's mad read the offset that way.
+        // lane is known; fxc's mad read the offset that way. A variable without
+        // that lane, `float2 t0` read as `t0.xyz`, does not compile: the zero
+        // lane was a constant, not the variable's.
+        int? offsetWidth = offsets.OfType<TempVariableNode>().FirstOrDefault()?.VariableSize;
+        if (offsetWidth < offsetParts.Count)
+        {
+            return null;
+        }
         for (int k = 0; k < offsetParts.Count; k++)
         {
             string inPlace = $"{offsetName}.{"xyzw"[k]}";

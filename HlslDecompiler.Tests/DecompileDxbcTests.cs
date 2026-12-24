@@ -839,6 +839,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "masked_thread_id_kept_unsigned")]
     [TestCase("cs_5_0", "bilateral_weight_read_by_name_in_loop")]
     [TestCase("cs_5_0", "msaa_resolve_unpacks_whole_samples")]
+    [TestCase("cs_5_0", "distance_to_widened_point")]
     [TestCase("cs_5_1", "register_spaces")]
     [TestCase("cs_5_1", "resource_arrays_in_spaces")]
     [TestCase("cs_5_1", "resources_picked_at_run_time")]

@@ -811,6 +811,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "insertion_sort_reads_key_in_condition")]
     [TestCase("ps_5_0", "pcf_taps_read_their_base_by_name")]
     [TestCase("ps_5_0", "uint_member_of_struct_constant")]
+    [TestCase("ps_5_0", "centered_weighted_taps")]
     [TestCase("ps_5_1", "lit_texture")]
     [TestCase("ps_5_1", "non_uniform_texture_index")]
     [TestCase("ps_5_1", "endian_swap_kept_unsigned")]

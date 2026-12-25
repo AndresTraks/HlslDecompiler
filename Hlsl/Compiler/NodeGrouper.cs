@@ -254,6 +254,14 @@ public class NodeGrouper
             return array1.Register == array2.Register && AreNodesEquivalent(array1.Index, array2.Index);
         }
 
+        // A length reduces its vector to one value: two lengths are two values,
+        // however alike their vectors (`length(t2.xy)` and `length(t2.zw)` are not
+        // the lanes of `length(t2.xyzw)`).
+        if (node1 is LengthOperation)
+        {
+            return AreNodesEquivalent(node1, node2);
+        }
+
         if (node1 is DotProductOperation dot1)
         {
             // Only two rows of one matrix against one vector. Whether they make a

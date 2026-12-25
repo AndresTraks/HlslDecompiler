@@ -506,6 +506,7 @@ public class DecompileDxbcTests
     [TestCase("ps_4_0", "switch_mixed_join")]
     [TestCase("vs_4_0", "packed_matrix_scalar")]
     [TestCase("gs_4_0", "conversion_lanes")]
+    [TestCase("gs_4_0", "midpoints_kept_for_a_later_strip")]
     [TestCase("vs_4_0", "vertex_id_lanes")]
     [TestCase("hs_5_0", "output_patch_index")]
     [TestCase("hs_5_0", "join_instances")]

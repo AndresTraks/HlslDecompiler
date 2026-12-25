@@ -4393,6 +4393,7 @@ public partial class HlslAstWriter : HlslWriter
             .ToList();
         registerGroups = TempAssignmentOrder.Sort(registerGroups);
 
+        GatherSiblingRows(registerGroups);
         WidenWithSiblingRows(registerGroups);
         NameSiblingLanes(registerGroups);
 
@@ -4422,6 +4423,7 @@ public partial class HlslAstWriter : HlslWriter
                 {
                     componentGroups[i] = [.. lanes.OrderBy(lane => Array.IndexOf(registerGroup, lane))];
                 }
+                MergeProductRows(componentGroups[i]);
             }
             groups.AddRange(HoistStaleReads(componentGroups));
             groups.AddRange(componentGroups);
@@ -7134,6 +7136,36 @@ public partial class HlslAstWriter : HlslWriter
         return false;
     }
 
+    private bool AreRowsOfOneProduct(TempVariableNode[] variables, Dictionary<TempVariableNode, HlslTreeNode[]> scalars)
+    {
+        MatrixMultiplicationGrouper matrices = _grouper.MatrixMultiplicationGrouper;
+        DotProductOperation[] dots = [.. variables.Select(v => ((TempAssignmentNode)scalars[v][0]).Value).OfType<DotProductOperation>()];
+        return dots.Length == variables.Length && dots.Length >= 2
+            && dots.Skip(1).All(dot => matrices.AreRowsOfOneMatrix(dots[0], dot));
+    }
+
+    // The rows of one product grouped as a register's lanes, each its own
+    // variable (fxc moved each lane on its own): one variable, lanes in order.
+    private void MergeProductRows(HlslTreeNode[] lanes)
+    {
+        if (lanes.Length < 2
+            || !lanes.All(lane => lane is TempAssignmentNode { IsReassignment: false, Value: DotProductOperation })
+            || lanes.Select(lane => ((TempAssignmentNode)lane).TempVariable).Distinct(ReferenceEqualityComparer.Instance).Count() != lanes.Length
+            || !AreRowsOfOneProduct([.. lanes.Select(lane => ((TempAssignmentNode)lane).TempVariable)],
+                lanes.ToDictionary(lane => ((TempAssignmentNode)lane).TempVariable, lane => new[] { lane })))
+        {
+            return;
+        }
+        TempVariableNode first = ((TempAssignmentNode)lanes[0]).TempVariable;
+        for (int i = 0; i < lanes.Length; i++)
+        {
+            TempVariableNode variable = ((TempAssignmentNode)lanes[i]).TempVariable;
+            variable.DeclarationIndex = first.DeclarationIndex;
+            variable.ComponentIndex = i;
+            variable.VariableSize = lanes.Length;
+        }
+    }
+
     // Dot products that are rows of one matrix, in row register order.
     private TempVariableNode[] InMatrixRowOrder(
         TempVariableNode[] variables, Dictionary<TempVariableNode, HlslTreeNode[]> scalars)
@@ -8045,6 +8077,54 @@ public partial class HlslAstWriter : HlslWriter
                 && ReferenceEquals(output.Value is MoveOperation move ? move.Value : output.Value, node)
                 && !(statement.Inputs.TryGetValue(output.Key, out HlslTreeNode input)
                     && ReferenceEquals(input, output.Value)));
+    }
+
+    /// <summary>
+    /// Moves the rows of a matrix multiply that fxc kept in other registers into
+    /// the group holding most of them, in row order: `dp4 r1.x .. r1.z` beside
+    /// `dp4 r0.x` for w, kept for a later emit, is one `float4 t1 = mul(p, m);`,
+    /// not four scalars put back together as `float4(t3, t4, t5, t1)`.
+    /// </summary>
+    private void GatherSiblingRows(List<HlslTreeNode[]> registerGroups)
+    {
+        MatrixMultiplicationGrouper matrices = _grouper.MatrixMultiplicationGrouper;
+        static bool IsRow(HlslTreeNode root) => root is TempAssignmentNode { IsReassignment: false, Value: DotProductOperation };
+        foreach (HlslTreeNode[] group in registerGroups.ToList())
+        {
+            int g = registerGroups.IndexOf(group);
+            if (g < 0 || group.Length == 0 || !group.All(IsRow))
+            {
+                continue;
+            }
+            var first = (DotProductOperation)((TempAssignmentNode)group[0]).Value;
+            if (!group.All(root => matrices.AreRowsOfOneMatrix(first, (DotProductOperation)((TempAssignmentNode)root).Value)))
+            {
+                continue;
+            }
+            var gathered = group.ToList();
+            for (int o = 0; o < registerGroups.Count && gathered.Count < 4; o++)
+            {
+                if (o == g)
+                {
+                    continue;
+                }
+                List<HlslTreeNode> siblings = [.. registerGroups[o].Where(root => IsRow(root)
+                    && matrices.AreRowsOfOneMatrix(first, (DotProductOperation)((TempAssignmentNode)root).Value))];
+                if (siblings.Count == 0 || gathered.Count + siblings.Count > 4)
+                {
+                    continue;
+                }
+                gathered.AddRange(siblings);
+                registerGroups[o] = [.. registerGroups[o].Where(root => !siblings.Contains(root))];
+            }
+            if (gathered.Count == group.Length)
+            {
+                continue;
+            }
+            registerGroups[g] = [.. gathered.OrderBy(root => matrices.MatrixRowRegister(
+                (DotProductOperation)((TempAssignmentNode)root).Value) ?? int.MaxValue)];
+        }
+        registerGroups.RemoveAll(group => group.Length == 0);
     }
 
     /// <summary>

@@ -283,7 +283,13 @@ public class NodeGrouper
             }
             // Lanes no instruction reads together were values of their own, packed
             // in one register: `float3(uv, depth)` for a uv tested and a depth biased.
+            // Not rows of one product, a vector however fxc moves its lanes (a
+            // geometry shader's `mov o0.x, r1.x` each).
+            bool rowsOfOneProduct = assignment1.Value is DotProductOperation row1
+                && assignment2.Value is DotProductOperation row2
+                && MatrixMultiplicationGrouper.AreRowsOfOneMatrix(row1, row2);
             if (!HlslTreeNode.IsSameInstruction(assignment1.Value, assignment2.Value)
+                && !rowsOfOneProduct
                 && !ReadTogether(assignment1.TempVariable, assignment2.TempVariable))
             {
                 return false;
@@ -294,6 +300,11 @@ public class NodeGrouper
                 || assignment1.TempVariable.IsBool != assignment2.TempVariable.IsBool)
             {
                 return false;
+            }
+            // Numbered apart already, they are merged into one where grouped.
+            if (rowsOfOneProduct && assignment1.TempVariable.IsDouble == assignment2.TempVariable.IsDouble)
+            {
+                return true;
             }
             return CanGroupComponents(assignment1.TempVariable, assignment2.TempVariable);
         }

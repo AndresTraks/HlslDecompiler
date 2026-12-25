@@ -89,7 +89,10 @@ public class SelfUpdatingBranchJoinTests
             Instruction(Opcode.Mul, Rd(0), V(0), C(1)),
             Instruction(Opcode.Mul, Rd(3), R(0), V(1)),                       // read before the if
             Instruction(Opcode.IfC, IfComparison.LT, V(1, X, SourceModifier.Negate), C(0, X)),
-            Instruction(Opcode.Cmp, Rd(0), R(0, X, SourceModifier.Negate), C(0), C(1)),
+            // Two instructions, x last so both read the old x: lanes of one that
+            // read their old values unevenly are a new variable together.
+            Instruction(Opcode.Cmp, Rd(0, 0xE), R(0, X, SourceModifier.Negate), C(0), C(1)),
+            Instruction(Opcode.Cmp, Rd(0, 0x1), R(0, X, SourceModifier.Negate), C(0), C(1)),
             Instruction(Opcode.Else),
             Instruction(Opcode.IfC, IfComparison.LT, V(1, Y, SourceModifier.Negate), C(0, X)),
             Instruction(Opcode.Mov, Rd(0), C(0)),

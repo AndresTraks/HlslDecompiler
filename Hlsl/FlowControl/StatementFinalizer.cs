@@ -1399,7 +1399,8 @@ public class StatementFinalizer
                                 && !tempUsages.Any(u => u is PhiNode { IsLoopHeader: true }))
                             // A select on a condition overwriting it holds a value.
                             || (existing.IsBool && !HoldsOnlyACondition(tempValue, tempUsages))
-                            || (!Reads(tempValue, existing)
+                            || (!(Reads(tempValue, existing)
+                                    && SiblingLanesReadTheirOldValues(newAssignment, newAssignments, statement))
                                 && !tempUsages.Any(u => u is PhiNode phi && JoinsWith(phi, existing))
                                 // Nor through the writes reading it: a nested if overwriting
                                 // it on both sides joins it with the register there.
@@ -1641,6 +1642,39 @@ public class StatementFinalizer
                 pending.Push(input);
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the other lanes one instruction writes to the register here each
+    /// read the variable they overwrite, as this lane does. Else the lanes would
+    /// split between the old variable and a new one: a sprite's corner `mad
+    /// r1.xy` over a register whose y it reads and x it does not came back as
+    /// `float t5 = ...` and `t0.y = ...`. They are a new variable together.
+    /// </summary>
+    private static bool SiblingLanesReadTheirOldValues(KeyValuePair<RegisterComponentKey, HlslTreeNode> lane,
+        IEnumerable<KeyValuePair<RegisterComponentKey, HlslTreeNode>> assignments, IStatement statement)
+    {
+        if (lane.Value.SourceInstruction == 0)
+        {
+            return true;
+        }
+        foreach (var other in assignments)
+        {
+            if (ReferenceEquals(other.Value, lane.Value)
+                || !other.Key.RegisterKey.Equals(lane.Key.RegisterKey)
+                || !HlslTreeNode.IsSameInstruction(other.Value, lane.Value))
+            {
+                continue;
+            }
+            statement.Inputs.TryGetValue(other.Key, out HlslTreeNode input);
+            TempVariableNode old = (input as TempAssignmentNode)?.TempVariable
+                ?? GetExistingVariable(input) ?? CarriedVariable(input);
+            if (old == null || !Reads(other.Value, old))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // The variable an if hands out, directly or via its join phi, so reassigning it

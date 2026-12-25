@@ -1760,8 +1760,6 @@ public class InstructionParser
     private void ParseSinCosInstruction(D3D10Instruction instruction)
     {
         const int sourceIndex = 2;
-        RegisterKey sourceKey = instruction.GetParamRegisterKey(sourceIndex);
-        byte[] sourceSwizzle = instruction.GetSourceSwizzleComponents(sourceIndex);
 
         var newOutputs = new Dictionary<RegisterComponentKey, HlslTreeNode>();
 
@@ -1783,8 +1781,8 @@ public class InstructionParser
                     continue;
                 }
 
-                HlslTreeNode source = GetActiveOutput(
-                    new RegisterComponentKey(sourceKey, sourceSwizzle[component]));
+                // With its modifier: `sincos r1.x, null, -v0.w` is sin(-a).
+                HlslTreeNode source = GetInputs(instruction, component, sourceIndex)[0];
                 newOutputs[new RegisterComponentKey(destinationKey, component)] = destinationIndex == 0
                     ? new SineOperation(source)
                     : new CosineOperation(source);

@@ -229,7 +229,131 @@ public static class IdiomRecovery
                 }
                 continue;
             }
-            TryRecover([.. ordered], groups, matrices, taken, replaced);
+            if (!TryRecover([.. ordered], groups, matrices, taken, replaced))
+            {
+                TryRecoverProjectionWithoutZ(ordered, matrices, taken, replaced);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A projection read for its screen position, `c.xy / c.w`: fxc computes rows
+    /// x, y and w and drops the z nothing reads. Recovered whole, with a z lane
+    /// nothing reads, it is `float4 t0 = mul(float4(p, 1), viewProj);` read as
+    /// `t0.xy / t0.w`, not a `(float4x2)` multiply beside `mul(...).w`.
+    /// </summary>
+    private static void TryRecoverProjectionWithoutZ(
+        List<DotProductOperation> ordered,
+        MatrixMultiplicationGrouper matrices,
+        HashSet<HlslTreeNode> taken,
+        Dictionary<HlslTreeNode, HlslTreeNode> replaced)
+    {
+        // Dots of several vectors by the matrix (two points, or a fork phase's
+        // instances) are all rows of it: one projection per vector.
+        if (ordered.Count > 3)
+        {
+            List<List<DotProductOperation>> vectors = ByVector(ordered, matrices);
+            if (vectors.Count == 1)
+            {
+                return;
+            }
+            foreach (List<DotProductOperation> vector in vectors)
+            {
+                TryRecoverProjectionWithoutZ(vector, matrices, taken, replaced);
+            }
+            return;
+        }
+        if (ordered.Count == 3
+            && ordered.Select(matrices.MatrixRowRegister).ToArray() is [int x, int y, int w]
+            && y == x + 1 && w == x + 3
+            && !HasRowOutside(ordered[0], x + 2, matrices))
+        {
+            TryRecoverProjection([.. ordered], matrices, taken, replaced);
+        }
+    }
+
+    // The dots by the vector they read: an operand shared with another row's dot,
+    // whose lanes are the same nodes or the same constants (`float4(p, 1)`). Rows
+    // of one register share the matrix's operand instead. In row order still.
+    private static List<List<DotProductOperation>> ByVector(List<DotProductOperation> ordered,
+        MatrixMultiplicationGrouper matrices)
+    {
+        static bool SameLane(HlslTreeNode a, HlslTreeNode b) => ReferenceEquals(a, b)
+            || a is ConstantNode ca && b is ConstantNode cb && ca.Value.Equals(cb.Value) && ca.IntegerValue == cb.IntegerValue;
+        static bool SameOperand(DotProductOperation a, DotProductOperation b) => Enumerable.Range(0, 2)
+            .Any(i => a.Inputs[i].Inputs.Count == b.Inputs[i].Inputs.Count
+                && a.Inputs[i].Inputs.Zip(b.Inputs[i].Inputs).All(lanes => SameLane(lanes.First, lanes.Second)));
+        var vectors = new List<List<DotProductOperation>>();
+        foreach (DotProductOperation dot in ordered)
+        {
+            int? row = matrices.MatrixRowRegister(dot);
+            if (vectors.FirstOrDefault(vector => vector.All(other => matrices.MatrixRowRegister(other) != row)
+                && SameOperand(vector[0], dot)) is List<DotProductOperation> vector)
+            {
+                vector.Add(dot);
+            }
+            else
+            {
+                vectors.Add([dot]);
+            }
+        }
+        return vectors;
+    }
+
+    // A z row read in another statement (an if's condition): the multiply has its
+    // z after all, and recovered without it here the z is a second `mul(...).z`.
+    private static bool HasRowOutside(DotProductOperation dot, int row, MatrixMultiplicationGrouper matrices)
+    {
+        return dot.Inputs.SelectMany(group => group.Inputs)
+            .SelectMany(lane => lane.Outputs).OfType<GroupNode>()
+            .SelectMany(group => group.Outputs).OfType<DotProductOperation>()
+            .Any(other => !ReferenceEquals(other, dot)
+                && matrices.MatrixRowRegister(other) == row
+                && matrices.AreRowsOfOneMatrix(dot, other));
+    }
+
+    private static void TryRecoverProjection(
+        DotProductOperation[] ordered,
+        MatrixMultiplicationGrouper matrices,
+        HashSet<HlslTreeNode> taken,
+        Dictionary<HlslTreeNode, HlslTreeNode> replaced)
+    {
+        // Both divided by the w.
+        if (!ordered.Take(2).All(row => row.Outputs.OfType<DivisionOperation>()
+            .Any(divide => ReferenceEquals(divide.Dividend, row) && ReferenceEquals(divide.Divisor, ordered[2]))))
+        {
+            return;
+        }
+        MatrixMultiplicationContext pair = matrices.TryGetMultiplicationGroup([ordered[0], ordered[1]]);
+        if (pair is not { MatrixRowCount: 2, MatrixDeclaration.TypeInfo: { Rows: 4, Columns: 4 }, BlendNode: null })
+        {
+            return;
+        }
+        var matrix = new MatrixMultiplicationContext(pair.Vector, pair.MatrixDeclaration,
+            pair.IsMatrixByVector, 4, pair.MatrixColumnCount)
+        {
+            StructuredBufferName = pair.StructuredBufferName,
+            StructuredElement = pair.StructuredElement,
+            StructuredMemberPath = pair.StructuredMemberPath,
+            ElementIndex = pair.ElementIndex,
+            ElementIndexNode = pair.ElementIndexNode,
+            ElementIndexCountsElements = pair.ElementIndexCountsElements,
+            MemberPath = pair.MemberPath,
+            FirstRowRegister = pair.FirstRowRegister,
+            MatrixTypeInfo = pair.MatrixTypeInfo,
+            MatrixRead = pair.MatrixRead,
+        };
+        MatrixMultiplyOutputNode[] lanes = [.. Enumerable.Range(0, 4).Select(i => new MatrixMultiplyOutputNode(matrix, i))];
+        int[] read = [0, 1, 3];
+        // Each lane is its dot's instruction, the z the x's: a fork phase's instances
+        // keep their own copies apart by it.
+        lanes[2].SourceInstruction = ordered[0].SourceInstruction;
+        for (int i = 0; i < 3; i++)
+        {
+            lanes[read[i]].SourceInstruction = ordered[i].SourceInstruction;
+            ordered[i].Replace(lanes[read[i]]);
+            replaced[ordered[i]] = lanes[read[i]];
+            taken.Add(ordered[i]);
         }
     }
 

@@ -28,18 +28,26 @@ HS_CONST constants(InputPatch<HS_IN, 4> patch)
 {
 	HS_CONST o;
 
-	float t0 = mul(float4(patch[0].position, 1), viewProj).w;
-	float t1 = mul(float4(patch[3].position, 1), viewProj).w;
-	float t2 = mul(float4(patch[0].position, 1), viewProj).w;
-	float t3 = mul(float4(patch[1].position, 1), viewProj).w;
-	float t4 = mul(float4(patch[1].position, 1), viewProj).w;
-	float t5 = mul(float4(patch[2].position, 1), viewProj).w;
-	float t6 = mul(float4(patch[2].position, 1), viewProj).w;
-	float t7 = mul(float4(patch[3].position, 1), viewProj).w;
-	o.edges[0] = clamp(distance(mul(float4(patch[0].position, 1), (float4x2)viewProj) / t0 * screen, mul(float4(patch[3].position, 1), (float4x2)viewProj) / t1 * screen) / pixelsPerEdge, 1, maxFactor);
-	o.edges[1] = clamp(distance(mul(float4(patch[0].position, 1), (float4x2)viewProj) / t2 * screen, mul(float4(patch[1].position, 1), (float4x2)viewProj) / t3 * screen) / pixelsPerEdge, 1, maxFactor);
-	o.edges[2] = clamp(distance(mul(float4(patch[1].position, 1), (float4x2)viewProj) / t4 * screen, mul(float4(patch[2].position, 1), (float4x2)viewProj) / t5 * screen) / pixelsPerEdge, 1, maxFactor);
-	o.edges[3] = clamp(distance(mul(float4(patch[2].position, 1), (float4x2)viewProj) / t6 * screen, mul(float4(patch[3].position, 1), (float4x2)viewProj) / t7 * screen) / pixelsPerEdge, 1, maxFactor);
+	float4 t0 = mul(float4(patch[3].position, 1), viewProj);
+	float2 t1 = t0.xy / t0.w;
+	float4 t2 = mul(float4(patch[2].position, 1), viewProj);
+	float2 t3 = t2.xy / t2.w;
+	float4 t4 = mul(float4(patch[2].position, 1), viewProj);
+	float2 t5 = t4.xy / t4.w;
+	float4 t6 = mul(float4(patch[1].position, 1), viewProj);
+	float2 t7 = t6.xy / t6.w;
+	float4 t8 = mul(float4(patch[1].position, 1), viewProj);
+	float2 t9 = t8.xy / t8.w;
+	float4 t10 = mul(float4(patch[0].position, 1), viewProj);
+	float2 t11 = t10.xy / t10.w;
+	float4 t12 = mul(float4(patch[3].position, 1), viewProj);
+	float2 t13 = t12.xy / t12.w;
+	float4 t14 = mul(float4(patch[0].position, 1), viewProj);
+	float2 t15 = t14.xy / t14.w;
+	o.edges[0] = clamp(distance(t15 * screen, t13 * screen) / pixelsPerEdge, 1, maxFactor);
+	o.edges[1] = clamp(distance(t11 * screen, t9 * screen) / pixelsPerEdge, 1, maxFactor);
+	o.edges[2] = clamp(distance(t7 * screen, t5 * screen) / pixelsPerEdge, 1, maxFactor);
+	o.edges[3] = clamp(distance(t3 * screen, t1 * screen) / pixelsPerEdge, 1, maxFactor);
 	o.inside[0] = max(o.edges[1], o.edges[3]);
 	o.inside[1] = max(o.edges[0], o.edges[2]);
 

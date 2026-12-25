@@ -794,6 +794,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "lights_subtracted_from_base")]
     [TestCase("ps_5_0", "terrain_splat_weights_normalized")]
     [TestCase("ps_5_0", "ray_march_projects_stepped_position")]
+    [TestCase("ps_5_0", "screen_distance_without_z")]
     [TestCase("ps_5_0", "light_loop_view_and_normal_apart")]
     [TestCase("cs_5_0", "clamp_of_remainder_plus_signed_base")]
     [TestCase("cs_5_0", "groupshared_float4_tile_lanes")]

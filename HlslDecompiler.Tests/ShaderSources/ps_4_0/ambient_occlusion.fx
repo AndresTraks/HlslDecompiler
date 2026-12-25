@@ -23,10 +23,11 @@ float4 main(PS_IN i) : SV_Target
 	for (int t5 = 0; t5 < 12; t5++) {
 		float t6 = (float)sign(dot(kernel[t5].xyz, t3));
 		float3 t7 = t6 * kernel[t5].xyz * occlusion.x + t1;
-		float t8 = mul(float4(t7, 1), projection).w;
-		float t9 = depthMap.Sample(samp, float2(0.5, -0.5) * (mul(float4(t7, 1), (float4x2)projection) / t8) + 0.5).x;
-		float t10 = t9 * occlusion.y;
-		t4 += t10 >= t7.z + occlusion.z ? saturate(occlusion.x / abs(t1.z - t10)) : 0;
+		float4 t8 = mul(float4(t7, 1), projection);
+		float2 t9 = t8.xy / t8.w;
+		float t10 = depthMap.Sample(samp, float2(0.5, -0.5) * t9 + 0.5).x;
+		float t11 = t10 * occlusion.y;
+		t4 += t11 >= t7.z + occlusion.z ? saturate(occlusion.x / abs(t1.z - t11)) : 0;
 	}
 	return -0.0833333358 * t4 + 1;
 }

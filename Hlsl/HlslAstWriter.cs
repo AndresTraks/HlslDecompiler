@@ -6148,6 +6148,15 @@ public partial class HlslAstWriter : HlslWriter
             {
                 continue;
             }
+            // A multiply's context is rebuilt per recovery: the same matrix by its fields.
+            if (a is MatrixMultiplyOutputNode lane && property.Name == nameof(MatrixMultiplyOutputNode.Matrix))
+            {
+                if (!lane.HasSameMatrix((MatrixMultiplyOutputNode)b))
+                {
+                    return false;
+                }
+                continue;
+            }
             object x = property.GetValue(a);
             object y = property.GetValue(b);
             if (x is int[] xs && y is int[] ys ? !xs.SequenceEqual(ys) : !Equals(x, y))
@@ -6887,6 +6896,18 @@ public partial class HlslAstWriter : HlslWriter
                 return copy;
             }
             terms[c] = Copy(lane.Iterations[0]);
+            // A multiply's lane nothing reads (a projection's z) is copied with the
+            // ones read: the copy is still one multiply, `float4 t0 = mul(...)`.
+            foreach (MatrixMultiplyOutputNode multiply in copies.Keys.OfType<MatrixMultiplyOutputNode>().ToList())
+            {
+                foreach (MatrixMultiplyOutputNode unread in multiply.Lanes() ?? [])
+                {
+                    if (unread.Outputs.Count == 0 && !copies.ContainsKey(unread))
+                    {
+                        copies[unread] = unread.CloneReading([.. unread.Inputs.Select(Copy)]);
+                    }
+                }
+            }
             unsigned[c] = terms[c];
             subtracted[c] = lane.Subtracted;
             // `t -= a * b`, not `t += -a * b`: a negation on top of the term, or
@@ -8106,6 +8127,16 @@ public partial class HlslAstWriter : HlslWriter
         if (WithSiblingRows(candidate, readers, roots) is HlslTreeNode[] rows)
         {
             return rows;
+        }
+        // A projection's z nothing reads (IdiomRecovery's projection without z)
+        // goes in too: `float4 t0 = mul(v, M);` read as `t0.xy / t0.w`.
+        if (candidate[0] is MatrixMultiplyOutputNode lane && lane.Lanes() is MatrixMultiplyOutputNode[] lanes
+            && candidate.All(node => lanes.Contains(node, ReferenceEqualityComparer.Instance))
+            && lanes.Any(other => other.Outputs.Count == 0)
+            && lanes.All(other => candidate.Contains(other, ReferenceEqualityComparer.Instance) || other.Outputs.Count == 0
+                || readers.Contains(other) && !roots.Contains(other)))
+        {
+            return [.. lanes];
         }
         if (candidate[0] is Operation)
         {
@@ -9600,7 +9631,7 @@ public partial class HlslAstWriter : HlslWriter
         // over the copies makes the recompile one phase, unrolled (hull factors
         // from `16 * tessFactor` went 17 instructions to 27).
         return recording
-            .GroupBy(r => (r.Text, Instance: ForkInstanceOf(r.Nodes)))
+            .GroupBy(r => (r.Text, Instance: ComputedInForkInstance(r.Nodes)))
             // Text written once or short repeats nothing worth naming.
             .Where(g => (g.Count() - 1) * g.Key.Text.Length >= RepeatedTextBudget)
             .Select(g => (Occurrences: g.Select(r => new NodeList(Broadcast(r.Nodes)))
@@ -10259,8 +10290,10 @@ public partial class HlslAstWriter : HlslWriter
             // with them: `float4 t0 = mul(v, M);`, then `t0.xyz / t0.w` once.
             if (group.Count == 1 && group[0] is MatrixMultiplyOutputNode { RowCount: 4, ComponentIndex: 3 } lane
                 && lane.Lanes() is MatrixMultiplyOutputNode[] all
-                && all.All(row => reachable.Contains(row) && !roots.Contains(row)
-                    && (!named.Contains(row) || ReferenceEquals(row, lane))))
+                // A z nothing reads (IdiomRecovery's projection without z) is named too.
+                && all.All(row => row.Outputs.Count == 0 && !roots.Contains(row)
+                    || reachable.Contains(row) && !roots.Contains(row)
+                        && (!named.Contains(row) || ReferenceEquals(row, lane))))
             {
                 divides = DivideToNameAfter(all, reachable, roots, named);
                 group = [.. all];
@@ -10314,6 +10347,52 @@ public partial class HlslAstWriter : HlslWriter
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// The fork instance a value was computed in, found under it where the value
+    /// itself is no instruction's (a divide of a recovered projection's lanes).
+    /// </summary>
+    private int? ComputedInForkInstance(HlslTreeNode[] nodes)
+    {
+        int? own = ForkInstanceOf(nodes);
+        if (own != null || !HasForkInstances())
+        {
+            return own;
+        }
+        HashSet<HlslTreeNode> seen = HlslTreeNode.NewNodeSet();
+        var queue = new Queue<HlslTreeNode>(nodes);
+        while (queue.Count != 0)
+        {
+            HlslTreeNode node = queue.Dequeue();
+            if (!seen.Add(node))
+            {
+                continue;
+            }
+            if (ForkInstanceOf([node]) is int found)
+            {
+                return found;
+            }
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                queue.Enqueue(input);
+            }
+        }
+        return null;
+    }
+
+    private ShaderModel _forkScanned;
+    private bool _hasForkInstances;
+
+    private bool HasForkInstances()
+    {
+        if (!ReferenceEquals(_forkScanned, _phaseShader))
+        {
+            _forkScanned = _phaseShader;
+            _hasForkInstances = _phaseShader.Instructions.OfType<D3D10Instruction>()
+                .Any(i => i.ForkInstance != null);
+        }
+        return _hasForkInstances;
     }
 
     private bool IsPrecise(HlslTreeNode node)

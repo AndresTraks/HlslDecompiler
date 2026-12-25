@@ -84,6 +84,35 @@ public class MatrixMultiplyOutputNode : HlslTreeNode, IHasComponentIndex
         MatrixRead = _matrix.MatrixRead,
     };
 
+    /// <summary>
+    /// One matrix read the same way, whatever the vector: the multiply an
+    /// unrolled loop repeats per iteration. The vector and the expression operands
+    /// are inputs, compared as such; the context is rebuilt per recovery and only
+    /// its own fields say which matrix it is.
+    /// </summary>
+    public bool HasSameMatrix(MatrixMultiplyOutputNode other)
+    {
+        MatrixMultiplicationContext a = _matrix;
+        MatrixMultiplicationContext b = other._matrix;
+        return ReferenceEquals(a, b)
+            || _vectorLength == other._vectorLength
+                && _elementIndexAt == other._elementIndexAt
+                && _structuredElementAt == other._structuredElementAt
+                && _blendAt == other._blendAt
+                && a.MatrixDeclaration == b.MatrixDeclaration
+                && a.IsMatrixByVector == b.IsMatrixByVector
+                && a.MatrixRowCount == b.MatrixRowCount
+                && a.MatrixColumnCount == b.MatrixColumnCount
+                && a.StructuredBufferName == b.StructuredBufferName
+                && a.StructuredMemberPath == b.StructuredMemberPath
+                && a.ElementIndex == b.ElementIndex
+                && a.ElementIndexCountsElements == b.ElementIndexCountsElements
+                && a.MemberPath == b.MemberPath
+                && a.FirstRowRegister == b.FirstRowRegister
+                && Equals(a.MatrixTypeInfo, b.MatrixTypeInfo)
+                && ReferenceEquals(a.MatrixRead, b.MatrixRead);
+    }
+
     public override string ToString()
     {
         string name = _matrix.MatrixDeclaration?.Name ?? _matrix.StructuredBufferName;

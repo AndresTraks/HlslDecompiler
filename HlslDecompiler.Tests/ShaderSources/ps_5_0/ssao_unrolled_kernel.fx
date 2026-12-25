@@ -32,13 +32,14 @@ float main(PS_IN i) : SV_Target
 	[unroll]
 	for (int i_ = 0; i_ < 16; i_++) {
 		float3 t9 = (t6 * kernel[i_].x + t7 * kernel[i_].y + t5 * kernel[i_].z) * radius + t2;
-		float t10 = mul(float4(t9, 1), proj).w;
-		float2 t11 = float2(0.5, -0.5) * (mul(float4(t9, 1), (float4x2)proj) / t10) + 0.5;
-		float2 t12 = float2(2, -2) * t11 + float2(-1, 1);
-		float t13 = depthTex.SampleLevel(pointClamp, t11, 0);
-		float2 t14 = mul(float4(t12, t13, 1), invProj).zw;
-		float t15 = t14.x / t14.y;
-		t8 += smoothstep(0, 1, radius / abs(t2.z - t15)) * step(t15, t9.z - 0.0250000004);
+		float4 t10 = mul(float4(t9, 1), proj);
+		float2 t11 = t10.xy / t10.w;
+		float2 t12 = float2(0.5, -0.5) * t11 + 0.5;
+		float2 t13 = float2(2, -2) * t12 + float2(-1, 1);
+		float t14 = depthTex.SampleLevel(pointClamp, t12, 0);
+		float2 t15 = mul(float4(t13, t14, 1), invProj).zw;
+		float t16 = t15.x / t15.y;
+		t8 += smoothstep(0, 1, radius / abs(t2.z - t16)) * step(t16, t9.z - 0.0250000004);
 	}
 	return -0.0625 * t8 + 1;
 }

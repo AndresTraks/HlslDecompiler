@@ -32,13 +32,12 @@ float4 main(PS_IN i) : SV_Target
 		if (abs(t6 - t0) > 0.00999999978) {
 			continue;
 		}
-		float t7 = weights[(uint)abs(t4) >> 2][abs(t4) & 3];
-		float t8 = exp((float)(t4 * -t4) / t2);
-		float t9 = t7 * t8;
-		float4 t10 = source.Sample(linearSampler, t5);
-		t1 += t9 * t10;
-		t3 += t9;
+		float t7 = exp((float)(t4 * -t4) / t2);
+		float t8 = t7 * weights[(uint)abs(t4) >> 2][abs(t4) & 3];
+		float4 t9 = source.Sample(linearSampler, t5);
+		t1 += t8 * t9;
+		t3 += t8;
 	}
-	float4 t11 = source.Sample(linearSampler, i.texcoord);
-	return t3 > 0 ? t1 / t3 : t11;
+	float4 t10 = source.Sample(linearSampler, i.texcoord);
+	return t3 > 0 ? t1 / t3 : t10;
 }

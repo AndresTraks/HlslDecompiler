@@ -270,6 +270,8 @@ public class DecompileTests
     [TestCase("ps_3_0", "swizzled_element_of_selected_array")]
     [TestCase("ps_3_0", "weighted_blur_taps")]
     [TestCase("ps_3_0", "component_weighted_taps")]
+    [TestCase("ps_3_0", "grid_weighted_taps_row_major")]
+    [TestCase("ps_3_0", "weighted_taps_counted_backward")]
     [TestCase("vs_2_0", "wave_gradient_accumulated_whole")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {

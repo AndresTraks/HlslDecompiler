@@ -1080,7 +1080,9 @@ public class StatementFinalizer
                     && assignmentNode.Outputs.All(v => v is not PhiNode
                         && (readPastEmits ??= new ReadThrough(pastEmits.Outputs)).Contains(v))
                     && FindHoldingStatements(assignmentNode).Length == 0
-                    && !sharedRegisters.Contains(assignmentOutput.Key))
+                    && !sharedRegisters.Contains(assignmentOutput.Key)
+                    && !HasKeptSiblingLane(assignmentNode, assignment.Outputs.Values,
+                        sibling => sibling.Outputs.Count != 0 && sibling.Outputs.All(readPastEmits.Contains)))
                 {
                     RemoveAnyAssignment(assignmentNode);
                     continue;
@@ -3395,6 +3397,62 @@ public class StatementFinalizer
             }
         });
         return holders;
+    }
+
+    /// <summary>
+    /// Whether another lane of the instruction that computed a value stays in the
+    /// statement, not read past the emits as well, and the two lanes share work
+    /// beyond reading inputs. fxc computed them as one vector (`div r0.xz`, a
+    /// wireframe's two edge heights over one area); moved past an emit, the lane
+    /// takes its share of the work with it, and the two blocks compute that
+    /// twice. Lanes of an input's bits (`bfi` of a vertex id) share nothing worth
+    /// keeping, and go each to its vertex.
+    /// </summary>
+    private static bool HasKeptSiblingLane(HlslTreeNode value, IEnumerable<HlslTreeNode> kept,
+        Func<HlslTreeNode, bool> movesToo)
+    {
+        if (value.SourceInstruction == 0)
+        {
+            return false;
+        }
+        HashSet<HlslTreeNode> own = null;
+        foreach (HlslTreeNode sibling in kept)
+        {
+            if (sibling == null || ReferenceEquals(sibling, value)
+                || !HlslTreeNode.IsSameInstruction(sibling, value) || movesToo(sibling))
+            {
+                continue;
+            }
+            own ??= ComputedBelow(value);
+            if (ComputedBelow(sibling).Overlaps(own))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The operations a value's inputs compute, down to the values free to read.
+    /// </summary>
+    private static HashSet<HlslTreeNode> ComputedBelow(HlslTreeNode value)
+    {
+        HashSet<HlslTreeNode> computed = HlslTreeNode.NewNodeSet();
+        var stack = new Stack<HlslTreeNode>(HlslTreeNode.TraversableInputs(value));
+        while (stack.Count != 0)
+        {
+            HlslTreeNode node = stack.Pop();
+            if (IsFreeToRead(node) || node is ConstantNode || !computed.Add(node))
+            {
+                continue;
+            }
+            foreach (HlslTreeNode input in HlslTreeNode.TraversableInputs(node))
+            {
+                stack.Push(input);
+            }
+        }
+        computed.RemoveWhere(node => node is not Operation);
+        return computed;
     }
 
     /// <summary>

@@ -31,12 +31,12 @@ void main(point GS_IN i[1], inout TriangleStream<GS_OUT> stream)
 	o.texcoord = 0;
 	o.sv_rendertargetarrayindex = i[0].texcoord1;
 	stream.Append(o);
-	float2 t3 = (-1 * t1.yx + 1 * t1.zy) * size + t0.xy;
+	float2 t3 = (t1.zy - t1.yx) * size + t0.xy;
 	o.sv_position = mul(float4(t3, t0.zw), proj);
 	o.texcoord = float2(0, 1);
 	o.sv_rendertargetarrayindex = i[0].texcoord1;
 	stream.Append(o);
-	float2 t4 = (-1 * t1.zy + 1 * t1.yx) * size + t0.xy;
+	float2 t4 = (t1.yx - t1.zy) * size + t0.xy;
 	o.sv_position = mul(float4(t4, t0.zw), proj);
 	o.texcoord = float2(1, 0);
 	o.sv_rendertargetarrayindex = i[0].texcoord1;

@@ -2805,19 +2805,41 @@ public sealed class NodeCompiler
         var sums = new List<HlslTreeNode>();
         foreach (List<(HlslTreeNode Value, HlslTreeNode Weight)> factors in components)
         {
-            HlslTreeNode sum = null;
-            foreach ((HlslTreeNode value, HlslTreeNode weight) in factors)
+            // A weight of 1 or -1 is the value or its negation: `t1.zy - t1.yx`,
+            // not `-1 * t1.yx + 1 * t1.zy`. Of two, the added one goes first, as
+            // `-a + b` is `b - a` exactly.
+            List<(HlslTreeNode Value, HlslTreeNode Weight)> terms = factors;
+            if (terms.Count == 2 && ConstantMatcher.IsNegativeOne(terms[0].Weight)
+                && !ConstantMatcher.IsNegativeOne(terms[1].Weight))
             {
-                HlslTreeNode product = new MultiplyOperation(value, weight) { ConsumesInteger = false };
-                built.Add(product);
+                terms = [terms[1], terms[0]];
+            }
+            HlslTreeNode sum = null;
+            foreach ((HlslTreeNode value, HlslTreeNode weight) in terms)
+            {
+                bool negated = ConstantMatcher.IsNegativeOne(weight);
+                HlslTreeNode term;
+                if (ConstantMatcher.IsOne(weight) || negated && sum != null)
+                {
+                    term = value;
+                }
+                else
+                {
+                    term = negated
+                        ? new NegateOperation(value)
+                        : new MultiplyOperation(value, weight) { ConsumesInteger = false };
+                    built.Add(term);
+                }
                 if (sum != null)
                 {
-                    sum = new AddOperation(sum, product) { ConsumesInteger = false };
+                    sum = negated
+                        ? new SubtractOperation(sum, term) { ConsumesInteger = false }
+                        : new AddOperation(sum, term) { ConsumesInteger = false };
                     built.Add(sum);
                 }
                 else
                 {
-                    sum = product;
+                    sum = term;
                 }
             }
             sums.Add(sum);

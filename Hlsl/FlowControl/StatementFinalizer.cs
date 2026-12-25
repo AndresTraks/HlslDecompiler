@@ -1014,6 +1014,7 @@ public class StatementFinalizer
             valuesAtStart.UnionWith(assignment.Outputs.Values);
             HashSet<HlslTreeNode> nextHeld = null;
             ReadThrough readPastEmits = null;
+            HashSet<HlslTreeNode> belowStaying = null;
             HashSet<HlslTreeNode> nextReads = null;
             foreach (var assignmentOutput in assignmentOutputs)
             {
@@ -1082,7 +1083,10 @@ public class StatementFinalizer
                     && FindHoldingStatements(assignmentNode).Length == 0
                     && !sharedRegisters.Contains(assignmentOutput.Key)
                     && !HasKeptSiblingLane(assignmentNode, assignment.Outputs.Values,
-                        sibling => sibling.Outputs.Count != 0 && sibling.Outputs.All(readPastEmits.Contains)))
+                        sibling => sibling.Outputs.Count != 0 && sibling.Outputs.All(readPastEmits.Contains))
+                    && !IsReadByStayingValue(assignmentNode,
+                        belowStaying ??= Below(assignment.Outputs.Values.Where(value => value != null
+                            && !(value.Outputs.Count != 0 && value.Outputs.All(readPastEmits.Contains))))))
                 {
                     RemoveAnyAssignment(assignmentNode);
                     continue;
@@ -3430,6 +3434,19 @@ public class StatementFinalizer
             }
         }
         return false;
+    }
+
+    /// <summary>
+    /// Whether a value is read here too, by a value that stays in the statement,
+    /// and computes on values computed before it. fxc held it in a register
+    /// across the emit (a wireframe's edge differences, read by the area before
+    /// and by the heights after); moved past the emits, it would be written out
+    /// in both blocks. A product of inputs (a particle's `psize * up`) is no
+    /// work worth a name, and goes inline in each.
+    /// </summary>
+    private static bool IsReadByStayingValue(HlslTreeNode value, HashSet<HlslTreeNode> belowStaying)
+    {
+        return value.Outputs.Any(belowStaying.Contains) && ComputedBelow(value).Count != 0;
     }
 
     /// <summary>

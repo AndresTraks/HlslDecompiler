@@ -5099,6 +5099,59 @@ public partial class HlslAstWriter : HlslWriter
     }
 
     /// <summary>
+    /// Lanes one instruction wrote as a vector, read lane by lane here but as
+    /// vectors by a later statement, are one variable: numbered here first, or
+    /// this statement's readers number each lane alone. A wireframe's edge
+    /// differences, held across an emit in `r0.xyzw`, are read apart by the
+    /// area before it and by `length(t2.xy)` and `length(t2.zw)` after. Read
+    /// as a vector here too, they are left to that reader, which knows the
+    /// order they are read in (`rw[t0]` of an `ftou r0.xy, v0.yx`).
+    /// </summary>
+    private void NumberWrittenVectors(IList<HlslTreeNode[]> registerGroups)
+    {
+        var nodeGrouper = new NodeGrouper(_registers);
+        HashSet<HlslTreeNode> inStatement = null;
+        HashSet<HlslTreeNode> InStatement()
+        {
+            if (inStatement == null)
+            {
+                inStatement = HlslTreeNode.NewNodeSet();
+                inStatement.UnionWith(Reachable(registerGroups.SelectMany(group => group)));
+            }
+            return inStatement;
+        }
+        foreach (HlslTreeNode[] group in registerGroups)
+        {
+            if (group.Length < 2 || !group.All(node => node is TempAssignmentNode { IsReassignment: false } assignment
+                && assignment.TempVariable.DeclarationIndex == null
+                && assignment.Value.SourceInstruction != 0
+                && HlslTreeNode.IsSameInstruction(assignment.Value, ((TempAssignmentNode)group[0]).Value)))
+            {
+                continue;
+            }
+            List<HlslTreeNode> nodes = ClusterByInstruction(TempAssignmentOrder.SortNodes(group));
+            foreach (IList<HlslTreeNode> lanes in nodeGrouper.GroupComponents(nodes))
+            {
+                if (lanes.Count < 2
+                    // A broadcast is one value (OneOfEqualLanes), not a vector.
+                    || lanes.All(lane => NodeGrouper.AreNodesEquivalent(
+                        ((TempAssignmentNode)lane).Value, ((TempAssignmentNode)lanes[0]).Value)))
+                {
+                    continue;
+                }
+                List<TempVariableNode> variables = [.. lanes.Select(lane => ((TempAssignmentNode)lane).TempVariable)];
+                List<GroupNode> vectorReaders = [.. variables.SelectMany(variable => variable.Outputs).OfType<GroupNode>()
+                    .Distinct(ReferenceEqualityComparer.Instance).Cast<GroupNode>()
+                    .Where(vector => vector.Inputs.Intersect(variables, ReferenceEqualityComparer.Instance).Skip(1).Any())];
+                if (vectorReaders.Count != 0 && !vectorReaders.Any(InStatement().Contains))
+                {
+                    _compiler.Compile(variables);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Minimum size of a shared subexpression worth naming; smaller repeats are
     /// left to the text pass. Unnamed, shared values grow the output exponentially.
     /// </summary>
@@ -5150,6 +5203,9 @@ public partial class HlslAstWriter : HlslWriter
         resourceInfo.AddRange(NamePreciseValues(registerGroups, order, roots));
         resourceInfo.AddRange(NameConsumes(order));
         resourceInfo.AddRange(NameDoubleBits(order));
+
+        // Before measuring, which numbers the variables it reads.
+        NumberWrittenVectors(registerGroups);
 
         // Named: sizeable subexpressions written more than once, then repeated text.
         // Counted from compiled text, not graph consumers: a length inside a

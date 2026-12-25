@@ -80,6 +80,7 @@ public class NodeGrouper
             // Shape is checked against the first node; dependencies against every
             // member, since one statement's lanes all read the old values.
             if (CanGroupComponents(node1, node2) == false
+                    && !ReadWithLaterMember(nodes, groupStart, nodeIndex)
                 || ReadsWithinGroup(nodes, groupStart, nodeIndex))
             {
                 groups.Add(nodes.GetRange(groupStart, nodeIndex - groupStart));
@@ -88,6 +89,37 @@ public class NodeGrouper
         }
         groups.Add(nodes.GetRange(groupStart, nodeIndex - groupStart));
         return groups;
+    }
+
+    // Whether a register's lane is read in one vector with a member after the
+    // first, and groups with it: lanes read in overlapping pairs, `dot(c, t1.yz)`
+    // and `dot(c, t1.xy)`, are one variable, though x and z are never read
+    // together. Not lanes one instruction reads as two operands, a sample's uv
+    // and the depth it compares.
+    private bool ReadWithLaterMember(List<HlslTreeNode> nodes, int groupStart, int nodeIndex)
+    {
+        static TempVariableNode Variable(HlslTreeNode node) => node switch
+        {
+            TempAssignmentNode assignment => assignment.TempVariable,
+            TempVariableNode variable => variable,
+            _ => null,
+        };
+        if (Variable(nodes[nodeIndex]) is not TempVariableNode added)
+        {
+            return false;
+        }
+        for (int i = groupStart + 1; i < nodeIndex; i++)
+        {
+            if (nodes[i].GetType() == nodes[nodeIndex].GetType()
+                && Variable(nodes[i]) is TempVariableNode member
+                && member.Outputs.Any(reader => reader is GroupNode vector
+                    && vector.Inputs.Any(input => ReferenceEquals(input, added)))
+                && CanGroupComponents(nodes[i], nodes[nodeIndex]))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Whether the assignment at nodeIndex and any group member (the first included)

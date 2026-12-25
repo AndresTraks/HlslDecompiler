@@ -816,6 +816,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "centered_weighted_taps")]
     [TestCase("ps_5_0", "grid_weighted_taps_by_component")]
     [TestCase("ps_5_0", "lengths_of_two_halves")]
+    [TestCase("ps_5_0", "projection_lanes_repeated_in_pairs")]
     [TestCase("ps_5_1", "lit_texture")]
     [TestCase("ps_5_1", "non_uniform_texture_index")]
     [TestCase("ps_5_1", "endian_swap_kept_unsigned")]

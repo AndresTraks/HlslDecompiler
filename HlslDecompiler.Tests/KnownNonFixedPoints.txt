@@ -92,3 +92,4 @@ reworded ps_5_1/endian_swap_kept_unsigned
 reordered ps_5_1/unbounded_texture_arrays
 reworded ps_3_0/swizzled_element_of_selected_array
 reworded gs_4_0/edge_lengths_kept_before_emit
+reworded ps_5_0/projection_lanes_repeated_in_pairs

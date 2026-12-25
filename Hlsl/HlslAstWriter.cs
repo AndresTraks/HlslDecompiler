@@ -5056,6 +5056,49 @@ public partial class HlslAstWriter : HlslWriter
     }
 
     /// <summary>
+    /// Lanes of one instruction that compute the same value are one value: `div
+    /// r0.xyzw, r0.xyxy, v0.wwww` read as `.yxzw` is `float2 t0 = p.xy / w`, read
+    /// lane by lane, not a float4 of two copies or its lanes named one by one. A
+    /// register root keeps its node; its statement writes it.
+    /// </summary>
+    private static void MergeEqualLanes(IList<HlslTreeNode[]> registerGroups)
+    {
+        HashSet<HlslTreeNode> roots = HlslTreeNode.NewNodeSet();
+        roots.UnionWith(registerGroups.SelectMany(group => group));
+        List<HlslTreeNode> lanes = [.. Reachable(roots)
+            .Where(node => node is Operation && node.SourceInstruction != 0 && !roots.Contains(node))];
+        foreach (IGrouping<int, HlslTreeNode> instruction in lanes
+            .GroupBy(node => node.SourceInstruction).OrderBy(group => group.Key))
+        {
+            List<List<HlslTreeNode>> values = [];
+            foreach (HlslTreeNode lane in instruction.OrderBy(node => node.SourceComponent))
+            {
+                if (values.FirstOrDefault(value => NodeGrouper.AreNodesEquivalent(value[0], lane)) is List<HlslTreeNode> twins)
+                {
+                    twins.Add(lane);
+                }
+                else
+                {
+                    values.Add([lane]);
+                }
+            }
+            // Only a vector computed again whole: lanes x and y alike beside z
+            // (`saturate(d) + float3(0.2, 0.2, 0.25)`) read best as the three.
+            if (values.Count < 2 || values[0].Count < 2 || values.Any(value => value.Count != values[0].Count))
+            {
+                continue;
+            }
+            foreach (List<HlslTreeNode> value in values)
+            {
+                foreach (HlslTreeNode twin in value.Skip(1))
+                {
+                    twin.Replace(value[0]);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Minimum size of a shared subexpression worth naming; smaller repeats are
     /// left to the text pass. Unnamed, shared values grow the output exponentially.
     /// </summary>
@@ -5064,6 +5107,7 @@ public partial class HlslAstWriter : HlslWriter
     private List<HlslTreeNode[]> HoistSharedSubexpressions(
         IList<HlslTreeNode[]> registerGroups, bool atTopLevel = false)
     {
+        MergeEqualLanes(registerGroups);
         // Roots are reduced and nothing is named yet: the point to recover idioms.
         IdiomRecovery.Recover(registerGroups, _grouper.MatrixMultiplicationGrouper,
             _registers.IsShaderModel3OrEarlier);

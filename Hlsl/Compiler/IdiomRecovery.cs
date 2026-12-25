@@ -217,22 +217,40 @@ public static class IdiomRecovery
             {
                 continue;
             }
-
-            // The w column form first: `mul(float4(p, 1), M)` folds to three-wide
-            // dots plus the last column, so the components are the adds above them.
-            if (TryRecover(WColumnAdds(ordered), groups, matrices, taken, replaced))
+            // A row twice is two vectors alike: an unrolled fork phase's instances
+            // each project the point they share, and each is a multiply of its own.
+            bool rowRepeats = ordered.Select(matrices.MatrixRowRegister).Distinct().Count() != ordered.Count;
+            foreach (List<DotProductOperation> vector in rowRepeats ? ByVector(ordered, matrices) : [ordered])
             {
-                // Else the walk recovers a second, unread multiply from the dots.
-                foreach (DotProductOperation taken_ in ordered)
+                if (vector.Count >= 2)
                 {
-                    taken.Add(taken_);
+                    RecoverMultiplication(vector, groups, matrices, taken, replaced);
                 }
-                continue;
             }
-            if (!TryRecover([.. ordered], groups, matrices, taken, replaced))
+        }
+    }
+
+    private static void RecoverMultiplication(
+        List<DotProductOperation> ordered,
+        IList<HlslTreeNode[]> groups,
+        MatrixMultiplicationGrouper matrices,
+        HashSet<HlslTreeNode> taken,
+        Dictionary<HlslTreeNode, HlslTreeNode> replaced)
+    {
+        // The w column form first: `mul(float4(p, 1), M)` folds to three-wide
+        // dots plus the last column, so the components are the adds above them.
+        if (TryRecover(WColumnAdds(ordered), groups, matrices, taken, replaced))
+        {
+            // Else the walk recovers a second, unread multiply from the dots.
+            foreach (DotProductOperation taken_ in ordered)
             {
-                TryRecoverProjectionWithoutZ(ordered, matrices, taken, replaced);
+                taken.Add(taken_);
             }
+            return;
+        }
+        if (!TryRecover([.. ordered], groups, matrices, taken, replaced))
+        {
+            TryRecoverProjectionWithoutZ(ordered, matrices, taken, replaced);
         }
     }
 
@@ -248,21 +266,6 @@ public static class IdiomRecovery
         HashSet<HlslTreeNode> taken,
         Dictionary<HlslTreeNode, HlslTreeNode> replaced)
     {
-        // Dots of several vectors by the matrix (two points, or a fork phase's
-        // instances) are all rows of it: one projection per vector.
-        if (ordered.Count > 3)
-        {
-            List<List<DotProductOperation>> vectors = ByVector(ordered, matrices);
-            if (vectors.Count == 1)
-            {
-                return;
-            }
-            foreach (List<DotProductOperation> vector in vectors)
-            {
-                TryRecoverProjectionWithoutZ(vector, matrices, taken, replaced);
-            }
-            return;
-        }
         if (ordered.Count == 3
             && ordered.Select(matrices.MatrixRowRegister).ToArray() is [int x, int y, int w]
             && y == x + 1 && w == x + 3
@@ -273,8 +276,9 @@ public static class IdiomRecovery
     }
 
     // The dots by the vector they read: an operand shared with another row's dot,
-    // whose lanes are the same nodes or the same constants (`float4(p, 1)`). Rows
-    // of one register share the matrix's operand instead. In row order still.
+    // whose lanes are the same nodes or the same constants (`float4(p, 1)`). Two
+    // instances' reads of one point are equivalent but not the same nodes; rows of
+    // one register share the matrix's operand instead. In row order still.
     private static List<List<DotProductOperation>> ByVector(List<DotProductOperation> ordered,
         MatrixMultiplicationGrouper matrices)
     {

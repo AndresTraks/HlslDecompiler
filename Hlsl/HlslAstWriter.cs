@@ -6612,6 +6612,8 @@ public partial class HlslAstWriter : HlslWriter
         _loopDepth++;
         _blockCounters.Push([]);
         var namedStructures = SaveNamedStructures();
+        bool enclosingRerolledBody = _inRerolledBody;
+        _inRerolledBody = true;
         try
         {
             List<HlslTreeNode[]> roots = [.. terms.Select(variable => variable.ToArray())];
@@ -6622,6 +6624,7 @@ public partial class HlslAstWriter : HlslWriter
         }
         finally
         {
+            _inRerolledBody = enclosingRerolledBody;
             RestoreNamedStructures(namedStructures);
             _blockCounters.Pop();
             _loopDepth--;
@@ -9103,6 +9106,15 @@ public partial class HlslAstWriter : HlslWriter
     // load named is ordered among the stores.
     private const int StatementBudget = 64;
 
+    // Writing a rerolled loop's body: its terms store nothing, so a later
+    // model's statement is measured whole as a D3D9 one is, against a longer
+    // budget: the body is one `+=` per variable, where a sample named for
+    // length is only one line more (`t0 += scene.Sample(s, float2(i, 0) *
+    // texel + uv) * w[i + 3].x;`).
+    private bool _inRerolledBody;
+
+    private const int RerolledBodyBudget = 80;
+
     // Write count, bumped to 2 for a single write of long text.
     private int WorthNaming(
         HlslTreeNode node,
@@ -9112,7 +9124,8 @@ public partial class HlslAstWriter : HlslWriter
     {
         int written = writes.GetValueOrDefault(node);
         return written == 1 && text.GetValueOrDefault(node) >= SingleWriteBudget
-            && (statementLength >= StatementBudget || !_registers.IsShaderModel3OrEarlier)
+            && (_inRerolledBody ? statementLength >= RerolledBodyBudget
+                : statementLength >= StatementBudget || !_registers.IsShaderModel3OrEarlier)
             ? 2
             : written;
     }

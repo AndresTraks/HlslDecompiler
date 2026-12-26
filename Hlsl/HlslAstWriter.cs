@@ -9454,6 +9454,24 @@ public partial class HlslAstWriter : HlslWriter
             }
         }
         int statementLength = measurement.Recording.Count == 0 ? 0 : measurement.Recording.Max(r => r.Text.Length);
+        // In an unrolled fork phase, equal reads in instance order, each as its text
+        // first writes them: the walk reaches the last instance's first, and its
+        // names came out ahead of the first instance's.
+        Dictionary<HlslTreeNode, (int Instance, int Written)> instanceOrder = null;
+        if (HasForkInstances())
+        {
+            instanceOrder = new Dictionary<HlslTreeNode, (int, int)>(ReferenceEqualityComparer.Instance);
+            for (int r = 0; r < measurement.Recording.Count; r++)
+            {
+                foreach (HlslTreeNode node in measurement.Recording[r].Nodes)
+                {
+                    if (!instanceOrder.ContainsKey(node))
+                    {
+                        instanceOrder[node] = (ComputedInForkInstance([node]) ?? int.MaxValue, r);
+                    }
+                }
+            }
+        }
         HlslTreeNode chosen = readers
             .Where(node => CostsAnInstruction(node)
                 && !roots.Contains(node)
@@ -9466,6 +9484,7 @@ public partial class HlslAstWriter : HlslWriter
             .Select(node => (Node: node, Read: WorthNaming(node, writes, text, statementLength)))
             .Where(node => node.Read > 1)
             .OrderByDescending(node => node.Read)
+            .ThenBy(node => instanceOrder?.GetValueOrDefault(node.Node, (int.MaxValue, int.MaxValue)) ?? default)
             .Select(node => node.Node)
             .FirstOrDefault();
         if (chosen == null)

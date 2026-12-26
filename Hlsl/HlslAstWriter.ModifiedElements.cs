@@ -175,6 +175,23 @@ public partial class HlslAstWriter
         }
     }
 
+    // A load of dword d made from one of the same row (a load's 16 bytes), its
+    // lane the dword's; null where the row has none.
+    private static HlslTreeNode LoadBeside(HlslTreeNode[] loads, int d)
+    {
+        if (loads.OfType<LoadStructuredNode>().FirstOrDefault(load => load.ElementByteOffset == d / 4 * 16
+                && load.Inputs[2] is RegisterInputNode) is not LoadStructuredNode sibling)
+        {
+            return null;
+        }
+        var resource = (RegisterInputNode)sibling.Inputs[2];
+        var lane = new RegisterComponentKey(resource.RegisterComponentKey.RegisterKey, d % 4);
+        HlslTreeNode laneResource = resource is IndexedResourceNode indexed
+            ? new IndexedResourceNode(lane, indexed.Index)
+            : new RegisterInputNode(lane);
+        return sibling.CloneReading([sibling.Address, sibling.ByteOffset, laneResource]);
+    }
+
     private ModifiedElement TryPlanModifiedElement(IList<IStatement> statements, List<HashSet<HlslTreeNode>> reads,
         RegisterKey key, RegisterInputNode destination, HlslTreeNode address, HlslTreeNode[] values,
         int firstStore, int lastStore,
@@ -211,6 +228,27 @@ public partial class HlslAstWriter
                     continue;
                 }
                 lanes[dword] = load;
+            }
+        }
+        // The element stored to, but for members it neither reads nor stores: fxc
+        // left out the copy of one the source kept (`a.size = b.size` of the one
+        // stored to). Read whole, it is stored back as it was, and fxc leaves the
+        // copy out again.
+        for (int e = 0; e < elements.Count; e++)
+        {
+            var element = elements[e];
+            if (element.Valid && element.Key.Equals(key)
+                && NodeGrouper.SameResourceIndex(element.Resource, destination)
+                && NodeGrouper.AreNodesEquivalent(element.Address, address)
+                && element.Loads.Any(load => load == null))
+            {
+                for (int d = 0; d < words; d++)
+                {
+                    if (element.Loads[d] == null && values[d] == null)
+                    {
+                        element.Loads[d] = LoadBeside(element.Loads, d);
+                    }
+                }
             }
         }
         string typeName = GetStructuredElementTypeName(_registers.FindStructuredBuffer(key));

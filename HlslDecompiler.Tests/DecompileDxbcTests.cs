@@ -851,6 +851,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "array_member_load_named_once")]
     [TestCase("cs_5_0", "struct_element_stored_at_another_index")]
     [TestCase("cs_5_0", "struct_element_updated_into_another_buffer")]
+    [TestCase("cs_5_0", "struct_element_member_left_as_it_was")]
     [TestCase("cs_5_0", "masked_thread_id_kept_unsigned")]
     [TestCase("cs_5_0", "bilateral_weight_read_by_name_in_loop")]
     [TestCase("cs_5_0", "msaa_resolve_unpacks_whole_samples")]

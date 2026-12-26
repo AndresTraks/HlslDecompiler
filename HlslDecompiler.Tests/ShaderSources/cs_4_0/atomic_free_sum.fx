@@ -18,6 +18,7 @@ void main(CS_IN i)
 	g0[i.sv_groupindex] = t0 ^ (t0 >> 16);
 	GroupMemoryBarrierWithGroupSync();
 	uint t1 = 0;
+	[loop]
 	for (uint t2 = 0; t2 < 8; t2++) {
 		uint t3 = g0[t2 + i.sv_groupindex & 63];
 		t1 += t3 & 255;

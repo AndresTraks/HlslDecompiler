@@ -5,6 +5,7 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 {
 	float t0 = 0;
 	float4 t1 = 0;
+	[loop]
 	for (int i = 0; i < 8; i++) {
 		float2 t2 = float2(steps[t0].z, t0 + 1);
 		if (t2.x >= 0) {

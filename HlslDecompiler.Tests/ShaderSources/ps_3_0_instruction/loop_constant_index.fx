@@ -17,6 +17,7 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 	r0.zw = 0;
 	r1 = 0;
 	r2.x = 0;
+	[loop]
 	for (int i0 = 0; i0 < 16; i0++) {
 		r3 = r2.x + float4(-0, -1, -2, -3);
 		r4 = r2.x + float4(-4, -5, -6, -7);

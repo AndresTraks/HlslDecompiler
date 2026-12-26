@@ -12,6 +12,7 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 	r0.zw = 0;
 	r1 = 0;
 	r2 = 0;
+	[loop]
 	for (int i0 = 0; i0 < 12; i0++) {
 		if (r2.x >= params.x) break;
 		r0.xy = r2.xx * params.zw + texcoord.xy;

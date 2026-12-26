@@ -30,6 +30,7 @@ VS_OUT main(VS_IN i)
 	r0.zw = 0;
 	r1.xyz = i.position.xyz;
 	r2.x = 0;
+	[loop]
 	for (int i0 = 0; i0 < 4; i0++) {
 		r2.xy = r2.xx + float2(1, 0.5);
 		r0.y = r2.y * 0.25;

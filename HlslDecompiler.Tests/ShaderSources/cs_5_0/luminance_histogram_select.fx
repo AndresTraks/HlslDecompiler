@@ -31,6 +31,7 @@ void main(CS_IN i)
 	InterlockedAdd(hist[i.sv_groupindex], g0[i.sv_groupindex]);
 	if (i.sv_groupindex == 0) {
 		float t1 = 0;
+		[loop]
 		for (uint t2 = 1; t2 < 256; t2++) {
 			t1 += (float)(g0[t2]) * (float)t2;
 		}

@@ -9,6 +9,7 @@ RWStructuredBuffer<float> outbuf : register(u0);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	float t0 = 0;
+	[loop]
 	for (int t1 = 0; t1 < 8; t1++) {
 		float t2;
 		switch (mode) {

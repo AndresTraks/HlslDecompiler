@@ -17,6 +17,7 @@ VS_OUT main(float4 position : POSITION)
 	float2 r2;
 	r0.xz = 0;
 	r1.y = position.y;
+	[loop]
 	for (int i0 = 0; i0 < 3; i0++) {
 		r2 = position.xz * waves[i0].xy;
 		r0.w = r2.y + r2.x;

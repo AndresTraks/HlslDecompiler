@@ -4,6 +4,7 @@ float4 main(float4 texcoord : TEXCOORD) : COLOR
 {
 	float t0 = 1 / (k.y - k.x);
 	float4 t1 = 0;
+	[loop]
 	for (int t2 = 0; t2 < 3; t2++) {
 		float4 t3 = sign(texcoord - t2) * smoothstep(0, 1, t0 * (t2 * texcoord - k.x)) + t1;
 		t1 = k.z >= fmod(t3.x, k.w) ? t3 : clamp(t3, -k, k);

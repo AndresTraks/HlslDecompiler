@@ -21,6 +21,7 @@ float4 main(PS_IN i) : SV_Target
 	float3 t0 = normalTex.Sample(s, i.texcoord);
 	float3 t1 = normalize(2 * t0 - 1);
 	float t2 = 0;
+	[loop]
 	for (int t3 = 0; t3 < 16; t3++) {
 		float3 t4 = (dot(kernel[t3].xyz, t1) < 0 ? -kernel[t3].xyz : kernel[t3].xyz) * radius + i.texcoord1;
 		float t5 = mul(proj, float4(t4, 1)).w;

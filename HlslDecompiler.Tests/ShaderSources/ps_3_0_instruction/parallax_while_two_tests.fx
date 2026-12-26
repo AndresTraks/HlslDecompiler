@@ -29,6 +29,7 @@ float4 main(PS_IN i) : COLOR
 	r0.w = 1;
 	r3.x = r1.x;
 	r1.y = 0;
+	[loop]
 	for (int i0 = 0; i0 < 255; i0++) {
 		r1.z = r1.y + -steps.x;
 		r1.w = -r0.w + r3.x;

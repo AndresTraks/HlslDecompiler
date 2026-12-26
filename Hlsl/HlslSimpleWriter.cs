@@ -2094,7 +2094,9 @@ public class HlslSimpleWriter : HlslWriter
                 _loopVariableIndex++;
                 // A uniform count in a branch too: fxc otherwise unrolls it, and an int
                 // bound to its i# register alone fails (X4509).
-                if (WritesFlowAttributes || (intRegister == null && (LoopSamplesWithGradients(instruction) || _openIfs > 0)))
+                // A count a defi sets fxc may unroll, where the original kept the loop.
+                if (WritesFlowAttributes || intRegister != null
+                    || LoopSamplesWithGradients(instruction) || _openIfs > 0)
                 {
                     WriteLine("[loop]");
                 }
@@ -2197,7 +2199,7 @@ public class HlslSimpleWriter : HlslWriter
                     ? loopRegister[0]
                     : _registers.GetRegisterName(
                         new D3D9RegisterKey(RegisterType.ConstInt, repRegisterNumber));
-                if (WritesFlowAttributes || (loopRegister == null && LoopSamplesWithGradients(instruction)))
+                if (WritesFlowAttributes || loopRegister != null || LoopSamplesWithGradients(instruction))
                 {
                     WriteLine("[loop]");
                 }

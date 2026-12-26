@@ -24,6 +24,7 @@ HS_CONST constants(InputPatch<HS_IN, 4> patch)
 	HS_CONST o;
 
 	float t0 = 0;
+	[loop]
 	for (int t1 = 0; t1 < 4; t1++) {
 		t0 += length(patch[t1].pos);
 	}

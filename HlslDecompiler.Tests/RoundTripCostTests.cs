@@ -84,22 +84,6 @@ public class RoundTripCostTests
             + "uaddc's comes back as a comparison, sum < a ? 1 : 0, which fxc "
             + "compiles as an ult and an and beside the iadd, where the original "
             + "had the one uaddc. The sums and their values are the same."),
-        ["ps_3_0/loop_counter_reuse"] = (53,
-            "A loop over smoothstep, sign, fmod and clamp, and fxc unrolls it three "
-            + "times over: the decompiled source marks a loop [loop] only where fxc "
-            + "would otherwise refuse it, and this one it can count. Marked, it "
-            + "recompiles to the original's 26. What the source says is `fmod` - the "
-            + "fold reads its quotient through the loop-invariant temp the "
-            + "reciprocal was hoisted into - and ps_3_0 has no instruction for that, "
-            + "so fxc writes the reciprocal, the fraction and the sign selection out "
-            + "again inside each unrolled copy, sharing only the reciprocal across "
-            + "the three. The original spelled it the same way once, in a loop body "
-            + "fxc left alone. It computes the right answer now, which it did not "
-            + "when this entry was written."),
-        ["vs_3_0/loop_repeat_count"] = (8,
-            "fxc unrolls the eight iteration loop the decompiled source spells out, "
-            + "which is unmarked because fxc can count it; marked [loop] it "
-            + "recompiles to the original's 5."),
         ["vs_3_0/vertex_texture"] = (8,
             "The original adds to one component with a swizzle over a def'd constant, "
             + "`mad r0, r0.x, c4.yxyy, v0`. The decompiled float4 construction says the "

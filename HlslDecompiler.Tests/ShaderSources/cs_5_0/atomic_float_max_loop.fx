@@ -6,6 +6,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	float t0 = v[sv_dispatchthreadid.x];
 	uint t1 = m[0];
+	[loop]
 	for (int t2 = 0; t2 < 16; t2++) {
 		if (asfloat(t1) >= t0) {
 			break;

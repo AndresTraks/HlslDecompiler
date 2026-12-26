@@ -171,6 +171,7 @@ public class SelfUpdatingBranchJoinTests
             {
             	float4 t0 = 0;
             	float4 t1 = float4(4, 5, 6, 7) * i.texcoord;
+            	[loop]
             	for (int i_ = 0; i_ < 3; i_++) {
             		t0 += t1;
             		if (i.texcoord1.x > 0) {

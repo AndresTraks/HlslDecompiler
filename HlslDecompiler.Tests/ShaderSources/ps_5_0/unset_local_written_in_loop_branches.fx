@@ -6,6 +6,7 @@ RWBuffer<float> u : register(u1);
 float main() : SV_Target
 {
 	float t0 = 0;
+	[loop]
 	for (uint t1 = 0; t1 < 4; t1++) {
 		float t2;
 		bool t3 = t1 == c;

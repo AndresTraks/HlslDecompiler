@@ -10,6 +10,7 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 	float4 r2;
 	r0 = 0;
 	r1.x = 0;
+	[loop]
 	for (int i0 = 0; i0 < 4; i0++) {
 		r1.yz = r1.xx * k.xy + texcoord.xy;
 		r2 = tex2D(s0, r1.yz);

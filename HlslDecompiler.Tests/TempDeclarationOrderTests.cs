@@ -183,6 +183,7 @@ public class TempDeclarationOrderTests
                 	float3 t4 = lerp(i.position.xyz, float3(t2, t3, 0), t0);
                 	float t5 = 0;
                 	o.position.xyz = float3(t2 * t0 + i.position.x, t3 * t0 + i.position.y, 0);
+                	[loop]
                 	for (int i_ = 0; i_ < 9; i_++) {
                 		t5--;
                 	}

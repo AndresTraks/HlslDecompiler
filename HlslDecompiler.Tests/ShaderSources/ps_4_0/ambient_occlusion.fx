@@ -20,6 +20,7 @@ float4 main(PS_IN i) : SV_Target
 	float3 t2 = normalMap.Sample(samp, i.texcoord).xyz;
 	float3 t3 = 2 * t2 - 1;
 	float t4 = 0;
+	[loop]
 	for (int t5 = 0; t5 < 12; t5++) {
 		float t6 = (float)sign(dot(kernel[t5].xyz, t3));
 		float3 t7 = t6 * kernel[t5].xyz * occlusion.x + t1;

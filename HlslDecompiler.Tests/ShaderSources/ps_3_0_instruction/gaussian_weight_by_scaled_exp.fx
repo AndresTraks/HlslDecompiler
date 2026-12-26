@@ -14,6 +14,7 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 	r1 = 0;
 	r2.x = 0;
 	r2.y = -taps.x;
+	[loop]
 	for (int i0 = 0; i0 < 255; i0++) {
 		if (taps.x < r2.y) break;
 		r2.z = r2.y * -r2.y;

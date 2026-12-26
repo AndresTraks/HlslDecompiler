@@ -7,6 +7,7 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
 	float2 t0 = texcoord;
 	float t1 = 0;
+	[loop]
 	for (int t2 = 0; t2 < 16; t2++) {
 		float t3 = heights.SampleLevel(samp, t0, 0).x;
 		t1 += t3 * limits.x;

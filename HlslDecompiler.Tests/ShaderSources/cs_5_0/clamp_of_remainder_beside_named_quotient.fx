@@ -19,6 +19,7 @@ void main(CS_IN i)
 {
 	int2 t0 = (i.sv_groupid.xy * 16) - 1;
 	int2 t1 = size - 1;
+	[loop]
 	for (uint t2 = i.sv_groupthreadid.x; t2 < 324; t2 += 64) {
 		int t3 = t2 / 18;
 		g0[t3][t2 % 18] = src.Load(int3(clamp(t0 + int2(t2 % 18, t3), 0, t1), 0));

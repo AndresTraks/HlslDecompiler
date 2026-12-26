@@ -7,6 +7,7 @@ float4 main(float4 texcoord : TEXCOORD) : SV_Target
 	int t1 = t0 * 8388608 + (asint(texcoord.x) & 8388607);
 	float t2 = scale[(uint)texcoord.y & 3];
 	uint t3 = 0;
+	[loop]
 	for (uint t4 = 0; t4 < 4; t4++) {
 		t3 = ((packed.x >> (t4 * 8)) & 255) > 128 ? t3 + 1 : t3;
 	}

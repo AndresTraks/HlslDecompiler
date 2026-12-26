@@ -16,6 +16,7 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	int t0 = 0;
+	[loop]
 	for (int t1 = 0; t1 < 4; t1++) {
 		t0 = cascadeSplit[t1] < i.texcoord1 ? t1 + 1 : t0;
 	}

@@ -22,6 +22,7 @@ VS_OUT main(VS_IN i)
 
 	float t0 = (i.texcoord.x + 0.5) / texWidth;
 	float3 t1 = i.position.xyz;
+	[loop]
 	for (int i_ = 0; i_ < 4; i_++) {
 		float3 t2 = tex2Dlod(morphTex, float4(t0, 0.25 * ((float)i_ + 0.5), 0, 0)).xyz;
 		t1 += t2 * weights[i_];

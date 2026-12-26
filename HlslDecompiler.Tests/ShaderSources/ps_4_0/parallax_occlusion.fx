@@ -20,6 +20,7 @@ float4 main(PS_IN i) : SV_Target
 	float t4 = heightMap.SampleGrad(samp, i.texcoord, t1, t2).x;
 	float t5 = 1;
 	float2 t6 = i.texcoord;
+	[loop]
 	for (int t7 = 0; t7 < 16; t7++) {
 		if (t4 >= t5) {
 			break;

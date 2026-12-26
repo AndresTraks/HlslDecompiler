@@ -20,6 +20,7 @@ float4 main() : SV_Target
 			break;
 	}
 	float t2 = t1.x;
+	[loop]
 	for (uint t3 = 0; t3 < 3; t3++) {
 		t2 += 0.0009765625 * scale;
 	}

@@ -3298,6 +3298,7 @@ public partial class HlslAstWriter : HlslWriter
     private void WriteLoopStatement(LoopStatement loop)
     {
         if (WritesFlowAttributes || loop.HasLoopAttribute || NeedsLoopAttribute(loop)
+            || HasConstantCount(loop)
             || (_branchDepth > 0 && IsCountedByUniform(loop)))
         {
             WriteLine("[loop]");
@@ -3665,6 +3666,22 @@ public partial class HlslAstWriter : HlslWriter
             roots.AddRange(statement.HeldNodes);
         });
         return Reachable(roots.Where(r => r != null)).Any(IsGradientOperation);
+    }
+
+    /// <summary>
+    /// A loop whose count is known at compile time, which fxc may unroll where the
+    /// original kept the loop: a rep or loop a defi sets, or a counter compared
+    /// with a literal. A while loop's rep of 255 it never unrolls.
+    /// </summary>
+    private static bool HasConstantCount(LoopStatement loop)
+    {
+        if (loop.RepeatCount is uint count)
+        {
+            return count != WhileRepeatCount;
+        }
+        return loop.IsCountedLoop
+            && loop.ContinueCondition is ComparisonNode comparison
+            && (comparison.Left is ConstantNode || comparison.Right is ConstantNode);
     }
 
     /// <summary>

@@ -19,8 +19,10 @@ void main(CS_IN i)
 	g0[i.sv_groupthreadid.y][i.sv_groupthreadid.x] = (float4)i.sv_dispatchthreadid.xyxy;
 	GroupMemoryBarrierWithGroupSync();
 	float3 t0 = 0;
+	[loop]
 	for (int t1 = 0; t1 < 3; t1++) {
 		uint t2 = t1 + i.sv_groupthreadid.y;
+		[loop]
 		for (int t3 = 0; t3 < 3; t3++) {
 			float3 t4 = g0[t2][t3 + i.sv_groupthreadid.x].xyz;
 			t0 += t4;

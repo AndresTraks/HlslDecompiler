@@ -10,6 +10,7 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 	float4 r2;
 	r0 = 0;
 	r1 = texcoord.xy;
+	[loop]
 	for (int i0 = 0; i0 < 8; i0++) {
 		r2 = r1.xyxx * float4(1, 1, 0, 0);
 		r2 = tex2Dlod(source, r2);

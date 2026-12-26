@@ -20,7 +20,6 @@ reordered cs_5_0/old_value_beside_new
 reworded ps_3_0/if_else_in_loop
 reworded ps_3_0/if_nested
 reworded ps_3_0/if_reassign
-reworded ps_3_0/loop_counter_reuse
 reworded ps_3_0/point_lights
 reworded ps_3_0/temp_assignment
 reworded ps_3_0/tex1d
@@ -28,7 +27,6 @@ reworded ps_4_0/bool_lanes_to_float
 reworded ps_4_0/branch_flag
 reworded ps_4_0/dxbc_continue
 reworded ps_4_0/half_packing
-reworded ps_4_0/index_and_scale
 reworded ps_4_0/loop_reused_register
 reworded ps_4_0/shadow_pcf
 reworded ps_4_1/cascade_shadow
@@ -42,7 +40,6 @@ reworded ps_5_0/parallax_steps
 reworded ps_5_0/typed_view_load
 reworded ps_5_0/taa_neighbourhood_clamp
 reworded ps_5_0/edge_select_compare
-reworded vs_3_0/loop_repeat_count
 reworded hs_5_0/fork_factor_select
 reworded cs_5_0/table_read_past_split
 reworded cs_5_0/one_sided_value_read_in_else

@@ -12,6 +12,7 @@ struct VS_IN
 float4 main(VS_IN i) : SV_Position
 {
 	float3 t0 = 0;
+	[loop]
 	for (int t1 = 0; t1 < 3; t1++) {
 		uint t2 = i.blendindices[t1];
 		t0 += mul(float3x4(bones.Load(3 * t2), bones.Load(3 * t2 + 1), bones.Load(3 * t2 + 2)), i.position) * i.blendweight[t1];

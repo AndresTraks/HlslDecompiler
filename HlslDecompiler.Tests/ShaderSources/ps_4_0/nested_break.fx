@@ -6,8 +6,10 @@ Texture2D field;
 float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
 	float3 t0 = 0;
+	[loop]
 	for (int t1 = 0; t1 < 4; t1++) {
 		float t2 = (float)t1;
+		[loop]
 		for (int t3 = 0; t3 < 4; t3++) {
 			float2 t4 = float2((float)t3, t2) * search.zw + texcoord;
 			float t5 = field.SampleLevel(samp, t4, 0).x;

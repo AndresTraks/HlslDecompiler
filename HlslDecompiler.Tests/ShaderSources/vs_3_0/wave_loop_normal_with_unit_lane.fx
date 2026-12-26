@@ -14,6 +14,7 @@ VS_OUT main(float4 position : POSITION)
 
 	float t0 = position.y;
 	float2 t1 = 0;
+	[loop]
 	for (int i = 0; i < 3; i++) {
 		float t2 = dot(position.xz, waves[i].xy) * waves[i].z + time;
 		float t3 = cos(t2) * waves[i].w * waves[i].z;

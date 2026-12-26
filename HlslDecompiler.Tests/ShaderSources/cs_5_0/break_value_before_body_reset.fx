@@ -6,6 +6,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	float t0 = 0;
 	float4 t1 = 0;
+	[loop]
 	for (int t2 = 0; t2 < 64; t2++) {
 		float t3 = sdf.Load(int2((int)t0, 0));
 		if (t3 < 0.5) {

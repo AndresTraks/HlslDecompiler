@@ -15,6 +15,7 @@ float4 main(PS_IN i) : SV_Target
 	float3 t1 = 0;
 	float3 t2 = i.texcoord[0];
 	float t3 = 0;
+	[loop]
 	for (int t4 = 0; t4 < 32; t4++) {
 		float t5 = volume.SampleLevel(samp, t2, 0).x;
 		float t6 = t5 * march.y;

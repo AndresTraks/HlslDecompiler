@@ -6,6 +6,7 @@ cbuffer C : register(b0)
 float4 main(float4 texcoord : TEXCOORD) : SV_Target
 {
 	float4 t0 = texcoord;
+	[loop]
 	for (int t1 = 0; t1 < 6; t1++) {
 		t0 = 1.5 * t0 - lim;
 		if (lim.y < t0.x) {

@@ -8,6 +8,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	float t0 = 22.5;
 	int t1 = 0;
+	[loop]
 	for (uint t2 = 1; t2 < 6; t2++) {
 		float t3 = heights.Load(int3(t2 + sv_dispatchthreadid.x, sv_dispatchthreadid.y, 0)) - bias;
 		float t4 = abs(t3);

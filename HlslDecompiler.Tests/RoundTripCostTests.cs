@@ -200,6 +200,10 @@ public class RoundTripCostTests
             + "the depth, and 1 where the divisor is 0 - a reciprocal, a mul, a "
             + "square to test for zero and a cmp after the two dp3s - and texdp3tex "
             + "is a dp3 and a mov of the zero its texld reads as v."),
+        ["ps_1_3/ramp_read_by_mask"] = (8,
+            "Four instructions. texreg2ar's (a, r) is two movs before its texld, as in "
+            + "ps_1_2/register_lookups, the _d2 on the sum is a mul of its own, and the "
+            + "colour is moved into oC0 whole once its halves are written apart."),
         ["ps_1_4/bump_offset"] = (9,
             "Eight instructions, and the one more is bem: the bump matrix applied "
             + "to a texel's red and green and added to a coordinate is one "

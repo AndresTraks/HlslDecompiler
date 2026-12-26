@@ -136,6 +136,17 @@ public class D3D9Machine
 
     private void LoadConstants()
     {
+        // A hand assembled shader has no table; its decompilation declares each
+        // constant it reads by register, `float4 c0`, so each is given that name's
+        // value. A def sets its own when it runs.
+        if (!ReadConstantTable().Any())
+        {
+            for (int register = 0; register < _const.Length; register++)
+            {
+                string name = $"c{register}[0]";
+                Array.Copy(TypedValue(ParameterType.Float, name, Named(name)), _const[register], 4);
+            }
+        }
         foreach (D3D9ConstantDeclaration declaration in ReadConstantTable())
         {
             for (int i = 0; i < declaration.RegisterCount; i++)

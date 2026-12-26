@@ -214,6 +214,7 @@ public class DecompileTests
     [TestCase("ps_1_3", "view_reflection")]
     [TestCase("ps_1_3", "depth_lookup")]
     [TestCase("ps_1_4", "bump_offset")]
+    [TestCase("ps_1_3", "ramp_read_by_mask")]
     [TestCase("ps_3_0", "float_modulo")]
     [TestCase("ps_3_0", "float_modulo_negate")]
     [TestCase("ps_3_0", "duplicated_component")]

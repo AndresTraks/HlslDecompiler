@@ -1104,6 +1104,23 @@ public class InstructionParser
             (short)number, 1, new ShaderTypeInfo(ParameterClass.Object, type, 1, 1, 1, null)));
     }
 
+    /// <summary>
+    /// Declares a float constant the constant table did not (a hand assembled
+    /// shader has none), named for its register, `float4 c0`: read with no def
+    /// setting it, it can only be a uniform.
+    /// </summary>
+    private bool DeclareUnnamedConstant(RegisterComponentKey registerComponent)
+    {
+        if (registerComponent.RegisterKey is not D3D9RegisterKey { Type: RegisterType.Const } key
+            || _registerState.FindConstant(key) != null)
+        {
+            return false;
+        }
+        DeclareConstant(new D3D9ConstantDeclaration($"c{key.Number}", RegisterSet.Float4,
+            (short)key.Number, 1, new ShaderTypeInfo(ParameterClass.Vector, ParameterType.Float, 1, 4, 1, null)));
+        return ActiveOutputs.ContainsKey(registerComponent);
+    }
+
     private void DeclareConstant(D3D9ConstantDeclaration constant)
     {
         _registerState.DeclareConstant(constant);
@@ -2529,7 +2546,12 @@ public class InstructionParser
             // value there is stale.
             return new DoubleBitsNode(pairedDouble, 1);
         }
-        if (!ActiveOutputs.TryGetValue(registerComponent, out HlslTreeNode output))
+        if (!ActiveOutputs.TryGetValue(registerComponent, out HlslTreeNode output)
+            && DeclareUnnamedConstant(registerComponent))
+        {
+            output = ActiveOutputs[registerComponent];
+        }
+        if (output == null)
         {
             return UnwrittenTemp(registerComponent)
                 ?? throw new InvalidOperationException($"No value for {registerComponent}");

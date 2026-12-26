@@ -3541,9 +3541,9 @@ public sealed class NodeCompiler
                     string value1 = CompileOperand(components.Select(g => g.Inputs[0]));
                     string value2 = CompileOperand(components.Select(g => g.Inputs[1]));
                     // `x > 0 ? 1 : 0`, as written, not `(0 < x) ? 1 : 0`: the value first.
-                    if (operation is SignLessOperation && components.All(g => g.Inputs[0] is ConstantNode))
+                    if (components.All(g => g.Inputs[0] is ConstantNode))
                     {
-                        return $"{value2} > {value1} ? 1 : 0";
+                        return $"{value2} {(operation is SignLessOperation ? ">" : "<=")} {value1} ? 1 : 0";
                     }
                     return $"({value1} {comparison} {value2}) ? 1 : 0";
                 }

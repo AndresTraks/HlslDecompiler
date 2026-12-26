@@ -235,6 +235,10 @@ public class TemplateMatcher
                 new ClampTemplate(),
                 new IntegerVectorComponentTemplate()),
 
+            // After the intrinsics, which read `slt -frc, frc` as part of a truncation.
+            NodeStage("Sign tests",
+                new SetComparisonSignTemplate()),
+
             // Last: these claim components across values (see DotProduct2Template).
             GroupStage("Vector idioms",
                 new DotProduct2Template(this),

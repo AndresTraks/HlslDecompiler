@@ -5571,7 +5571,7 @@ public partial class HlslAstWriter : HlslWriter
                 {
                     continue;
                 }
-                if ((node is AddOperation or SubtractOperation && !inChain ? TryUnrolledSum(node)
+                if ((node is AddOperation or SubtractOperation && !inChain ? TryUnrolledSum(node) ?? TryFlaggedSum(node)
                     : node is CompareOperation ? TryGuardedSum(node) : null) is UnrolledSum sum)
                 {
                     sums.Add((sum, depth));
@@ -5897,6 +5897,118 @@ public partial class HlslAstWriter : HlslWriter
 
     // A skip condition's value with the bound uniform set, or null where it reads
     // anything this does not compute.
+    /// <summary>
+    /// TryGuardedSum's loop where there is no select: vs_2_0 unrolls `for (int i
+    /// = 0; i &lt; count; i++) c += term` to the array's length, each term times a
+    /// flag that is 1 while the counter it carries in float lanes, `slt` by `slt`,
+    /// is under the bound, and 0 after. Each flag is evaluated for whole bounds,
+    /// and must be 1 for iteration k exactly when k &lt; bound.
+    /// </summary>
+    private UnrolledSum TryFlaggedSum(HlslTreeNode top)
+    {
+        var chain = new List<HlslTreeNode>();
+        var products = new List<HlslTreeNode>();
+        var stack = new Stack<HlslTreeNode>();
+        stack.Push(top);
+        while (stack.Count != 0)
+        {
+            HlslTreeNode node = stack.Pop();
+            if (node is AddOperation && (ReferenceEquals(node, top) || node.Outputs.Count == 1))
+            {
+                chain.Add(node);
+                stack.Push(node.Inputs[1]);
+                stack.Push(node.Inputs[0]);
+            }
+            else
+            {
+                products.Add(node);
+            }
+        }
+        if (products.Count < RerollMinimumCount)
+        {
+            return null;
+        }
+        // Each a product of the flag, which reads only the bound and constants, and the term.
+        var bounds = new List<RegisterComponentKey>();
+        bool IsFlag(HlslTreeNode factor)
+        {
+            var leaves = Reachable([factor]).Where(n => n.Inputs.Count == 0).ToList();
+            if (!leaves.All(leaf => leaf is ConstantNode
+                || leaf is RegisterInputNode { RegisterComponentKey.RegisterKey: D3D9RegisterKey { Type: RegisterType.Const } }))
+            {
+                return false;
+            }
+            foreach (RegisterInputNode read in leaves.OfType<RegisterInputNode>())
+            {
+                if (!bounds.Contains(read.RegisterComponentKey))
+                {
+                    bounds.Add(read.RegisterComponentKey);
+                }
+            }
+            return leaves.OfType<RegisterInputNode>().Any();
+        }
+        var terms = new List<HlslTreeNode>();
+        var flags = new List<HlslTreeNode>();
+        foreach (HlslTreeNode product in products)
+        {
+            if (product is not MultiplyOperation multiply)
+            {
+                return null;
+            }
+            int flag = IsFlag(multiply.Factor1) ? 0 : IsFlag(multiply.Factor2) ? 1 : -1;
+            if (flag < 0 || bounds.Count != 1)
+            {
+                return null;
+            }
+            flags.Add(multiply.Inputs[flag]);
+            terms.Add(multiply.Inputs[1 - flag]);
+            chain.Add(multiply);
+        }
+        // In counter order: the flag that holds for the fewest bounds last.
+        int Holds(HlslTreeNode flag)
+        {
+            int count = 0;
+            for (int bound = 0; bound <= terms.Count; bound++)
+            {
+                if (Evaluate(flag, bounds[0], bound, new(ReferenceEqualityComparer.Instance)) is not float value)
+                {
+                    return -1;
+                }
+                count += value != 0 ? 1 : 0;
+            }
+            return count;
+        }
+        int[] holds = [.. flags.Select(Holds)];
+        if (holds.Any(h => h < 0))
+        {
+            return null;
+        }
+        int[] order = [.. Enumerable.Range(0, terms.Count).OrderByDescending(k => holds[k])];
+        terms = [.. order.Select(k => terms[k])];
+        flags = [.. order.Select(k => flags[k])];
+        for (int bound = -1; bound <= terms.Count + 1; bound++)
+        {
+            var values = new Dictionary<HlslTreeNode, float?>(ReferenceEqualityComparer.Instance);
+            for (int k = 0; k < terms.Count; k++)
+            {
+                if (Evaluate(flags[k], bounds[0], bound, values) is not float flag
+                    || flag != (k < bound ? 1 : 0))
+                {
+                    return null;
+                }
+            }
+        }
+        if (!terms.Skip(1).All(term => MatchIteration(terms[0], term, []))
+            || PairLeaves(terms) is not var (leaves, varying)
+            || !ReadsAnArrayInTurn(terms[0], leaves, varying))
+        {
+            return null;
+        }
+        RegisterInputNode boundRead = Reachable(flags).OfType<RegisterInputNode>()
+            .First(read => read.RegisterComponentKey.Equals(bounds[0]));
+        return new UnrolledSum(top, chain, terms, leaves, varying, []) { Bound = boundRead };
+    }
+
     private static float? Evaluate(HlslTreeNode node, RegisterComponentKey bound, float value,
         Dictionary<HlslTreeNode, float?> values)
     {
@@ -5918,6 +6030,23 @@ public partial class HlslAstWriter : HlslWriter
             MinimumOperation => Input(0) is float a && Input(1) is float b ? Math.Min(a, b) : null,
             MaximumOperation => Input(0) is float a && Input(1) is float b ? Math.Max(a, b) : null,
             CompareOperation => Input(0) is float c ? (c >= 0 ? Input(1) : Input(2)) : null,
+            SignLessOperation => Input(0) is float a && Input(1) is float b ? (a < b ? 1 : 0) : null,
+            SignGreaterOrEqualOperation => Input(0) is float a && Input(1) is float b ? (a >= b ? 1 : 0) : null,
+            LinearInterpolateOperation => Input(0) is float s && Input(1) is float to && Input(2) is float from
+                ? from + s * (to - from) : null,
+            MoveConditionalOperation { Condition: ComparisonNode { IsInteger: false } test }
+                => Evaluate(test.Left, bound, value, values) is float l && Evaluate(test.Right, bound, value, values) is float r
+                    && test.Comparison switch
+                    {
+                        IfComparison.LT => l < r,
+                        IfComparison.GE => l >= r,
+                        IfComparison.GT => l > r,
+                        IfComparison.LE => l <= r,
+                        IfComparison.EQ => l == r,
+                        IfComparison.NE => l != r,
+                        _ => (bool?)null,
+                    } is bool taken
+                    ? (taken ? Input(1) : Input(2)) : null,
             _ => null,
         };
         values[node] = result;

@@ -275,6 +275,7 @@ public class DecompileTests
     [TestCase("ps_3_0", "component_weighted_taps")]
     [TestCase("ps_3_0", "grid_weighted_taps_row_major")]
     [TestCase("ps_3_0", "weighted_taps_counted_backward")]
+    [TestCase("ps_3_0", "packed_weights_read_in_turn")]
     [TestCase("vs_2_0", "wave_gradient_accumulated_whole")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {

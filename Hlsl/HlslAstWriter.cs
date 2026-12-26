@@ -5738,6 +5738,10 @@ public partial class HlslAstWriter : HlslWriter
             {
                 readsAnArray = true;
             }
+            else if (IsPackedComponentPerIteration(keys))
+            {
+                readsAnArray = true;
+            }
             else if (!IsComponentPerIteration(keys)
                 && !IsColorIndexPerIteration(keys, [.. leaves.Select(l => l[p].Leaf)]))
             {
@@ -6004,6 +6008,50 @@ public partial class HlslAstWriter : HlslWriter
     }
 
     // `w[i]`: one register's components in turn.
+    /// <summary>
+    /// A float4 array read a component at a time from its start, on into its
+    /// next elements: weights packed four to a register, `weights[i / 4][i % 4]`.
+    /// </summary>
+    private bool IsPackedComponentPerIteration(RegisterComponentKey[] keys)
+    {
+        if (keys.Length <= 4
+            || ConstantArrayElement(keys[0]) is not var (declaration, _, _)
+            || declaration.TypeInfo is not { Rows: 1, Columns: 4 }
+            || declaration.RegistersPerElement != 1
+            || declaration.TypeInfo.NumElements * 4 < keys.Length)
+        {
+            return false;
+        }
+        for (int k = 0; k < keys.Length; k++)
+        {
+            if (ConstantArrayElement(keys[k]) is not var (other, element, _)
+                || !ReferenceEquals(other, declaration)
+                || element != k / 4
+                || keys[k].ComponentIndex != k % 4)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // `weights[i / 4][i % 4]`: the element's lanes, one index, picked from.
+    private static VectorComponentNode PackedComponent(RegisterKey array, LoopCounterNode counter)
+    {
+        var element = new DivisionOperation(counter, new ConstantNode(4)) { IsSigned = true };
+        return new VectorComponentNode(new GroupNode([.. Enumerable.Range(0, 4).Select(c =>
+                new RelativeAddressNode(new RegisterComponentKey(array, c), element) { IndexCountsElements = true })]),
+            new ModuloOperation(counter, new ConstantNode(4)) { IsSigned = true });
+    }
+
+    private bool IsOneFloat4Array(RegisterComponentKey a, RegisterComponentKey b)
+    {
+        return ConstantArrayElement(a) is var (declaration, _, _)
+            && declaration.TypeInfo is { Rows: 1, Columns: 4, NumElements: > 1 }
+            && ConstantArrayElement(b) is var (other, _, _)
+            && ReferenceEquals(declaration, other);
+    }
+
     private static bool IsComponentPerIteration(RegisterComponentKey[] keys)
     {
         for (int k = 0; k < keys.Length; k++)
@@ -6024,7 +6072,7 @@ public partial class HlslAstWriter : HlslWriter
     /// The first pairs with itself in the second's walk, so a value all iterations
     /// share is one leaf for each.
     /// </summary>
-    private static (List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> Leaves, List<int> Varying)? PairLeaves(
+    private (List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> Leaves, List<int> Varying)? PairLeaves(
         List<HlslTreeNode> members, bool signed = false)
     {
         var leaves = new List<List<(HlslTreeNode First, HlslTreeNode Leaf)>>();
@@ -6062,7 +6110,7 @@ public partial class HlslAstWriter : HlslWriter
     /// the first's order; a commutative operation may have its operands swapped
     /// (fxc picks an order per instruction).
     /// </summary>
-    private static bool MatchIteration(HlslTreeNode a, HlslTreeNode b, List<(HlslTreeNode, HlslTreeNode)> leaves,
+    private bool MatchIteration(HlslTreeNode a, HlslTreeNode b, List<(HlslTreeNode, HlslTreeNode)> leaves,
         Negations negations = null)
     {
         if (ReferenceEquals(a, b))
@@ -6085,11 +6133,13 @@ public partial class HlslAstWriter : HlslWriter
         }
         if (a is RegisterInputNode ra && b is RegisterInputNode rb)
         {
-            // Elements of a constant array, or components of one register.
+            // Elements of a constant array, or components of one register, or
+            // both of a float4 array packed a component to an iteration.
             if (!(ra.RegisterComponentKey.ComponentIndex == rb.RegisterComponentKey.ComponentIndex
                     && IsConstantRegister(ra.RegisterComponentKey)
                     && IsConstantRegister(rb.RegisterComponentKey))
-                && !ra.RegisterComponentKey.RegisterKey.Equals(rb.RegisterComponentKey.RegisterKey))
+                && !ra.RegisterComponentKey.RegisterKey.Equals(rb.RegisterComponentKey.RegisterKey)
+                && !IsOneFloat4Array(ra.RegisterComponentKey, rb.RegisterComponentKey))
             {
                 return false;
             }
@@ -6905,6 +6955,8 @@ public partial class HlslAstWriter : HlslWriter
                     ? new VectorComponentNode(new GroupNode([.. lane.Leaves.Select(l => l[p].Leaf)]), counter)
                     : IsComponentPerIteration(keys)
                     ? new VectorComponentNode(new GroupNode(ComponentsInTurn(lane.Leaves.Select(l => l[p].Leaf))), counter)
+                    : IsPackedComponentPerIteration(keys)
+                    ? PackedComponent(keys[0].RegisterKey, counter)
                     // A ConstantBuffer<T> array's element is a buffer: `lights[i].color`.
                     : BufferArrayElement(leaf.RegisterComponentKey) != null
                     ? new IndexedResourceNode(leaf.RegisterComponentKey, counter)

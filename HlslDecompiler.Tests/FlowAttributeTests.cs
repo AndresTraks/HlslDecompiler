@@ -19,6 +19,11 @@ public class FlowAttributeTests
 {
     private static readonly Dictionary<string, (string Writer, string Reason)[]> KnownDifferences = new()
     {
+        ["ps_3_0/lights_skipped_up_to_a_uniform_count"] = [("instruction",
+            "One if more: the instruction writer writes the rep as a for over count "
+            + "and the break_ge opening it as an if around a break, which fxc "
+            + "compiles as written. The AST writer joins the break to the loop as "
+            + "its while condition, one break_ge again.")],
         ["ps_4_0/conditional_return"] = [("ast",
             "One if more, which is one early return spelled the other way: the "
             + "original moves its colour into the output and then returns with "

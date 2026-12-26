@@ -3322,6 +3322,18 @@ public partial class HlslAstWriter : HlslWriter
             WriteLine($"while ({CompileExitCondition(whileCondition)}) {{");
             body = [.. loop.Body.Where(statement => !whileExitTest.Contains(statement))];
         }
+        // A rep by a uniform count whose body opens with `break` once a counter of
+        // its own reaches that count: `while (t0 < count)`, from which fxc makes
+        // the rep by the count's i# again and one break_ge. Its own counter in the
+        // header, the break is an if of its own, and joined to it a rep of 255.
+        else if (loop.RepeatCountNode is not (null or ConstantNode) && !loop.HasLoopCounter && !loop.ReadsCounter
+            && TryGetExitTest(loop, out HlslTreeNode boundedCondition, out IStatement[] boundedExitTest)
+            && boundedCondition is ComparisonNode { Comparison: IfComparison.LT } bounded
+            && _compiler.Compile(Reduce(bounded.Right)) == _compiler.Compile(Reduce(loop.RepeatCountNode)))
+        {
+            WriteLine($"while ({CompileExitCondition(boundedCondition)}) {{");
+            body = [.. loop.Body.Where(statement => !boundedExitTest.Contains(statement))];
+        }
         else if (loop.RepeatCount is uint || loop.RepeatCountNode != null)
         {
             string variableName = GetLoopVariableName(_loopDepth);

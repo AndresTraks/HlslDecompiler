@@ -22,6 +22,13 @@ public class ReflectionEquivalenceTests
     // A listed writer that starts declaring the same fails, so its entry gets removed.
     private static readonly Dictionary<string, (string Writer, string Reason)[]> KnownDifferences = new()
     {
+        ["ps_3_0/lights_skipped_up_to_a_uniform_count"] = [("ast",
+            "count is reflected as the float it is compared with alone, not also "
+            + "as the int the loop's rep counts by: written `while (t0 < count)`, "
+            + "the counter its continues step twice, fxc cannot count the loop by "
+            + "count and gives its rep 255, which ends it no sooner. With its own "
+            + "counter in the header, the break the original has as one break_ge "
+            + "costs an if and two instructions more.")],
         ["ps_5_0/resource_in_struct_and_namespace"] = [("ast",
             "The struct's reflected type counts the texture it held as a member (1x2); "
             + "the texture is declared outside, as material_albedo, since the "

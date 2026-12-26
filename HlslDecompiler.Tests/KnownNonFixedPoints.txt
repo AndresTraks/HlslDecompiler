@@ -94,3 +94,4 @@ reworded ps_3_0/swizzled_element_of_selected_array
 reworded gs_4_0/edge_lengths_kept_before_emit
 reworded ps_5_0/projection_lanes_repeated_in_pairs
 reworded gs_5_0/rotated_sprite_corners
+reworded cs_5_1/indexed_elements_blended

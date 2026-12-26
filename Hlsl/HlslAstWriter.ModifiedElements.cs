@@ -25,6 +25,9 @@ public partial class HlslAstWriter
     private sealed class ModifiedElement
     {
         public RegisterKey Key;
+        // The buffer stored to, an IndexedResourceNode for an array's element
+        // picked at run time (`pools[pool][i] = t0`).
+        public RegisterInputNode Resource;
         public HlslTreeNode Address;
         public HlslTreeNode[] Loads;
         public HlslTreeNode[] Values;
@@ -106,10 +109,7 @@ public partial class HlslAstWriter
             return false;
         }
         key = destination.RegisterComponentKey.RegisterKey;
-        // An array's element picked at run time is stored member by member: the
-        // plan knows an element by its buffer's register alone.
-        return destination is not IndexedResourceNode
-            && !_registers.IsDwordAddressedThreadGroupSharedMemory(key)
+        return !_registers.IsDwordAddressedThreadGroupSharedMemory(key)
             && _registers.FindStructuredBuffer(key) is ResourceDefinition buffer
             && buffer.ElementType?.MemberInfo is { Count: > 0 }
             && GetStructuredElementTypeName(buffer) != null;
@@ -140,6 +140,8 @@ public partial class HlslAstWriter
                 }
                 if (!IsElementStore(statements[s], out StoreStructuredStatement store, out RegisterKey storeKey)
                     || !storeKey.Equals(key)
+                    // One element of a buffer array: by the same index.
+                    || !NodeGrouper.SameResourceIndex((RegisterInputNode)store.Destination, (RegisterInputNode)first.Destination)
                     || !NodeGrouper.AreNodesEquivalent(Reduce(store.Address), address))
                 {
                     break;
@@ -160,7 +162,8 @@ public partial class HlslAstWriter
             }
             int firstStore = k;
             k = System.Math.Max(k, last);
-            if (overlaps || TryPlanModifiedElement(statements, reads, key, address, values, firstStore, last,
+            if (overlaps || TryPlanModifiedElement(statements, reads, key, (RegisterInputNode)first.Destination, address,
+                values, firstStore, last,
                 storeDwords) is not ModifiedElement plan)
             {
                 continue;
@@ -173,13 +176,14 @@ public partial class HlslAstWriter
     }
 
     private ModifiedElement TryPlanModifiedElement(IList<IStatement> statements, List<HashSet<HlslTreeNode>> reads,
-        RegisterKey key, HlslTreeNode address, HlslTreeNode[] values, int firstStore, int lastStore,
+        RegisterKey key, RegisterInputNode destination, HlslTreeNode address, HlslTreeNode[] values,
+        int firstStore, int lastStore,
         Dictionary<int, List<int>> storeDwords)
     {
         int words = values.Length;
         // The element as this function reads it before the store: the one stored
         // to, or another of the same struct (`ps[i + n] = p`, `dst[i] = p`).
-        List<(RegisterKey Key, HlslTreeNode Address, HlslTreeNode[] Loads, int First, bool Valid)> elements = [];
+        List<(RegisterKey Key, RegisterInputNode Resource, HlslTreeNode Address, HlslTreeNode[] Loads, int First, bool Valid)> elements = [];
         for (int s = 0; s <= lastStore; s++)
         {
             foreach (LoadStructuredNode load in reads[s].OfType<LoadStructuredNode>())
@@ -192,10 +196,11 @@ public partial class HlslAstWriter
                 }
                 RegisterKey loadKey = resource.RegisterComponentKey.RegisterKey;
                 int e = elements.FindIndex(element => element.Key.Equals(loadKey)
+                    && NodeGrouper.SameResourceIndex(element.Resource, resource)
                     && NodeGrouper.AreNodesEquivalent(element.Address, load.Address));
                 if (e < 0)
                 {
-                    elements.Add((loadKey, load.Address, new HlslTreeNode[words], s, true));
+                    elements.Add((loadKey, resource, load.Address, new HlslTreeNode[words], s, true));
                     e = elements.Count - 1;
                 }
                 int dword = load.ElementByteOffset / 4 + resource.RegisterComponentKey.ComponentIndex;
@@ -214,6 +219,7 @@ public partial class HlslAstWriter
             && _compiler.WholeStructuredElement(element.Loads) is RegisterKey source
             && GetStructuredElementTypeName(_registers.FindStructuredBuffer(source)) == typeName).ToList();
         var inPlace = whole.Where(element => element.Key.Equals(key)
+            && NodeGrouper.SameResourceIndex(element.Resource, destination)
             && NodeGrouper.AreNodesEquivalent(element.Address, address)).ToList();
         if ((inPlace.Count == 1 ? inPlace : whole) is not [var chosen]
             // A copy writes the whole element: one the store leaves keeps what it held.
@@ -266,7 +272,7 @@ public partial class HlslAstWriter
 
         var plan = new ModifiedElement
         {
-            Key = key, Address = address, Loads = loads, Values = values,
+            Key = key, Resource = destination, Address = address, Loads = loads, Values = values,
             FirstStore = firstStore, LastStore = lastStore, StoreDwords = storeDwords,
         };
         List<int> atStore = [];
@@ -538,7 +544,8 @@ public partial class HlslAstWriter
         }
         if (store == plan.LastStore)
         {
-            WriteLine($"{_registers.GetRegisterName(plan.Key)}[{_compiler.CompileAsInteger([plan.Address])}] = {name};");
+            string buffer = DestinationName(plan.Resource);
+            WriteLine($"{buffer}[{_compiler.CompileAsInteger([plan.Address])}] = {name};");
         }
     }
 }

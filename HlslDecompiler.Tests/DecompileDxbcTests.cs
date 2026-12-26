@@ -863,6 +863,9 @@ public class DecompileDxbcTests
     [TestCase("cs_5_1", "picked_structured_elements")]
     [TestCase("cs_5_1", "picked_append_consume_counters")]
     [TestCase("cs_5_1", "constant_buffer_array_instances")]
+    [TestCase("cs_5_1", "indexed_element_modified")]
+    [TestCase("cs_5_1", "indexed_element_copied")]
+    [TestCase("cs_5_1", "indexed_elements_blended")]
     [TestCase("vs_5_1", "bones_from_constant_buffer_array")]
     [TestCase("gs_5_1", "cube_faces_from_constant_buffer_array")]
     public void DecompileTest(string profile, string baseFilename)

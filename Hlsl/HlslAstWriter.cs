@@ -4450,16 +4450,22 @@ public partial class HlslAstWriter : HlslWriter
                 && assignment.Value.SourceInstruction != 0
                 && HlslTreeNode.IsSameInstruction(assignment.Value, ((TempAssignmentNode)group[0]).Value)
                 && NodeGrouper.AreNodesEquivalent(assignment.Value, ((TempAssignmentNode)group[0]).Value)
-                && (assignment.TempVariable.VariableSize ?? group.Length) == group.Length
-                && assignment.TempVariable.DeclarationIndex == null
+                && (assignment.TempVariable.DeclarationIndex == null
+                    ? (assignment.TempVariable.VariableSize ?? group.Length) == group.Length
+                    : assignment.TempVariable.VariableSize == 1)
                 && assignment.TempVariable.WritingInstructions.Count == 1
                 && !assignment.TempVariable.Outputs.Any(reader => reader is PhiNode)
-                && ReferenceEquals(SingleAssignedValue(assignment.TempVariable), assignment.Value)))
+                && ReferenceEquals(SingleAssignedValue(assignment.TempVariable), assignment.Value))
+            // A lane an earlier statement declared a scalar, read there alone, is
+            // the one kept; the others read it rather than being declared apart.
+            || group.Count(node => ((TempAssignmentNode)node).TempVariable.DeclarationIndex != null) > 1)
         {
             return group;
         }
-        TempVariableNode kept = ((TempAssignmentNode)group[0]).TempVariable;
-        foreach (TempAssignmentNode assignment in group.Skip(1).Cast<TempAssignmentNode>())
+        var keptAssignment = (TempAssignmentNode)(group.FirstOrDefault(node =>
+            ((TempAssignmentNode)node).TempVariable.DeclarationIndex != null) ?? group[0]);
+        TempVariableNode kept = keptAssignment.TempVariable;
+        foreach (TempAssignmentNode assignment in group.Cast<TempAssignmentNode>().Where(a => !ReferenceEquals(a, keptAssignment)))
         {
             TempVariableNode lane = assignment.TempVariable;
             Rewire(lane, kept);
@@ -4488,7 +4494,7 @@ public partial class HlslAstWriter : HlslWriter
             });
         }
         kept.VariableSize = 1;
-        return [group[0]];
+        return [keptAssignment];
     }
 
     /// <summary>

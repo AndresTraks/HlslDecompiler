@@ -254,6 +254,7 @@ public class DecompileTests
     [TestCase("ps_3_0", "gaussian_weight_by_scaled_exp")]
     [TestCase("ps_2_0", "alpha_select_after_fog_lerp")]
     [TestCase("ps_2_0", "alpha_tested_sample_named_whole")]
+    [TestCase("ps_2_0", "clipped_value_named_once")]
     [TestCase("ps_3_0", "pcf_taps_offset_by_texel")]
     [TestCase("ps_3_0", "reciprocal_of_int_uniform")]
     [TestCase("ps_3_0", "parallax_while_two_tests")]

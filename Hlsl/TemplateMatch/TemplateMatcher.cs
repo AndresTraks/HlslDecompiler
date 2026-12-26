@@ -219,6 +219,7 @@ public class TemplateMatcher
                 new FilterWidthTemplate(),
                 new TrigonometricQuotientTemplate(),
                 new LinearInterpolateTemplate(),
+                new SetComparisonLerpTemplate(),
                 new FloatingModuloTemplate(this),
                 new FloatingModuloOneTemplate(this),
                 new IsNotANumberTemplate(),

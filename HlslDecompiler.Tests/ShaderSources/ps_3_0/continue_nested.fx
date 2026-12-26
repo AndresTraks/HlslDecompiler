@@ -5,7 +5,7 @@ float4 main() : COLOR
 {
 	float4 t0 = 0;
 	for (int i = 0; i < n; i++) {
-		if (t0.w <= 5) {
+		if (!(t0.w > 5)) {
 			for (int j = 0; j < n; j++) {
 				t0.wxyz = t0.x <= 3 ? t0.wxyz + colour : t0.wxyz;
 			}

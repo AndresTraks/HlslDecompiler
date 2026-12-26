@@ -3792,10 +3792,18 @@ public partial class HlslAstWriter : HlslWriter
         HlslTreeNode[] comparison = ifStatement.Comparison;
         IList<IStatement> trueBody = ifStatement.TrueBody;
         IList<IStatement> falseBody = ifStatement.FalseBody;
-        // An empty if side with an else is written as the inverted if.
+        // An empty if side with an else is written as the inverted if. An ordered
+        // float test is written negated, `!(a < b)`: `a >= b` is false for a NaN
+        // where the else ran, and fxc compiles the negation back to if/else.
+        bool negated = false;
         if (opposite == null && trueBody.Count == 0 && falseBody != null && Inverted(comparison) is HlslTreeNode[] inverted)
         {
-            comparison = inverted;
+            negated = comparison.Select(Reduce).Any(c => c is ComparisonNode { IsInteger: false }
+                and not { Comparison: IfComparison.EQ or IfComparison.NE });
+            if (!negated)
+            {
+                comparison = inverted;
+            }
             trueBody = falseBody;
             falseBody = null;
         }
@@ -3817,6 +3825,10 @@ public partial class HlslAstWriter : HlslWriter
             WriteLine("[branch]");
         }
         string condition = _compiler.CompilePredicate(tested);
+        if (negated)
+        {
+            condition = $"!({condition})";
+        }
         // An if that only returns is written `if (c) return a;`. The body goes to a
         // buffer first to see if it is one line, so it is compiled once.
         if (opposite == null && falseBody == null && trueBody.Count == 1 && trueBody[0] is ReturnStatement { Comparison: null })

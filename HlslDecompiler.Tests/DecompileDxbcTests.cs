@@ -823,6 +823,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_1", "lit_texture")]
     [TestCase("ps_5_1", "non_uniform_texture_index")]
     [TestCase("ps_5_1", "endian_swap_kept_unsigned")]
+    [TestCase("ps_5_1", "buffer_array_read_in_turn")]
     [TestCase("ps_5_1", "unbounded_texture_arrays")]
     [TestCase("ps_5_1", "bindless_material_and_sampler")]
     [TestCase("ps_5_1", "constant_buffer_array_materials")]

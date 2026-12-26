@@ -5607,6 +5607,10 @@ public partial class HlslAstWriter : HlslWriter
             {
                 starts[declaration] = element;
             }
+            else if (BufferArrayElement(key) is var (array, bufferElement, _))
+            {
+                starts[array] = bufferElement;
+            }
         }
         return starts;
     }
@@ -5929,6 +5933,13 @@ public partial class HlslAstWriter : HlslWriter
     // a struct's or a matrix's registers apart.
     private bool IsArrayElementPerIteration(RegisterComponentKey[] keys)
     {
+        if (BufferArrayElement(keys[0]) is var (array, firstElement, member))
+        {
+            return keys.Select(BufferArrayElement).Select((element, k) => element is var (name, index, offset)
+                    && name == array && index == firstElement + k && offset == member)
+                .All(inTurn => inTurn)
+                && keys.All(key => key.ComponentIndex == keys[0].ComponentIndex);
+        }
         if (ConstantArrayElement(keys[0]) is not var (declaration, _, firstRegister)
             || declaration.TypeInfo.NumElements < keys.Length)
         {
@@ -5946,6 +5957,16 @@ public partial class HlslAstWriter : HlslWriter
             }
         }
         return true;
+    }
+
+    // A ConstantBuffer<T> array's element a register is in, and its offset in the
+    // element: each element is a buffer of its own, `CB0[k][0]` for lights[k].
+    private (string Array, int Element, int Offset)? BufferArrayElement(RegisterComponentKey key)
+    {
+        return key.RegisterKey is D3D10RegisterKey { OperandType: OperandType.ConstantBuffer, ConstantBufferOffset: int offset }
+            && _registers.FindConstantOfComponent(key) is D3D10ConstantDeclaration { ArrayName: string array } element
+            ? (array, element.ArrayElement, offset)
+            : null;
     }
 
     // The constant array a register is in, its element and register: an SM3
@@ -6878,6 +6899,9 @@ public partial class HlslAstWriter : HlslWriter
                     ? new VectorComponentNode(new GroupNode([.. lane.Leaves.Select(l => l[p].Leaf)]), counter)
                     : IsComponentPerIteration(keys)
                     ? new VectorComponentNode(new GroupNode(ComponentsInTurn(lane.Leaves.Select(l => l[p].Leaf))), counter)
+                    // A ConstantBuffer<T> array's element is a buffer: `lights[i].color`.
+                    : BufferArrayElement(leaf.RegisterComponentKey) != null
+                    ? new IndexedResourceNode(leaf.RegisterComponentKey, counter)
                     : new RelativeAddressNode(leaf.RegisterComponentKey, counter) { IndexCountsElements = true };
             }
             HashSet<HlslTreeNode> operations = IterationNodes(lane.Iterations[0], lane.Leaves[0]);

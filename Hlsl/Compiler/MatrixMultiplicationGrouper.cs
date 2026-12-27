@@ -372,6 +372,16 @@ public class MatrixMultiplicationGrouper
             {
                 terms = [.. terms.OrderBy(term => ((RegisterInputNode)term.Weight).RegisterComponentKey.ComponentIndex)];
             }
+            // Else by the bone each reads, where the indices are lanes of one input:
+            // `bones[idx.w] * (1 - w.x - w.y - w.z)` last, as the source had it.
+            else if (terms.Select(term => IndexLane(term.Matrix.ElementIndexNode)).ToList() is var indices
+                && indices.All(index => index != null
+                    && index.RegisterComponentKey.RegisterKey.Equals(indices[0].RegisterComponentKey.RegisterKey))
+                && indices.Select(index => index.RegisterComponentKey.ComponentIndex).Distinct().Count() == indices.Count)
+            {
+                terms = [.. terms.Select((term, i) => (term, i))
+                    .OrderBy(t => indices[t.i].RegisterComponentKey.ComponentIndex).Select(t => t.term)];
+            }
             int[] components = [.. lanes.Select(lane => RowKey(lane[0].Read).ComponentIndex)];
             if (registers.Zip(components).Distinct().Count() != components.Length)
             {
@@ -380,6 +390,24 @@ public class MatrixMultiplicationGrouper
             return new BlendedLanes(row, terms, registers, components);
         }
         return null;
+    }
+
+    // The one input lane an element index is made from (`idx.y`, scaled to a
+    // register as `idx.y << 2` or `4 * idx.y`); null for anything else.
+    private static RegisterInputNode IndexLane(HlslTreeNode index, int depth = 0)
+    {
+        if (index is RegisterInputNode { RegisterComponentKey.RegisterKey.IsConstant: false } lane)
+        {
+            return lane;
+        }
+        if (depth > 2 || index is not Operation)
+        {
+            return null;
+        }
+        List<RegisterInputNode> lanes = [.. index.Inputs
+            .Where(input => input is not ConstantNode)
+            .Select(input => IndexLane(input, depth + 1))];
+        return lanes is [RegisterInputNode only] ? only : null;
     }
 
     // Matrix reads times weights, summed: `A * w1 + w2 * B`, as mul, mad and add.

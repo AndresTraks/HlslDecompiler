@@ -808,6 +808,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "cascade_rows_written_apart_named_once")]
     [TestCase("ps_4_0", "rounded_rect_max_of_lanes_under_min")]
     [TestCase("vs_4_0", "wave_tangents_crossed_as_written")]
+    [TestCase("vs_4_0", "skin_blend_last_weight_computed")]
     [TestCase("ps_5_0", "graded_color_returned_beside_its_luma")]
     [TestCase("ps_5_0", "front_to_back_blend_one_mad")]
     [TestCase("ps_5_0", "switch_default_subtracts_scaled")]

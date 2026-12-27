@@ -341,8 +341,10 @@ public class NodeGrouper
             {
                 return false;
             }
-            // Numbered apart already, they are merged into one where grouped.
-            if (rowsOfOneProduct && assignment1.TempVariable.IsDouble == assignment2.TempVariable.IsDouble)
+            // Numbered apart already, they are merged into one where grouped. So are
+            // two lanes of one instruction, one read before the other was named.
+            if ((rowsOfOneProduct || AreOwnLanesOfOneInstruction(assignment1, assignment2))
+                && assignment1.TempVariable.IsDouble == assignment2.TempVariable.IsDouble)
             {
                 return true;
             }
@@ -541,6 +543,20 @@ public class NodeGrouper
     // Operands of two lanes of one instruction: a variable beside a value, which
     // fxc moved into the lane, or the halves a template split the instruction
     // into (a mad's multiply, made with no instruction of its own) built of such.
+    // Different lanes of one arithmetic instruction, each assigned its own
+    // variable once.
+    internal static bool AreOwnLanesOfOneInstruction(TempAssignmentNode assignment1, TempAssignmentNode assignment2)
+    {
+        return !assignment1.IsReassignment && !assignment2.IsReassignment
+            && assignment1.Value is Operation and not DotProductOperation
+            && assignment1.Value.SourceInstruction != 0
+            && HlslTreeNode.IsSameInstruction(assignment1.Value, assignment2.Value)
+            && assignment1.Value.SourceComponent != assignment2.Value.SourceComponent
+            && !ReferenceEquals(assignment1.TempVariable, assignment2.TempVariable)
+            && assignment1.TempVariable.WritingInstructions.Count == 1
+            && assignment2.TempVariable.WritingInstructions.Count == 1;
+    }
+
     private static bool IsTemplateHalf(HlslTreeNode node)
     {
         return node is Operation && node.SourceInstruction == 0;

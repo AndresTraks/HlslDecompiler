@@ -836,6 +836,7 @@ public class DecompileDxbcTests
     [TestCase("gs_5_0", "vertex_pairs_emitted_in_a_loop")]
     [TestCase("gs_5_0", "rotated_sprite_corners")]
     [TestCase("gs_5_0", "corner_lanes_written_together")]
+    [TestCase("gs_5_0", "edge_lanes_overwritten_in_place")]
     [TestCase("hs_5_0", "edge_factors_named_per_instance")]
     [TestCase("hs_5_0", "projection_per_instance")]
     [TestCase("hs_5_0", "patch_culled_outside_the_screen")]

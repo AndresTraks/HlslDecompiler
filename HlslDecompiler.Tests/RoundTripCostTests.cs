@@ -68,12 +68,6 @@ public class RoundTripCostTests
             + "had one. The fixture is here for the register fxc reuses for a "
             + "product's x and the second loop's sample: the dot is not a loop "
             + "variable, and the product reads mul(texcoord, (float4x3)m)."),
-        ["cs_5_0/row_major_structured_matrices"] = (16,
-            "One mov, from how fxc groups the loads. The original loaded the "
-            + "column_major matrix's six dwords as dwords 3 to 5 and 0 to 2; "
-            + "recompiled, fxc loads dwords 4 and 5 and then 0 to 3, and moves one "
-            + "lane more to line them up with the row_major one's. Every element "
-            + "is read and stored at the same offset as in the original."),
         ["gs_5_0/matrix_rows_sharing_input_registers"] = (6,
             "One mov. The original's two column_major inputs share their second "
             + "register, and it moved both lanes of it in one mov; the "

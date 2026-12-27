@@ -4456,6 +4456,7 @@ public partial class HlslAstWriter : HlslWriter
 
         GatherSiblingRows(registerGroups);
         WidenWithSiblingRows(registerGroups);
+        WidenWithSiblingLanes(registerGroups);
         NameSiblingLanes(registerGroups);
 
         // After reducing: naming hides a subexpression from the templates.
@@ -7541,6 +7542,25 @@ public partial class HlslAstWriter : HlslWriter
     // variable (fxc moved each lane on its own): one variable, lanes in order.
     private void MergeProductRows(HlslTreeNode[] lanes)
     {
+        // Lanes of one instruction numbered apart (WidenWithSiblingLanes) are one
+        // variable, in lane order.
+        if (lanes.Length >= 2
+            && lanes.All(lane => lane is TempAssignmentNode assignment
+                && NodeGrouper.AreOwnLanesOfOneInstruction((TempAssignmentNode)lanes[0], assignment)
+                    == !ReferenceEquals(lane, lanes[0]))
+            && lanes.Select(lane => ((TempAssignmentNode)lane).TempVariable.DeclarationIndex).Distinct().Count() > 1)
+        {
+            TempVariableNode[] variables = [.. lanes.Cast<TempAssignmentNode>()
+                .OrderBy(lane => lane.Value.SourceComponent).Select(lane => lane.TempVariable)];
+            int? number = variables.Select(variable => variable.DeclarationIndex).Where(n => n != null).Min();
+            for (int i = 0; i < variables.Length; i++)
+            {
+                variables[i].DeclarationIndex = number;
+                variables[i].ComponentIndex = i;
+                variables[i].VariableSize = variables.Length;
+            }
+            return;
+        }
         if (lanes.Length < 2
             || !lanes.All(lane => lane is TempAssignmentNode { IsReassignment: false, Value: DotProductOperation })
             || lanes.Select(lane => ((TempAssignmentNode)lane).TempVariable).Distinct(ReferenceEqualityComparer.Instance).Count() != lanes.Length
@@ -8598,6 +8618,87 @@ public partial class HlslAstWriter : HlslWriter
     }
 
     /// <summary>
+    /// Adds the other lanes of an instruction to a register assigned some of them,
+    /// where fxc overwrote the rest in the same block: `mad r1.xy, p2, vp, -p0`,
+    /// then `dp2 r1.x, r1.xy, r1.xy`, leaves r1.y the register's, and the edge came
+    /// back as `float t4 = p2.y * vp.y - p0.y` beside x written out at each read.
+    /// It is `float2 t4 = p2 * vp - p0;`. Only where every reader of the added lane
+    /// is in this block from here on and the variable is assigned nowhere else.
+    /// </summary>
+    private void WidenWithSiblingLanes(List<HlslTreeNode[]> registerGroups)
+    {
+        if (_currentStatement == null
+            || FindPlace(_functionStatements, _currentStatement) is not (IList<IStatement> body, int index))
+        {
+            return;
+        }
+        HashSet<HlslTreeNode> inScope = null;
+        var nodeGrouper = new NodeGrouper(_registers);
+        HashSet<HlslTreeNode> live = null;
+        for (int g = 0; g < registerGroups.Count; g++)
+        {
+            HlslTreeNode[] group = registerGroups[g];
+            if (group.Length == 0 || group.Length > 3
+                || !group.All(root => root is TempAssignmentNode { IsReassignment: false, Value: Operation value }
+                    && value is not DotProductOperation && value.SourceInstruction != 0)
+                || !group.All(root => HlslTreeNode.IsSameInstruction(
+                    ((TempAssignmentNode)root).Value, ((TempAssignmentNode)group[0]).Value)))
+            {
+                continue;
+            }
+            TempAssignmentNode[] assignments = [.. group.Cast<TempAssignmentNode>()];
+            HlslTreeNode first = assignments[0].Value;
+            inScope ??= ValuesOf(body.Skip(index));
+            live ??= LiveNodes();
+            List<HlslTreeNode> siblings = [.. inScope
+                .Where(node => node is Operation
+                    && live.Contains(node)
+                    && HlslTreeNode.IsSameInstruction(node, first)
+                    && nodeGrouper.CanGroupComponents(first, node)
+                    && !assignments.Any(a => a.Value.SourceComponent == node.SourceComponent)
+                    && node.Outputs.Count != 0
+                    && node.Outputs.All(inScope.Contains)
+                    && !node.Outputs.Any(reader => reader is TempAssignmentNode)
+                    && !IsAddressOnly(node, 0))];
+            if (siblings.Count == 0
+                || siblings.Select(node => node.SourceComponent).Distinct().Count() != siblings.Count
+                || IsAssignedElsewhere(assignments))
+            {
+                continue;
+            }
+            TempVariableNode variable = assignments[0].TempVariable;
+            var widened = new List<HlslTreeNode>(assignments);
+            foreach (HlslTreeNode sibling in siblings)
+            {
+                var lane = new TempVariableNode
+                {
+                    IsInteger = variable.IsInteger,
+                    IsUnsigned = variable.IsUnsigned,
+                    IsBits = variable.IsBits,
+                    IsDouble = variable.IsDouble,
+                    IsHalf = variable.IsHalf,
+                };
+                Rewire(sibling, lane);
+                widened.Add(new TempAssignmentNode(lane, sibling));
+            }
+            registerGroups[g] = [.. widened.OrderBy(root => ((TempAssignmentNode)root).Value.SourceComponent)];
+        }
+    }
+
+    // Read only to find an element, directly or through the arithmetic of its
+    // address: `g0[i.sv_groupindex - 1]` reads better than `g0[t5.x]`, and a
+    // byte offset named hides the index it was made from (`m[t0.y / 4]` for
+    // `m[sv_dispatchthreadid.y & 1]`).
+    private static bool IsAddressOnly(HlslTreeNode node, int depth)
+    {
+        return node.Outputs.Count != 0 && node.Outputs.All(reader =>
+            reader is LoadStructuredNode or IndexableTempLoadNode or ResourceLoadNode
+            || (depth < 3 && reader is AddOperation or MultiplyOperation or ShiftLeftOperation
+                    or ShiftRightOperation or BitwiseAndOperation or BitwiseOrOperation
+                && IsAddressOnly(reader, depth + 1)));
+    }
+
+    /// <summary>
     /// Names the other lanes of an instruction a register is assigned one lane of,
     /// where only later statements of this block read them, beside it in lane
     /// order: `iadd r1.xy, id.xx, l(-4, 64)` with r1.y the register's and r1.x the
@@ -8703,6 +8804,80 @@ public partial class HlslAstWriter : HlslWriter
             values.Add(node);
         }
         return values;
+    }
+
+    // What the shader's outputs read: everything reaching an output or a held
+    // node, then the assignments of each variable read, until none is added. Not
+    // a lane a dead register lane alone reads (`mul r3, r0, v1` with only r3.x
+    // read on).
+    private HashSet<HlslTreeNode> LiveNodes()
+    {
+        var roots = new List<HlslTreeNode>();
+        var assignments = new Dictionary<HlslTreeNode, List<HlslTreeNode>>(ReferenceEqualityComparer.Instance);
+        void AddAssignment(HlslTreeNode node)
+        {
+            if (node is TempAssignmentNode assignment)
+            {
+                if (!assignments.TryGetValue(assignment.TempVariable, out List<HlslTreeNode> list))
+                {
+                    assignments[assignment.TempVariable] = list = [];
+                }
+                list.Add(assignment);
+            }
+        }
+        // An output written again later is not read here: SM3's `oC0.w` before
+        // the if, overwritten after it. Written again only on one branch, it is
+        // dropped too, so less is live, never more.
+        var lastOutputs = new Dictionary<RegisterComponentKey, HlslTreeNode>();
+        new StatementVisitor([.. _functionStatements]).Visit(statement =>
+        {
+            foreach (var output in statement.Outputs)
+            {
+                if (output.Value == null)
+                {
+                    continue;
+                }
+                if (output.Key.RegisterKey.IsTempRegister)
+                {
+                    AddAssignment(output.Value);
+                }
+                else
+                {
+                    lastOutputs[output.Key] = output.Value;
+                }
+            }
+            foreach (HlslTreeNode held in statement.HeldNodes)
+            {
+                if (held != null)
+                {
+                    roots.Add(held);
+                    AddAssignment(held);
+                }
+            }
+        });
+        roots.AddRange(lastOutputs.Values);
+        HashSet<HlslTreeNode> live = HlslTreeNode.NewNodeSet();
+        var pending = new Stack<HlslTreeNode>(roots);
+        while (pending.Count != 0)
+        {
+            HlslTreeNode node = pending.Pop();
+            if (!live.Add(node))
+            {
+                continue;
+            }
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                pending.Push(input);
+            }
+            if (node is TempVariableNode && assignments.TryGetValue(node, out List<HlslTreeNode> writes))
+            {
+                foreach (HlslTreeNode write in writes)
+                {
+                    pending.Push(write);
+                }
+            }
+        }
+        return live;
     }
 
     private bool IsAssignedElsewhere(TempAssignmentNode[] assignments)

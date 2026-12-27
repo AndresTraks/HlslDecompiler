@@ -22,13 +22,11 @@ void main(CS_IN i)
 	bool t0 = (i.sv_dispatchthreadid.x & levelMask) == 0;
 	[loop]
 	for (uint t1 = level >> 1; t1 > 0; t1 >>= 1) {
-		uint t2 = g0[i.sv_groupindex].x;
-		uint t3 = g0[i.sv_groupindex].y;
-		uint t4 = g0[t1 ^ i.sv_groupindex].x;
-		uint t5 = g0[t1 ^ i.sv_groupindex].y;
-		bool t6 = (t0 == (i.sv_groupindex < (t1 ^ i.sv_groupindex))) == (t4 < t2);
+		uint2 t2 = g0[i.sv_groupindex];
+		uint2 t3 = g0[t1 ^ i.sv_groupindex];
+		bool t4 = (t0 == (i.sv_groupindex < (t1 ^ i.sv_groupindex))) == (t3.x < t2.x);
 		GroupMemoryBarrierWithGroupSync();
-		g0[i.sv_groupindex] = t6 ? int2(t4, t5) : int2(t2, t3);
+		g0[i.sv_groupindex] = t4 ? t3 : t2;
 		GroupMemoryBarrierWithGroupSync();
 	}
 	data[i.sv_dispatchthreadid.x] = g0[i.sv_groupindex];

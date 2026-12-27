@@ -4218,7 +4218,13 @@ public sealed class NodeCompiler
                     // Bracketed as a comparison's are: `(b ? x : y) >= (b ? z : w)`.
                     var value1 = CompileOperand(components.Select(g => g.Inputs[0]));
                     var value2 = CompileOperand(components.Select(g => g.Inputs[1]));
-
+                    // The constant on the right, as CompareConstantTemplate puts a
+                    // ComparisonNode's: `t0 <= 1`, not `1 >= t0`. The same test.
+                    if (components.All(g => g.Inputs[0] is ConstantNode)
+                        && !components.Any(g => g.Inputs[1] is ConstantNode))
+                    {
+                        return $"{value2} <= {value1}";
+                    }
                     return $"{value1} >= {value2}";
                 }
             case VectorComponentNode select:

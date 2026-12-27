@@ -26,7 +26,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	uint t4 = 2221713035u * (t3 ^ (t3 >> 15));
 	float3 t5 = particles[sv_dispatchthreadid.x].vel;
 	uint t6 = t4 ^ (t4 >> 16);
-	bool t7 = 0 >= t1 - dt;
+	bool t7 = t1 - dt <= 0;
 	float3 t8 = dt * gravity + (t7 ? 0 : t5);
 	uint t9 = t7 ? t6 : t2;
 	particles[sv_dispatchthreadid.x].pos = t8 * dt + (t7 ? 0.0009765625 * (float3)uint3(t6 & 1023, (t6 >> 10) & 1023, t6 >> 20) : t0);

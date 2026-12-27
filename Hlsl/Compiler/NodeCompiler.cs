@@ -1325,7 +1325,11 @@ public sealed class NodeCompiler
                 Offset: ConstantNode { IntegerValue: int at },
                 Value: ConstantNode { IntegerValue: 0 },
             } insert when powerOfTwo && at == shift:
-                return $"({CompileAsInteger([insert.Insert])} & {(1 << bits) - 1})";
+                {
+                    // `(i + 1) & 127`, not `(i + 1 & 127)`, whose `+` binds first unseen.
+                    string masked = CompileAsInteger([insert.Insert]);
+                    return masked.Contains(' ') ? $"({masked}) & {(1 << bits) - 1}" : $"{masked} & {(1 << bits) - 1}";
+                }
             default:
                 {
                     // Bracketed unless a name: `t0 / 4`, `(a + b) / 4`.

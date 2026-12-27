@@ -5792,7 +5792,13 @@ public partial class HlslAstWriter : HlslWriter
     private bool ReadsAnArrayInTurn(HlslTreeNode first,
         List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves, List<int> varying)
     {
-        bool readsAnArray = IterationNodes(first, leaves[0]).Any(node => node is RelativeAddressNode);
+        // A structured buffer's element is an array's too, where its address reads
+        // what changes per iteration: `bones[blendindices[i]]`, not lanes of one
+        // element in turn.
+        HashSet<HlslTreeNode> varyingLeaves = HlslTreeNode.NewNodeSet();
+        varyingLeaves.UnionWith(varying.Select(p => leaves[0][p].Leaf));
+        bool readsAnArray = IterationNodes(first, leaves[0]).Any(node => node is RelativeAddressNode
+            || node is LoadStructuredNode load && Reachable([load.Address]).Any(varyingLeaves.Contains));
         foreach (int p in varying)
         {
             RegisterComponentKey[] keys = [.. leaves.Select(l => ((RegisterInputNode)l[p].Leaf).RegisterComponentKey)];

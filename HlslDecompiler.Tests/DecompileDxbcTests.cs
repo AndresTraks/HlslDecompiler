@@ -844,6 +844,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "groupshared_tile_box_filter")]
     [TestCase("cs_4_0", "load_named_after_its_index")]
     [TestCase("vs_5_0", "instance_grid_offset_one_add")]
+    [TestCase("vs_5_0", "skin_bones_from_a_structured_buffer")]
     [TestCase("ps_4_0", "negated_offset_across_clip")]
     [TestCase("ps_4_0", "alpha_test_reads_the_named_sample")]
     [TestCase("ps_4_0", "weights_after_identity_rows")]

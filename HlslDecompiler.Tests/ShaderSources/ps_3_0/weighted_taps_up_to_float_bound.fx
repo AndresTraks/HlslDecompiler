@@ -9,8 +9,9 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 	for (int i = 0; i < taps; i++) {
 		float2 t2 = texcoord + offsets[i].xy;
 		float4 t3 = tex2D(s, t2);
-		t0 += t3.w * offsets[i].z * t3;
-		t1 += t3.w * offsets[i].z;
+		float t4 = t3.w * offsets[i].z;
+		t0 += t3 * t4;
+		t1 += t4;
 	}
 	return t0 / max(t1, 0.0000999999975);
 }

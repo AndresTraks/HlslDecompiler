@@ -5320,7 +5320,9 @@ public partial class HlslAstWriter : HlslWriter
         {
             HlslTreeNode node = order[i];
             // Operations and the call-like output nodes; keep in step with IsNameable.
-            if (roots.Contains(node)
+            // In a rerolled loop's body, a term other terms read too is named: a
+            // weight both summed and weighting, `t2 += t3`.
+            if (roots.Contains(node) && !(_inRerolledBody && node.Outputs.Count != 0)
                 || node is not (Operation or NormalizeOutputNode or ReflectOutputNode
                     or MatrixMultiplyOutputNode)
                 || !IsNameable(node))
@@ -5507,7 +5509,7 @@ public partial class HlslAstWriter : HlslWriter
                 && starts.Keys.Any(firstStarts.ContainsKey)
                 && starts.All(start => !firstStarts.TryGetValue(start.Key, out int other) || other == start.Value))];
             sums.RemoveAll(lanes.Contains);
-            if (!IsClosed(lanes, registerGroups) || lanes.Any(IsSwizzledSampleSum))
+            if (!IsClosed(lanes, registerGroups) || IsSwizzledSampleSum(lanes))
             {
                 continue;
             }
@@ -5890,12 +5892,27 @@ public partial class HlslAstWriter : HlslWriter
 
     // Samples summed swizzled, as fxc does for an average it returns swizzled: a
     // loop would add `Load(t0, i).zyxw`, where the sum written out reads plainly.
-    // Each lane's term reads its own lane of a sample, if beside others.
-    private bool IsSwizzledSampleSum(UnrolledSum sum)
+    // The sample lanes each lane reads alone, past what all lanes read (a
+    // tonemap's max), are in the lanes' order; a lane over (`t0.wxyz` into yzw
+    // beside a weight in x) is in order.
+    private bool IsSwizzledSampleSum(List<UnrolledSum> lanes)
     {
-        return sum.Grid == null && sum.Varying.Any(p => sum.Leaves[0][p].Leaf is ConstantNode)
-            && !IterationNodes(sum.Iterations[0], sum.Leaves[0]).OfType<ResourceLoadNode>()
-                .Any(load => load.HasSampleIndex && load.ComponentIndex == sum.Top.SourceComponent);
+        if (lanes.Count < 2 || !lanes.Any(lane => lane.Grid == null
+            && lane.Varying.Any(p => lane.Leaves[0][p].Leaf is ConstantNode)))
+        {
+            return false;
+        }
+        List<(int Lane, HashSet<(object, int)> Reads)> reads = [.. lanes.Select(lane => (lane.Top.SourceComponent,
+            IterationNodes(lane.Iterations[0], lane.Leaves[0]).OfType<ResourceLoadNode>()
+                .Where(load => load.HasSampleIndex)
+                .Select(load => ((object)load.Resource.RegisterComponentKey.RegisterKey, load.ComponentIndex))
+                .ToHashSet()))];
+        HashSet<(object, int)> shared = [.. reads[0].Reads.Where(read => reads.All(r => r.Reads.Contains(read)))];
+        int[] own = [.. reads.OrderBy(r => r.Lane)
+            .Select(r => r.Reads.Except(shared).ToList())
+            .Where(rest => rest.Count == 1)
+            .Select(rest => rest[0].Item2)];
+        return own.Zip(own.Skip(1)).Any(pair => pair.Second <= pair.First);
     }
 
     // A literal read as a multisample load's sample index, and only so.

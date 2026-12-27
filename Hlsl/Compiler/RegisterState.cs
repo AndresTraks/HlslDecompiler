@@ -164,6 +164,33 @@ public sealed class RegisterState
         return true;
     }
 
+    /// <summary>
+    /// Whether the table at the base row is what fxc makes of `v[i]` over a vector
+    /// of the width: identity rows in those lanes, and any rows after them zero
+    /// there. Identity rows with others after them are a table of weights, which an
+    /// index past the identity reads, so `dot(v, t[i])` is not `v[i]`.
+    /// </summary>
+    public bool IsImmediateConstantBufferSubscriptTable(int baseRow, int width)
+    {
+        int length = ImmediateConstantBufferArrays()
+            .Where(array => array.Start == baseRow).Select(array => array.Length).DefaultIfEmpty(0).First();
+        if (!IsImmediateConstantBufferIdentity(baseRow, width) || length < width)
+        {
+            return false;
+        }
+        for (int row = width; row < length; row++)
+        {
+            for (int component = 0; component < width; component++)
+            {
+                if (ImmediateConstantBuffer[baseRow + row][component] != 0)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /// <summary>One literal array per base row, each running to the next.</summary>
     public IEnumerable<(string Name, int Start, int Length)> ImmediateConstantBufferArrays()
     {

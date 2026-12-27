@@ -314,7 +314,7 @@ internal sealed class ParsedIdioms
                     || !icb.Equals(row.RegisterComponentKey.RegisterKey)
                     || row.ComponentIndex != component
                     || !ReferenceEquals(row.Index, rows[0].Index)).Any()
-                || !_registerState.IsImmediateConstantBufferIdentity(icb.Number, width))
+                || !_registerState.IsImmediateConstantBufferSubscriptTable(icb.Number, width))
             {
                 continue;
             }

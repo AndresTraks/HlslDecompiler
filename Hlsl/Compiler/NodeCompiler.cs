@@ -1424,10 +1424,7 @@ public sealed class NodeCompiler
                     || !icb.Equals(read.RegisterComponentKey.RegisterKey)
                     || read.ComponentIndex != component
                     || !ReferenceEquals(read.Index, first.Index)).Any()
-                || !_registers.IsImmediateConstantBufferIdentity(icb.Number, rows.Count)
-                // The whole table, or an index past the identity reads other rows.
-                || !_registers.ImmediateConstantBufferArrays()
-                    .Any(array => array.Start == icb.Number && array.Length == rows.Count)
+                || !_registers.IsImmediateConstantBufferSubscriptTable(icb.Number, rows.Count)
                 || !vector.All(lane => IsFloatValued(lane)))
             {
                 continue;

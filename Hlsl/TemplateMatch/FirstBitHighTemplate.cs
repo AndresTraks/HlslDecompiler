@@ -50,32 +50,33 @@ public class FirstBitHighTemplate : NodeTemplate<MoveConditionalOperation>
             };
         }
 
-        // Unsigned, converted before the select.
-        if (select.Source2 is ConstantNode { Value: 4294967296f }
-            && select.Source1 is ConvertOperation { SourceUnsigned: true } unsignedConvert
+        // Unsigned, converted before the select, as a uint or an int.
+        if (select.Source1 is ConvertOperation { TargetType: "float", SourceUnsigned: bool } unsignedConvert
+            && select.Source2 is ConstantNode unconvertedNone && unconvertedNone.Value == None(unsignedConvert)
             && Position(unsignedConvert.Value) is FirstBitHighOperation { IsUnsigned: true } convertedUnsigned
             && TestsNonZero(select.Condition, convertedUnsigned.Value))
         {
             return new ConvertOperation(
                 new FirstBitHighOperation(convertedUnsigned.Value, isUnsigned: true), unsignedConvert.TargetType)
             {
-                SourceUnsigned = true,
+                SourceUnsigned = unsignedConvert.SourceUnsigned,
             };
         }
 
         // Converted and scaled before the select: fxc folds the scale into the
         // converted -1 (`x ? (float)(31 - instruction) * 0.03125 : 134217728`).
         // Signed, a scale by lane (`float2(0.03125, 3) * (float)firstbithigh(v)`).
+        // Converted signed, `int hi = firstbithigh(m); hi / 31.0`, the -1 is -1.0.
         if (select.Source1 is MultiplyOperation scaledUnsigned
             && Scaled(scaledUnsigned, out ConvertOperation scaledConvert, out float unsignedScale)
-            && select.Source2 is ConstantNode unsignedNone && unsignedNone.Value == 4294967296f * unsignedScale
+            && select.Source2 is ConstantNode unsignedNone && unsignedNone.Value == None(scaledConvert) * unsignedScale
             && Position(scaledConvert.Value) is FirstBitHighOperation { IsUnsigned: true } scaledHigh
             && TestsNonZero(select.Condition, scaledHigh.Value))
         {
             return new MultiplyOperation(
                 new ConvertOperation(new FirstBitHighOperation(scaledHigh.Value, isUnsigned: true), scaledConvert.TargetType)
                 {
-                    SourceUnsigned = true,
+                    SourceUnsigned = scaledConvert.SourceUnsigned,
                 },
                 new ConstantNode(unsignedScale));
         }
@@ -153,11 +154,17 @@ public class FirstBitHighTemplate : NodeTemplate<MoveConditionalOperation>
     {
         (convert, scale) = (multiply.Factor1, multiply.Factor2) switch
         {
-            (ConvertOperation { SourceUnsigned: true } c, ConstantNode k) => (c, k.Value),
-            (ConstantNode k, ConvertOperation { SourceUnsigned: true } c) => (c, k.Value),
+            (ConvertOperation { TargetType: "float", SourceUnsigned: bool } c, ConstantNode k) => (c, k.Value),
+            (ConstantNode k, ConvertOperation { TargetType: "float", SourceUnsigned: bool } c) => (c, k.Value),
             _ => (null, 0),
         };
         return convert != null;
+    }
+
+    /// <summary>"No bit", 0xffffffff, as the conversion makes it a float.</summary>
+    private static float None(ConvertOperation convert)
+    {
+        return convert.SourceUnsigned == true ? 4294967296f : -1f;
     }
 
     /// <summary>`31 - instruction`: the function's answer.</summary>

@@ -2220,6 +2220,14 @@ public sealed class NodeCompiler
     // Text a product can take as it is: a name, a call, a bracketed expression.
     private static bool IsBareOperand(string text) => !text.Contains(' ') || IsBracketed(text) || IsOneCall(text);
 
+    // One call, `firstbithigh(t0)`, which a cast takes without brackets.
+    private static bool IsCall(string text)
+    {
+        int open = text.IndexOf('(');
+        return open > 0 && System.Text.RegularExpressions.Regex.IsMatch(text[..open], @"^[A-Za-z_]\w*$")
+            && IsBracketed(text[open..]);
+    }
+
     private static bool IsBracketed(string text)
     {
         if (text.Length < 2 || text[0] != '(' || text[^1] != ')')
@@ -4085,6 +4093,8 @@ public sealed class NodeCompiler
                     // A cast binds tightly: `(int)a + b` converts only a.
                     var value = components.Select(g => g.Inputs[0]).ToList();
                     string compiledValue;
+                    // Built as an integer constructor, of the conversion's signedness.
+                    bool constructed = false;
                     // Lanes of one utof/itof over unlike values: an integer constructor,
                     // `(float2)uint2(a & 1, a >> 1)`.
                     if (convert.SourceUnsigned != null && convert.TargetType is "float" or "double" or "min16float" or "min10float"
@@ -4095,6 +4105,7 @@ public sealed class NodeCompiler
                         try
                         {
                             compiledValue = CompileAsInteger(value);
+                            constructed = IsConstructor(compiledValue);
                         }
                         finally
                         {
@@ -4159,7 +4170,7 @@ public sealed class NodeCompiler
                     }
                     // itof of a uint: HLSL would convert it as unsigned (utof).
                     else if (convert.SourceUnsigned == false && convert.TargetType is "float" or "double" or "min16float" or "min10float"
-                        && value.Any(IsUnsignedAlready))
+                        && value.Any(IsUnsignedAlready) && !constructed)
                     {
                         compiledValue = SignedOperand(value, compiledValue);
                         isSingleTerm = true;
@@ -7076,7 +7087,7 @@ public sealed class NodeCompiler
             return compiled;
         }
         int width = operand.Count();
-        string value = IsBracketed(compiled) || IsPlainName(compiled) ? compiled : $"({compiled})";
+        string value = IsBracketed(compiled) || IsPlainName(compiled) || IsCall(compiled) ? compiled : $"({compiled})";
         return $"(int{(width == 1 ? "" : width.ToString())}){value}";
     }
 
@@ -7140,6 +7151,13 @@ public sealed class NodeCompiler
                 return _registers.GetDeclaredType(relative.RegisterComponentKey) == DeclaredType.Uint;
             case VectorComponentNode select:
                 return select.Vector.Inputs.All(IsUnsignedAlready);
+            // HLSL's bit functions return a uint, firstbithigh its argument's type:
+            // `int lo = firstbitlow(m)` converts by itof, `(float)(int)firstbitlow(m)`,
+            // or no bit found is 4294967296, not -1.
+            case BitCountOperation or ReverseBitsOperation or FirstBitLowOperation:
+                return true;
+            case FirstBitHighOperation high:
+                return IsUnsignedAlready(high.Inputs[0]);
             // A uint buffer element: `x / (int)s[i]` is signed only through the cast.
             case LoadStructuredNode { IsUnsignedElement: true }:
             case ConsumeNode { IsUnsignedElement: true }:

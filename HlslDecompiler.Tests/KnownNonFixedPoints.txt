@@ -95,3 +95,4 @@ reworded cs_5_1/indexed_elements_blended
 reordered ps_3_0/lights_skipped_up_to_a_uniform_count
 reordered hs_5_0/patch_culled_outside_the_screen
 reordered ds_5_0/bezier_patch_rows_weighted
+reworded ps_5_0/bit_positions_kept_signed

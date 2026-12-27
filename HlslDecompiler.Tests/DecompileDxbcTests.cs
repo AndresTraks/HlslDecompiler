@@ -823,6 +823,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "sincos_source_modifiers")]
     [TestCase("ps_5_0", "visibility_bit_of_a_packed_array")]
     [TestCase("ps_5_0", "normal_decoded_from_halves")]
+    [TestCase("ps_5_0", "bit_positions_kept_signed")]
     [TestCase("ps_5_1", "lit_texture")]
     [TestCase("ps_5_1", "non_uniform_texture_index")]
     [TestCase("ps_5_1", "endian_swap_kept_unsigned")]

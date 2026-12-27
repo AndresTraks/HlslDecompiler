@@ -3,14 +3,6 @@ cbuffer Scene : register(b0)
 	float4x4 viewProj;
 };
 
-static const float4 icb[4] =
-{
-	float4(1, 0, 0, 0),
-	float4(0, 1, 0, 0),
-	float4(0, 0, 1, 0),
-	float4(0, 0, 0, 1),
-};
-
 struct DS_IN
 {
 	float3 position : POSITION;

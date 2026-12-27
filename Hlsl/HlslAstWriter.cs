@@ -46,7 +46,27 @@ public partial class HlslAstWriter : HlslWriter
     }
 
     // Statements fxc unrolled from a loop over literals are the loop again.
-    protected override string Finish(string text) => StatementRerolling.Reroll(text);
+    protected override string Finish(string text) => WithoutUnreadTables(StatementRerolling.Reroll(text));
+
+    /// <summary>
+    /// A literal table nothing reads any more: the identity rows of `v[i]`, which
+    /// the writer may take only while writing the body, after the declarations.
+    /// </summary>
+    private static string WithoutUnreadTables(string text)
+    {
+        var table = new System.Text.RegularExpressions.Regex(
+            @"^static const (?:float|int|uint|half|double)[1-4]? (\w+)\[\d+\] =\r\n\{\r\n(?:\t[^\r\n]*\r\n)*\};\r\n(?:\r\n)?",
+            System.Text.RegularExpressions.RegexOptions.Multiline);
+        foreach (System.Text.RegularExpressions.Match match in table.Matches(text).Reverse())
+        {
+            string rest = text[..match.Index] + text[(match.Index + match.Length)..];
+            if (!System.Text.RegularExpressions.Regex.IsMatch(rest, $@"\b{match.Groups[1].Value}\b"))
+            {
+                text = rest;
+            }
+        }
+        return text;
+    }
 
     protected override void WriteMethodBody()
     {

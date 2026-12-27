@@ -9,7 +9,7 @@ RWStructuredBuffer<float> o : register(u0);
 [numthreads(64, 1, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
-	uint t0 = sv_dispatchthreadid.x + mode & 7;
+	uint t0 = (sv_dispatchthreadid.x + mode) & 7;
 	float t1;
 	if (t0 > 3) {
 		t1 = t0 == 5 ? 3 : b.Load(t0);

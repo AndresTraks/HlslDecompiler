@@ -1373,6 +1373,37 @@ public sealed class NodeCompiler
         return false;
     }
 
+    // `(id + 2) & 3`, not `id + 2 & 3`: right, since `+` binds first, but read as
+    // `2 & 3`. Bracketed when another operator joins the operand at its top level;
+    // `a & b & c` and calls are left as they are.
+    private static string BracketedForBitwise(string operand, string bitwise)
+    {
+        int depth = 0;
+        for (int i = 0; i < operand.Length; i++)
+        {
+            char c = operand[i];
+            if (c is '(' or '[')
+            {
+                depth++;
+            }
+            else if (c is ')' or ']')
+            {
+                depth--;
+            }
+            else if (depth == 0 && c == ' ' && i + 1 < operand.Length)
+            {
+                int end = operand.IndexOf(' ', i + 1);
+                string token = end < 0 ? operand[(i + 1)..] : operand[(i + 1)..end];
+                if (token != bitwise && token is "+" or "-" or "*" or "/" or "%" or "<<" or ">>" or "<" or ">"
+                    or "<=" or ">=" or "==" or "!=" or "&&" or "||" or "?" or "&" or "|" or "^")
+                {
+                    return $"({operand})";
+                }
+            }
+        }
+        return operand;
+    }
+
     private static bool IsInputRegisterRead(HlslTreeNode node) =>
         node is RegisterInputNode { RegisterComponentKey.RegisterKey: D3D9RegisterKey { Type: RegisterType.Input or RegisterType.Texture } };
 
@@ -3669,7 +3700,7 @@ public sealed class NodeCompiler
                     {
                         (text1, text2) = (text2, text1);
                     }
-                    return $"{text1} {bitwise} {text2}";
+                    return $"{BracketedForBitwise(text1, bitwise)} {bitwise} {BracketedForBitwise(text2, bitwise)}";
                 }
 
             case AddOperation _:

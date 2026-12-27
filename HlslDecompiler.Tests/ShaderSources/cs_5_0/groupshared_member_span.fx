@@ -22,7 +22,7 @@ void main(CS_IN i)
 	g0[i.sv_groupindex].m0 = float4(a[i.sv_dispatchthreadid.x].xyz, asfloat(asint(t0) ^ i.sv_groupindex));
 	g0[i.sv_groupindex].m4 = (float)i.sv_groupindex;
 	GroupMemoryBarrierWithGroupSync();
-	uint t1 = i.sv_groupindex + 1 & 63;
+	uint t1 = (i.sv_groupindex + 1) & 63;
 	float t2 = g0[t1].m4;
 	o[i.sv_dispatchthreadid.x] = float4(t2 * g0[t1].m0.xyz, g0[t1].m0.w);
 }

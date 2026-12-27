@@ -6,6 +6,6 @@ RWStructuredBuffer<float4> buf : register(u0);
 void main()
 {
 	for (int t0 = 0; t0 < n; t0++) {
-		buf[t0] = 2 * buf[t0 + 3 & 7];
+		buf[t0] = 2 * buf[(t0 + 3) & 7];
 	}
 }

@@ -35,7 +35,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 			t2 = uint2(t0.x - t2.x - 3 * t6 * (t5 - 1), t6);
 			if (t2.x < 3 * t7) {
 				int t8 = t7 * -(t2.x / t7) + t2.x + t5;
-				int t9 = t2.x / t7 & 1 ? t8 : t5 - t8 + t2.y;
+				int t9 = (t2.x / t7) & 1 ? t8 : t5 - t8 + t2.y;
 				uint t10 = (k * 2) - t9;
 				t3 = float2(s[(int)t5 >= k ? k == 1 ? (k * 2) - t5 - 1 : (k * 2) - t5 : t5], s[t9 >= k ? k == 1 ? t10 - 1 : t10 : t9]);
 			} else {

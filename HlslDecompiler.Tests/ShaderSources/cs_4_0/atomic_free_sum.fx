@@ -20,7 +20,7 @@ void main(CS_IN i)
 	uint t1 = 0;
 	[loop]
 	for (uint t2 = 0; t2 < 8; t2++) {
-		uint t3 = g0[t2 + i.sv_groupindex & 63];
+		uint t3 = g0[(t2 + i.sv_groupindex) & 63];
 		t1 += t3 & 255;
 	}
 	output[i.sv_dispatchthreadid.x] = (float)t1 / (float)count;

@@ -20,7 +20,7 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	uint t1 = sv_groupindex + 8;
 	uint t2 = i[t1];
 	o[sv_groupindex] = t2 * icb[t0].x;
-	if (icb[t0 + 1 & 7].x != 0) {
+	if (icb[(t0 + 1) & 7].x != 0) {
 		o[t1] = t2 * icb[t0].x + 5;
 	}
 }

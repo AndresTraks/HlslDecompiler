@@ -43,5 +43,5 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	g0[sv_groupindex].m0 = t0;
 	g0[sv_groupindex].m4 = t2;
 	GroupMemoryBarrierWithGroupSync();
-	o[sv_groupindex] = 3 * g0[sv_groupindex ^ 1].m0 ^ g0[sv_groupindex ^ 1].m4;
+	o[sv_groupindex] = (3 * g0[sv_groupindex ^ 1].m0) ^ g0[sv_groupindex ^ 1].m4;
 }

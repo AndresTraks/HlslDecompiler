@@ -30,7 +30,7 @@ void main(CS_IN i)
 	float t1 = 0;
 	[loop]
 	for (uint t2 = 0; t2 < 4; t2++) {
-		uint t3 = t2 + i.sv_groupindex & 63;
+		uint t3 = (t2 + i.sv_groupindex) & 63;
 		float4 t4 = g0[t3];
 		t0 += t4.xyz * t4.w;
 		t1 += t4.w;

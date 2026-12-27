@@ -21,6 +21,6 @@ void main(CS_IN i)
 	g0[i.sv_groupindex].m0 = input[i.sv_dispatchthreadid.x];
 	g0[i.sv_groupindex].m4 = (float)(i.sv_dispatchthreadid.x + 7);
 	AllMemoryBarrierWithGroupSync();
-	uint t0 = i.sv_groupindex + 1 & 31;
+	uint t0 = (i.sv_groupindex + 1) & 31;
 	output[i.sv_dispatchthreadid.x] = g0[t0].m0 / g0[t0].m4;
 }

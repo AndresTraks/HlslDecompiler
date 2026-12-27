@@ -29,6 +29,7 @@ public class EffectTests
     [TestCase("fx_2_0", "preshader_reads_past_a_trimmed_matrix", "ps_2_0 vs_2_0")]
     [TestCase("fx_2_0", "shader_model_3", "ps_3_0 vs_3_0")]
     [TestCase("fx_2_0", "structure", "ps_2_0 ps_2_0 vs_2_0 ps_2_0 vs_2_0")]
+    [TestCase("fx_2_0", "unnamed_pass_and_write_mask", "vs_1_1 ps_2_0 vs_1_1 ps_2_0 vs_2_0")]
     [TestCase("fx_4_0", "linkage", "vs_4_0 gs_4_0 ps_4_0")]
     [TestCase("fx_4_0", "passes", "vs_4_0 gs_4_0 ps_4_0 ps_4_0")]
     [TestCase("fx_4_0", "structure", "vs_4_0 gs_4_0 ps_4_0 ps_4_0 ps_4_0 vs_4_0 gs_4_0")]
@@ -69,6 +70,19 @@ public class EffectTests
         var hlsl = new StringWriter();
         new D3D9EffectWriter(reader.ReadD3D9Effect(), doAstAnalysis: writer == "ast").Write(hlsl);
         Assert.That(hlsl.ToString().Split('\n').Select(l => l.Trim()), Does.Contain(line));
+    }
+
+    // States and passes read as the source wrote them.
+    [TestCase("unnamed_pass_and_write_mask", "ColorWriteEnable = Red | Green | Alpha;")]
+    [TestCase("unnamed_pass_and_write_mask", "pass")]
+    [TestCase("unnamed_pass_and_write_mask", "VertexShader = compile vs_2_0 vs_Hi();")]
+    public void D3D9EffectReadsAsWritten(string effect, string line)
+    {
+        using var reader = new EffectReader(File.OpenRead(Path.Combine(Root, "fx_2_0", effect + ".fxc")));
+        var hlsl = new StringWriter();
+        new D3D9EffectWriter(reader.ReadD3D9Effect(), doAstAnalysis: true).Write(hlsl);
+        // The indent only: a pass without a name is `pass`, not `pass `.
+        Assert.That(hlsl.ToString().Split('\n').Select(l => l.TrimStart().TrimEnd('\r')), Does.Contain(line));
     }
 
     public static IEnumerable<TestCaseData> PreshadedEffects()

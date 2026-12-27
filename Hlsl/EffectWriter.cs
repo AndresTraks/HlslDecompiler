@@ -88,7 +88,7 @@ public sealed class EffectWriter
                 {
                     foreach (EffectAssignment assignment in pass.Assignments.Where(a => a.Shader != null))
                     {
-                        string place = string.Join("_", new[] { group.Name, technique.Name, pass.Name }.Where(n => n != null));
+                        string place = string.Join("_", new[] { group.Name, technique.Name, pass.Name }.Where(n => !string.IsNullOrEmpty(n)));
                         NameShader(assignment.Shader, place);
                     }
                 }
@@ -349,7 +349,7 @@ public sealed class EffectWriter
             _indent = outer + "\t";
             foreach (EffectPass pass in technique.Passes)
             {
-                WriteLine($"pass{(pass.Name != null ? " " + pass.Name : "")}{Annotations(pass.Annotations)}");
+                WriteLine($"pass{(!string.IsNullOrEmpty(pass.Name) ? " " + pass.Name : "")}{Annotations(pass.Annotations)}");
                 WriteLine("{");
                 _indent = outer + "\t\t";
                 WritePassAssignments(pass.Assignments);

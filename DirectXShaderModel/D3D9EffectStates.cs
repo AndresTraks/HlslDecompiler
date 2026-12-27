@@ -7,7 +7,8 @@ namespace HlslDecompiler.DirectXShaderModel;
 /// An fx_2_0 state. IsIndexed: one of several told apart by an index (stage,
 /// sampler, light, transform, constant register).
 /// </summary>
-public sealed record D3D9EffectStateInfo(string Name, bool IsIndexed = false, IReadOnlyDictionary<uint, string> ValueNames = null);
+public sealed record D3D9EffectStateInfo(string Name, bool IsIndexed = false, IReadOnlyDictionary<uint, string> ValueNames = null,
+    IReadOnlyList<string> FlagNames = null);
 
 /// <summary>
 /// D3DX9's state table, in the order of state_table in Wine's d3dx9_36/effect.c.
@@ -45,6 +46,9 @@ public static class D3D9EffectStates
         "ModulateInvColor_AddAlpha", "BumpEnvMap", "BumpEnvMapLuminance", "DotProduct3", "MultiplyAdd", "Lerp");
     private static readonly Dictionary<uint, string> TextureArgument = Names("Diffuse", "Current", "Texture",
         "TFactor", "Specular", "Temp", "Constant");
+
+    // D3DCOLORWRITEENABLE_*, a bit each.
+    private static readonly string[] ColorWrites = ["Red", "Green", "Blue", "Alpha"];
 
     public static readonly IReadOnlyList<D3D9EffectStateInfo> All = Build();
 
@@ -116,7 +120,7 @@ public static class D3D9EffectStates
             new("PatchEdgeStyle"),
             new("DebugMonitorToken"),
             new("IndexedVertexBlendEnable", ValueNames: Bool),
-            new("ColorWriteEnable"),
+            new("ColorWriteEnable", FlagNames: ColorWrites),
             new("TweenFactor"),
             new("BlendOp", ValueNames: BlendOp),
             new("PositionDegree"),
@@ -136,9 +140,9 @@ public static class D3D9EffectStates
             new("CCW_StencilZFail", ValueNames: StencilOp),
             new("CCW_StencilPass", ValueNames: StencilOp),
             new("CCW_StencilFunc", ValueNames: Comparison),
-            new("ColorWriteEnable1"),
-            new("ColorWriteEnable2"),
-            new("ColorWriteEnable3"),
+            new("ColorWriteEnable1", FlagNames: ColorWrites),
+            new("ColorWriteEnable2", FlagNames: ColorWrites),
+            new("ColorWriteEnable3", FlagNames: ColorWrites),
             new("BlendFactor"),
             new("SRGBWriteEnable", ValueNames: Bool),
             new("DepthBias"),

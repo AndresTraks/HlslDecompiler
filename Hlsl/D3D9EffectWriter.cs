@@ -92,7 +92,7 @@ public sealed class D3D9EffectWriter
             {
                 foreach (D3D9EffectState state in pass.States.Where(s => s.Kind == D3D9StateKind.Shader))
                 {
-                    NameShader(state.Shader, $"{technique.Name}_{pass.Name}");
+                    NameShader(state.Shader, string.Join("_", new[] { technique.Name, pass.Name }.Where(n => !string.IsNullOrEmpty(n))));
                 }
             }
         }
@@ -249,7 +249,7 @@ public sealed class D3D9EffectWriter
         foreach (D3D9EffectPass pass in technique.Passes)
         {
             _indent = "\t";
-            WriteLine($"pass{(pass.Name != null ? " " + pass.Name : "")}{Annotations(pass.Annotations)}");
+            WriteLine($"pass{(!string.IsNullOrEmpty(pass.Name) ? " " + pass.Name : "")}{Annotations(pass.Annotations)}");
             WriteLine("{");
             _indent = "\t\t";
             foreach (D3D9EffectState state in pass.States)
@@ -300,6 +300,11 @@ public sealed class D3D9EffectWriter
             if (info.ValueNames != null && info.ValueNames.TryGetValue(bits, out string name))
             {
                 return name;
+            }
+            // A mask of named bits, as the source wrote it: `Red | Green | Blue`.
+            if (info.FlagNames != null && bits != 0 && bits >> info.FlagNames.Count == 0)
+            {
+                return string.Join(" | ", info.FlagNames.Where((_, i) => (bits & (1u << i)) != 0));
             }
             return value.Type switch
             {

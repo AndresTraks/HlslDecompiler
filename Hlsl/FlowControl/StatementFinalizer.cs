@@ -1324,6 +1324,13 @@ public class StatementFinalizer
                 {
                     continue;
                 }
+                // Written again where it is read: nothing can change it in between.
+                if (IsGroupSharedDwordOffset(tempValue) && inputAssignment == null
+                    && !tempValue.Outputs.Any(usage => usage is PhiNode))
+                {
+                    statement.Outputs.Remove(newAssignment.Key);
+                    continue;
+                }
                 // Read only by mixed readers, which keep the expression: assigning it
                 // would overwrite the old value they still read.
                 if (mixedReaders.TryGetValue(newAssignment.Key, out List<HlslTreeNode> mixedRoots)
@@ -2655,6 +2662,59 @@ public class StatementFinalizer
             && ReferenceEquals(first.Address, second.Address)
             && first.Value is RegisterInputNode resource1 && second.Value is RegisterInputNode resource2
             && resource1.RegisterComponentKey.RegisterKey.Equals(resource2.RegisterComponentKey.RegisterKey);
+    }
+
+    /// <summary>
+    /// A thread id in bytes, `gi << 2`, read only as the dword offset of groupshared
+    /// elements, each written as its index, `g0[1][gi]`. Named, it read `g0[1][t0 /
+    /// 4]`, and fxc computed the offset twice. The id never changes, so written
+    /// again anywhere it is the same value.
+    /// </summary>
+    private bool IsGroupSharedDwordOffset(HlslTreeNode value)
+    {
+        HlslTreeNode id = value switch
+        {
+            ShiftLeftOperation { Value: var shifted, Amount: ConstantNode { IntegerValue: 2 } } => shifted,
+            MultiplyOperation { Inputs: [ConstantNode { IntegerValue: 4 }, var factor] } => factor,
+            MultiplyOperation { Inputs: [var factor, ConstantNode { IntegerValue: 4 }] } => factor,
+            _ => null,
+        };
+        if (id is not RegisterInputNode { RegisterComponentKey.RegisterKey: D3D10RegisterKey
+            {
+                OperandType: OperandType.InputThreadID or OperandType.InputThreadGroupID
+                    or OperandType.InputThreadIDInGroup or OperandType.InputThreadIDInGroupFlattened,
+            } })
+        {
+            return false;
+        }
+        if (!value.Outputs.All(reader => reader is LoadStructuredNode load
+            && ReferenceEquals(load.ByteOffset, value) && !ReferenceEquals(load.Address, value)
+            && IsGroupSharedMemory(load.Value)))
+        {
+            return false;
+        }
+        bool offsetOnly = true;
+        bool held = false;
+        new StatementVisitor(_statements).Visit(statement =>
+        {
+            if (!statement.HeldNodes.Contains(value))
+            {
+                return;
+            }
+            held = true;
+            offsetOnly &= statement is StoreStructuredStatement store
+                && ReferenceEquals(store.ByteOffset, value) && !ReferenceEquals(store.Address, value)
+                && !store.Values.Contains(value) && IsGroupSharedMemory(store.Destination);
+        });
+        return offsetOnly && (held || value.Outputs.Count != 0);
+    }
+
+    private static bool IsGroupSharedMemory(HlslTreeNode node)
+    {
+        return node is RegisterInputNode { RegisterComponentKey.RegisterKey: D3D10RegisterKey
+        {
+            OperandType: OperandType.ThreadGroupSharedMemory,
+        } };
     }
 
     /// <summary>

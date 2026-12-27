@@ -857,6 +857,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "msaa_resolve_unpacks_whole_samples")]
     [TestCase("cs_5_0", "distance_to_widened_point")]
     [TestCase("cs_5_0", "typed_view_read_back")]
+    [TestCase("cs_5_0", "scan_between_two_rows")]
     [TestCase("cs_5_1", "register_spaces")]
     [TestCase("cs_5_1", "resource_arrays_in_spaces")]
     [TestCase("cs_5_1", "resources_picked_at_run_time")]

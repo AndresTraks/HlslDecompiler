@@ -5507,7 +5507,7 @@ public partial class HlslAstWriter : HlslWriter
                 && starts.Keys.Any(firstStarts.ContainsKey)
                 && starts.All(start => !firstStarts.TryGetValue(start.Key, out int other) || other == start.Value))];
             sums.RemoveAll(lanes.Contains);
-            if (!IsClosed(lanes, registerGroups))
+            if (!IsClosed(lanes, registerGroups) || lanes.Any(IsSwizzledSampleSum))
             {
                 continue;
             }
@@ -5621,6 +5621,24 @@ public partial class HlslAstWriter : HlslWriter
                 }
             }
         }
+        // Or read lane by lane by one instruction, in its lanes' order: an
+        // average's `0.25 * sum`, one mul.
+        if (vectors.Count == 0)
+        {
+            foreach (var instruction in sumOf.Keys
+                .Where(top => top.Outputs.Count == 1 && top.Outputs[0] is Operation { SourceInstruction: > 0 })
+                .GroupBy(top => top.Outputs[0].SourceInstruction))
+            {
+                HlslTreeNode[] vector = [.. instruction.OrderBy(top => top.Outputs[0].SourceComponent)];
+                // In the sums' own lanes too: read swizzled, the loop would add
+                // swizzled terms (`t1 += color.Load(t0, i).zyxw`).
+                if (AreSums(vector) && vector.Select(top => top.Outputs[0].SourceComponent).Distinct().Count() == vector.Length
+                    && vector.All(top => top.SourceComponent == top.Outputs[0].SourceComponent))
+                {
+                    vectors.Add(vector);
+                }
+            }
+        }
         var read = new Dictionary<UnrolledSum, (int Vector, int Lane)>(ReferenceEqualityComparer.Instance);
         var members = new List<HlslTreeNode[]>();
         foreach (HlslTreeNode[] vector in vectors.OrderByDescending(vector => vector.Length))
@@ -5701,6 +5719,11 @@ public partial class HlslAstWriter : HlslWriter
         var starts = new Dictionary<object, int>();
         foreach (int p in sum.Varying)
         {
+            if (sum.Leaves[0][p].Leaf is ConstantNode { IntegerValue: int sample })
+            {
+                starts[nameof(ResourceLoadNode.SampleIndex)] = sample;
+                continue;
+            }
             RegisterComponentKey key = ((RegisterInputNode)sum.Leaves[0][p].Leaf).RegisterComponentKey;
             if (sum.Leaves[1][p].Leaf is RegisterInputNode second
                 && second.RegisterComponentKey.RegisterKey.Equals(key.RegisterKey))
@@ -5837,6 +5860,16 @@ public partial class HlslAstWriter : HlslWriter
             || node is LoadStructuredNode load && Reachable([load.Address]).Any(varyingLeaves.Contains));
         foreach (int p in varying)
         {
+            // Samples of a multisampled texel in turn, from the first.
+            if (leaves[0][p].Leaf is ConstantNode)
+            {
+                if (!leaves.Select((l, k) => ((ConstantNode)l[p].Leaf).IntegerValue == k).All(inTurn => inTurn))
+                {
+                    return false;
+                }
+                readsAnArray = true;
+                continue;
+            }
             RegisterComponentKey[] keys = [.. leaves.Select(l => ((RegisterInputNode)l[p].Leaf).RegisterComponentKey)];
             if (IsArrayElementPerIteration(keys))
             {
@@ -5853,6 +5886,24 @@ public partial class HlslAstWriter : HlslWriter
             }
         }
         return readsAnArray;
+    }
+
+    // Samples summed swizzled, as fxc does for an average it returns swizzled: a
+    // loop would add `Load(t0, i).zyxw`, where the sum written out reads plainly.
+    // Each lane's term reads its own lane of a sample, if beside others.
+    private bool IsSwizzledSampleSum(UnrolledSum sum)
+    {
+        return sum.Grid == null && sum.Varying.Any(p => sum.Leaves[0][p].Leaf is ConstantNode)
+            && !IterationNodes(sum.Iterations[0], sum.Leaves[0]).OfType<ResourceLoadNode>()
+                .Any(load => load.HasSampleIndex && load.ComponentIndex == sum.Top.SourceComponent);
+    }
+
+    // A literal read as a multisample load's sample index, and only so.
+    private static bool IsSampleIndex(HlslTreeNode node)
+    {
+        return node.Outputs.Count != 0 && node.Outputs.All(reader => reader is ResourceLoadNode { HasSampleIndex: true } load
+            && ReferenceEquals(load.SampleIndex, node)
+            && !load.Inputs.Where((_, i) => i != load.Inputs.IndexOf(node)).Any(input => ReferenceEquals(input, node)));
     }
 
     // Worth a name before the loop: a call, or arithmetic beyond a sign on a read.
@@ -6161,6 +6212,10 @@ public partial class HlslAstWriter : HlslWriter
     // A color index counts in its bgra order: `blendindices.x` is the input's z.
     private static int Position(HlslTreeNode leaf)
     {
+        if (leaf is ConstantNode { IntegerValue: int sample })
+        {
+            return sample;
+        }
         RegisterComponentKey key = ((RegisterInputNode)leaf).RegisterComponentKey;
         int component = leaf.Outputs.Count != 0 && leaf.Outputs.All(NodeCompiler.IsColorIndex)
             ? key.ComponentIndex switch { 0 => 2, 2 => 0, int c => c }
@@ -6324,11 +6379,15 @@ public partial class HlslAstWriter : HlslWriter
         for (int p = 0; p < leaves[0].Count; p++)
         {
             HlslTreeNode first = leaves[0][p].Leaf;
-            if (leaves.All(l => ReferenceEquals(l[p].Leaf, first) || l[p].Leaf is ConstantNode && first is ConstantNode))
+            if (leaves.All(l => ReferenceEquals(l[p].Leaf, first)
+                || l[p].Leaf is ConstantNode constant && first is ConstantNode firstConstant
+                    && constant.IntegerValue == firstConstant.IntegerValue && constant.Value.Equals(firstConstant.Value)))
             {
                 continue;
             }
-            if (!leaves.All(l => l[p].Leaf is RegisterInputNode))
+            // A multisample load's sample index, a literal per iteration.
+            if (!leaves.All(l => l[p].Leaf is RegisterInputNode)
+                && !leaves.All(l => l[p].Leaf is ConstantNode { IntegerValue: not null } && IsSampleIndex(l[p].Leaf)))
             {
                 return null;
             }
@@ -6376,6 +6435,12 @@ public partial class HlslAstWriter : HlslWriter
             {
                 return false;
             }
+            leaves.Add((a, b));
+            return true;
+        }
+        if (a is ConstantNode { IntegerValue: not null } sa && b is ConstantNode { IntegerValue: not null }
+            && IsSampleIndex(sa) && IsSampleIndex(b))
+        {
             leaves.Add((a, b));
             return true;
         }
@@ -7178,6 +7243,11 @@ public partial class HlslAstWriter : HlslWriter
             }
             foreach (int p in lane.Varying)
             {
+                if (lane.Leaves[0][p].Leaf is ConstantNode sampleIndex)
+                {
+                    copies.TryAdd(sampleIndex, counter);
+                    continue;
+                }
                 var leaf = (RegisterInputNode)lane.Leaves[0][p].Leaf;
                 if (copies.ContainsKey(leaf))
                 {

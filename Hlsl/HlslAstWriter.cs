@@ -5342,7 +5342,10 @@ public partial class HlslAstWriter : HlslWriter
             // k];` once, then took its halves, not the element again for each. Not
             // a struct's member, read by its name (`lights[t8].intensity`), nor
             // groupshared memory, which has no element type to go by.
+            // A rounding written three times or more is named however small: a
+            // layer blend's `lo = floor(l)`, read as a layer, plus one, and in `l - lo`.
             if (CountReachable(node) <= SharedSubexpressionThreshold
+                && !(node is FloorOperation && writtenCount >= 3 && count >= 3)
                 && !(node is LoadStructuredNode { Address: Operation, IsRaw: false, IsGroupShared: false } load
                     && load.Inputs[2] is RegisterInputNode resource
                     && _registers.HasVectorStructuredElement(resource.RegisterComponentKey.RegisterKey)))
@@ -5379,7 +5382,7 @@ public partial class HlslAstWriter : HlslWriter
         {
             CloseUpNumbering(resourceInfo, firstNumber);
         }
-        List<HlslTreeNode[]> named = Renumber(resourceInfo);
+        List<HlslTreeNode[]> named = Renumber(resourceInfo, registerGroups);
         RecordNames(named);
         InheritNewValueReads(named, registerGroups);
         return named;
@@ -10316,9 +10319,9 @@ public partial class HlslAstWriter : HlslWriter
     /// Renumbers hoisted variables in writing order; outer repeats are named first,
     /// so creation order is roughly the reverse.
     /// </summary>
-    private List<HlslTreeNode[]> Renumber(List<HlslTreeNode[]> assignments)
+    private List<HlslTreeNode[]> Renumber(List<HlslTreeNode[]> assignments, IList<HlslTreeNode[]> registerGroups = null)
     {
-        List<HlslTreeNode[]> sorted = TempAssignmentOrder.Sort(InReadOrder(assignments));
+        List<HlslTreeNode[]> sorted = TempAssignmentOrder.Sort(InReadOrder(assignments, registerGroups));
         // A group's variables in order: one, but a rerolled loop's accumulators.
         List<List<int>> variables = [.. sorted.Select(group => group
             .Select(a => ((TempAssignmentNode)a).TempVariable.DeclarationIndex.Value)
@@ -10340,17 +10343,34 @@ public partial class HlslAstWriter : HlslWriter
     /// Sorts resource reads among themselves by text, in their existing slots, so
     /// fxc's scheduling of independent samples does not flip between round trips.
     /// </summary>
-    private List<HlslTreeNode[]> InReadOrder(List<HlslTreeNode[]> assignments)
+    private List<HlslTreeNode[]> InReadOrder(List<HlslTreeNode[]> assignments, IList<HlslTreeNode[]> registerGroups)
     {
         List<int> places = [.. Enumerable.Range(0, assignments.Count).Where(i => IsResourceRead(assignments[i]))];
         if (places.Count < 2)
         {
             return assignments;
         }
+        // Where each is first read: what the statement writes, then the other
+        // names, as the source wrote them (`lerp(a, b)` samples a first).
+        string readers = string.Join("\n", (registerGroups ?? [])
+            .Concat(Enumerable.Range(0, assignments.Count).Where(i => !places.Contains(i)).Select(i => assignments[i]))
+            .Select(group => _compiler.Measure([group.Select(a => a is TempAssignmentNode assignment ? assignment.Value : a)]).Recording[^1].Text));
+        int FirstRead(HlslTreeNode[] group)
+        {
+            Match read = Regex.Match(readers,
+                $@"(?<![\w.]){Regex.Escape(_registers.TemporaryPrefix)}{((TempAssignmentNode)group[0]).TempVariable.DeclarationIndex}\b");
+            return read.Success ? read.Index : int.MaxValue;
+        }
+        string Text(HlslTreeNode[] group) =>
+            _compiler.Measure([group.Select(a => ((TempAssignmentNode)a).Value)]).Recording[^1].Text;
+        // Reads alike but for the names they read sort by text only by their
+        // numbers; those go where they are first read.
+        var names = new Regex($@"(?<![\w.]){Regex.Escape(_registers.TemporaryPrefix)}\d+\b");
         List<HlslTreeNode[]> reads = [.. places
             .Select(i => assignments[i])
-            .OrderBy(group => _compiler.Measure([group.Select(a => ((TempAssignmentNode)a).Value)]).Recording[^1].Text,
-                StringComparer.Ordinal)];
+            .OrderBy(group => names.Replace(Text(group), _registers.TemporaryPrefix), StringComparer.Ordinal)
+            .ThenBy(FirstRead)
+            .ThenBy(Text, StringComparer.Ordinal)];
         List<HlslTreeNode[]> ordered = [.. assignments];
         for (int k = 0; k < places.Count; k++)
         {

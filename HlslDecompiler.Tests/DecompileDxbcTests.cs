@@ -886,6 +886,7 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "bitonic_sort_reads_its_thread_id")]
     [TestCase("ps_4_1", "msaa_samples_resolved_in_a_loop")]
     [TestCase("ps_4_1", "msaa_samples_weighted_by_depth")]
+    [TestCase("ps_4_0", "array_layers_blended_from_floor")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

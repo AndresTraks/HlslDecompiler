@@ -234,40 +234,53 @@ public sealed class NodeCompiler
         }
 
         // Each row a row of one matrix, in order, times the same second matrix.
-        MatrixMultiplicationContext first = null;
-        string leftMatrix = null;
-        for (int i = 0; i < rowCount; i++)
-        {
-            MatrixMultiplicationContext multiplication =
-                _nodeGrouper.MatrixMultiplicationGrouper.TryGetMultiplicationGroup(pairs[i].Row);
-            if (multiplication?.MatrixDeclaration == null
-                || _registers.TryGetMatrixRow(multiplication.Vector) is not (string matrix, int row)
-                || row != i)
-            {
-                return null;
-            }
-            if (i == 0)
-            {
-                (first, leftMatrix) = (multiplication, matrix);
-            }
-            else if (matrix != leftMatrix
-                || !multiplication.MatrixDeclaration.Equals(first.MatrixDeclaration)
-                || multiplication.IsMatrixByVector != first.IsMatrixByVector)
-            {
-                return null;
-            }
-        }
-        if (_registers.ConstantDeclarations.FirstOrDefault(d => d.Name == leftMatrix)?.TypeInfo.Rows != rowCount)
-        {
-            return null;
-        }
-        string product = _matrixMultiplicationCompiler.CompileMatrixProduct(first, leftMatrix);
+        string product = TryCompileRowProduct([.. pairs.Select(p => p.Row.ToArray())]);
         if (product == null)
         {
             return null;
         }
         MarkGrouped(components, vector);
         return $"mul({Compile(vector)}, {product})";
+    }
+
+    /// <summary>
+    /// The matrix whose row i is rows[i]: a declared matrix's rows in order
+    /// (`world`), or each row a row of such a matrix times one second matrix,
+    /// `mul(world, view)`, and so on for a longer chain, `mul(mul(world, view),
+    /// proj)`, as a preshader multiplies them. Null for anything else.
+    /// </summary>
+    private string TryCompileRowProduct(List<HlslTreeNode[]> rows, int depth = 0)
+    {
+        int rowCount = rows.Count;
+        // A declared matrix only inside a product: by itself it is a plain mul,
+        // the multiplication grouper's.
+        if (depth > 0 && rows.Select((row, i) => _registers.TryGetMatrixRow(row) is (string matrix, int index) && index == i
+                ? matrix : null).Distinct().ToList() is [string declared]
+            && _registers.ConstantDeclarations.FirstOrDefault(d => d.Name == declared)?.TypeInfo.Rows == rowCount)
+        {
+            return declared;
+        }
+        if (depth > 3)
+        {
+            return null;
+        }
+        var multiplications = new List<MatrixMultiplicationContext>();
+        foreach (HlslTreeNode[] row in rows)
+        {
+            MatrixMultiplicationContext multiplication =
+                _nodeGrouper.MatrixMultiplicationGrouper.TryGetMultiplicationGroup([.. row]);
+            if (multiplication?.MatrixDeclaration == null
+                || multiplications.Count > 0
+                    && (!multiplication.MatrixDeclaration.Equals(multiplications[0].MatrixDeclaration)
+                        || multiplication.IsMatrixByVector != multiplications[0].IsMatrixByVector))
+            {
+                return null;
+            }
+            multiplications.Add(multiplication);
+        }
+        return TryCompileRowProduct([.. multiplications.Select(m => m.Vector)], depth + 1) is string left
+            ? _matrixMultiplicationCompiler.CompileMatrixProduct(multiplications[0], left)
+            : null;
     }
 
     private string TryCompileMatrixRowDot(HlslTreeNode dot)
@@ -316,6 +329,9 @@ public sealed class NodeCompiler
                 return rest == null ? null : [(multiplyAdd.Factor1, multiplyAdd.Factor2), .. rest];
             case MultiplyOperation multiply:
                 return [(multiply.Factor1, multiply.Factor2)];
+            // A dp4 of the vector with a register the preshader filled: lane by lane.
+            case DotProductOperation { X: GroupNode x, Y: GroupNode y } when x.Inputs.Count == y.Inputs.Count:
+                return [.. x.Inputs.Zip(y.Inputs)];
             default:
                 return null;
         }

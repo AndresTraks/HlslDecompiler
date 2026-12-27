@@ -59,11 +59,13 @@ public class EffectTests
     }
 
     // Arithmetic split between preshader and shader reads back as one expression.
-    [TestCase("ast", "o.position = mul(i.position, mul(world, viewProjection));")]
-    [TestCase("ast", "return tex2D(diffuseSampler, texcoord) * tint + (2 * scale + 1) * tint;")]
-    public void PreshadedArithmeticReadsAsWritten(string writer, string line)
+    [TestCase("preshader", "ast", "o.position = mul(i.position, mul(world, viewProjection));")]
+    [TestCase("preshader", "ast", "return tex2D(diffuseSampler, texcoord) * tint + (2 * scale + 1) * tint;")]
+    // A product of three, its fourth row past the vertex shader's float3x3 world.
+    [TestCase("preshader_reads_past_a_trimmed_matrix", "ast", "o.position = mul(i.position, mul(mul(world, view), proj));")]
+    public void PreshadedArithmeticReadsAsWritten(string effect, string writer, string line)
     {
-        using var reader = new EffectReader(File.OpenRead(Path.Combine(Root, "fx_2_0", "preshader.fxc")));
+        using var reader = new EffectReader(File.OpenRead(Path.Combine(Root, "fx_2_0", effect + ".fxc")));
         var hlsl = new StringWriter();
         new D3D9EffectWriter(reader.ReadD3D9Effect(), doAstAnalysis: writer == "ast").Write(hlsl);
         Assert.That(hlsl.ToString().Split('\n').Select(l => l.Trim()), Does.Contain(line));

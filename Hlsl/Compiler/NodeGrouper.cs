@@ -510,13 +510,23 @@ public class NodeGrouper
                 // Lanes of one integer instruction where a lane reads a variable
                 // beside the other's value (`int2(i % 18, row)`, the row named for a
                 // store) are still one op: fxc moved the variable into the lane.
-                bool oneInstruction = HlslTreeNode.IsSameInstruction(node1, node2) && node1 is Operation
-                    && ValueTypes.ComputesInIntegers(node1) == true;
+                bool oneInstruction = HlslTreeNode.IsSameInstruction(node1, node2) && node1 is Operation;
+                bool oneIntegerInstruction = oneInstruction && ValueTypes.ComputesInIntegers(node1) == true;
                 for (int i = 0; i < node1.Inputs.Count; i++)
                 {
-                    if (!CanGroupComponents(node1.Inputs[i], node2.Inputs[i])
-                        && !(oneInstruction && node1.Inputs[i] is not ConstantNode && node2.Inputs[i] is not ConstantNode
-                            && (node1.Inputs[i] is TempVariableNode || node2.Inputs[i] is TempVariableNode)))
+                    HlslTreeNode operand1 = node1.Inputs[i];
+                    HlslTreeNode operand2 = node2.Inputs[i];
+                    if (!CanGroupComponents(operand1, operand2)
+                        && !(oneIntegerInstruction && operand1 is not ConstantNode && operand2 is not ConstantNode
+                            && (operand1 is TempVariableNode || operand2 is TempVariableNode))
+                        // A mad split into its multiply and add: lanes of `mad o0.xyz,
+                        // r1.xyzx, 0.5, 0.5` whose r1 is a variable's x and y beside a
+                        // sqrt are `0.5 * float3(t3, t2, sqrt(...)) + 0.5`, one mad.
+                        // Shader model 4 on: fxc writes ps_1_x vector ops a lane at a
+                        // time anyway, and there grouping only inlined names.
+                        && !(oneInstruction && _registers?.IsShaderModel3OrEarlier == false
+                            && IsTemplateHalf(operand1) && IsTemplateHalf(operand2)
+                            && AreLanesOfOneInstruction(operand1, operand2)))
                     {
                         return false;
                     }
@@ -526,6 +536,31 @@ public class NodeGrouper
         }
 
         return false;
+    }
+
+    // Operands of two lanes of one instruction: a variable beside a value, which
+    // fxc moved into the lane, or the halves a template split the instruction
+    // into (a mad's multiply, made with no instruction of its own) built of such.
+    private static bool IsTemplateHalf(HlslTreeNode node)
+    {
+        return node is Operation && node.SourceInstruction == 0;
+    }
+
+    private bool AreLanesOfOneInstruction(HlslTreeNode operand1, HlslTreeNode operand2)
+    {
+        if (operand1 is ConstantNode || operand2 is ConstantNode)
+        {
+            return false;
+        }
+        if (operand1 is TempVariableNode || operand2 is TempVariableNode)
+        {
+            return true;
+        }
+        return IsTemplateHalf(operand1) && IsTemplateHalf(operand2)
+            && Operation.IsSameKind(operand1, operand2)
+            && operand1.Inputs.Count == operand2.Inputs.Count
+            && operand1.Inputs.Zip(operand2.Inputs).All(inputs => CanGroupComponents(inputs.First, inputs.Second)
+                || AreLanesOfOneInstruction(inputs.First, inputs.Second));
     }
 
     // Whether two nodes are read by different lanes of one instruction, through

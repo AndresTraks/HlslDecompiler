@@ -91,15 +91,18 @@ public static class StatementRerolling
                 statements[s] = [statement[0], .. inner, statement[^1]];
             }
         }
+        // The rounds as fxc left them at the ends of a run, written as the rest:
+        // taken only where a run takes them in.
+        List<List<string>> rounds = [.. statements.Select((statement, s) => AsRound(statements, s))];
         var result = new List<string>();
         int index = 0;
         while (index < statements.Count)
         {
-            if (TryRun(statements, index, names) is var (consumed, loop))
+            if (TryRun(rounds, index, names) is var (consumed, loop))
             {
                 // A round may end with what the run began with (a barrier): the
                 // loop then starts at the work, `if (...) {...} Barrier();`.
-                if (TryRun(statements, index + 1, names) is var (later, laterLoop) && later == consumed)
+                if (TryRun(rounds, index + 1, names) is var (later, laterLoop) && later == consumed)
                 {
                     result.AddRange(statements[index]);
                     (consumed, loop) = (later + 1, laterLoop);
@@ -114,6 +117,60 @@ public static class StatementRerolling
             index++;
         }
         return result;
+    }
+
+    private static readonly Regex GuardedByOne = new(@"^(\s*)if \(((?:\w+\.)?sv_\w+(?:\.[xyzw])?) < 1\) \{$", RegexOptions.Compiled);
+    private static readonly Regex AddedToStored = new(@"^(\s*)(.+) = (\w+) \+ (.+);$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// A statement as a round of a loop reads it, where fxc wrote that round
+    /// otherwise. Under `if (sv_x &lt; 1)` a system value, a uint, is 0, and fxc
+    /// wrote `g0[0] += g0[1]` for `g0[gi] += g0[gi + 1]`. And a value it had just
+    /// stored, `g0[gi] = t0;`, it added from the register: `g0[gi] = t0 +
+    /// g0[gi + 128]` is `g0[gi] += g0[gi + 128]`.
+    /// </summary>
+    private static List<string> AsRound(List<List<string>> statements, int index)
+    {
+        List<string> statement = statements[index];
+        if (statement.Count < 3 || !statement[0].EndsWith('{') || !statement[^1].TrimStart().Equals("}"))
+        {
+            return statement;
+        }
+        var body = statement.GetRange(1, statement.Count - 2);
+        if (GuardedByOne.Match(statement[0]) is { Success: true } guard)
+        {
+            string value = guard.Groups[2].Value;
+            body = [.. body.Select(line => line.Replace("[0]", $"[{value}]").Replace("[1]", $"[{value} + 1]"))];
+        }
+        else
+        {
+            body = [.. body.Select(line =>
+                AddedToStored.Match(line) is { Success: true } added
+                    && IsLastStored(statements, index, added.Groups[2].Value, added.Groups[3].Value)
+                    ? $"{added.Groups[1].Value}{added.Groups[2].Value} += {added.Groups[4].Value};"
+                    : line)];
+        }
+        return [statement[0], .. body, statement[^1]];
+    }
+
+    // Whether `place = value;` is the block's last write before index of either.
+    private static bool IsLastStored(List<List<string>> statements, int index, string place, string value)
+    {
+        string stored = $"{place} = {value};";
+        bool Writes(string line, string name) => line.TrimStart().StartsWith(name + " ", StringComparison.Ordinal)
+            && Regex.IsMatch(line.TrimStart()[name.Length..], @"^ [-+*/|&^]?=");
+        for (int s = index - 1; s >= 0; s--)
+        {
+            if (statements[s] is [string only] && only.Trim() == stored)
+            {
+                return true;
+            }
+            if (statements[s].Any(line => Writes(line, place) || Writes(line, value)))
+            {
+                return false;
+            }
+        }
+        return false;
     }
 
     // Splits lines at one indent into statements; null where the block is not

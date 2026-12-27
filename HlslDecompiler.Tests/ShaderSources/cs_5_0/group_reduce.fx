@@ -16,21 +16,13 @@ void main(CS_IN i)
 	float t0 = input[i.sv_dispatchthreadid.x];
 	g0[i.sv_groupindex] = t0;
 	GroupMemoryBarrierWithGroupSync();
-	if (i.sv_groupindex < 64) {
-		g0[i.sv_groupindex] = t0 + g0[i.sv_groupindex + 64];
-	}
-	GroupMemoryBarrierWithGroupSync();
 	[unroll]
-	for (int k = 32; k >= 2; k >>= 1) {
+	for (int k = 64; k >= 1; k >>= 1) {
 		if (i.sv_groupindex < k) {
 			g0[i.sv_groupindex] += g0[i.sv_groupindex + k];
 		}
 		GroupMemoryBarrierWithGroupSync();
 	}
-	if (i.sv_groupindex < 1) {
-		g0[0] += g0[1];
-	}
-	GroupMemoryBarrierWithGroupSync();
 	if (i.sv_groupindex == 0) {
 		output[i.sv_groupid.x] = g0[0];
 	}

@@ -213,7 +213,7 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	uint t1 = sv_groupindex + 64;
 	uint t2 = icb0[t0].z * icb1[t0].y + ((uint)icb0[t0].x >> i[t1]);
 	if (sv_groupindex < (mode ? 64 : 16)) {
-		t2 = (i[t2 & 63] * icb1[t1 - 64].z + t2) ^ icb1[t1 - 64].y;
+		t2 = icb1[t1 - 64].y ^ (t2 + i[t2 & 63] * icb1[t1 - 64].z);
 	}
 	o[sv_groupindex] = t2;
 }

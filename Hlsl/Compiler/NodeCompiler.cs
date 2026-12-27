@@ -3770,8 +3770,10 @@ public sealed class NodeCompiler
                     {
                         (addend1, addend2) = (addend2, addend1);
                     }
-                    // An accumulation names what it adds to first: `t0 = t0 + x`.
-                    else if (_compileDepth == _topDepth && _assignedVariables != null
+                    // An accumulation names what it adds to first: `t0 = t0 + x`, and
+                    // deeper, `t9 = t9 + a * w + b * w`, not `a * w + t9 + b * w`.
+                    else if (_assignedVariables != null
+                        && (_compileDepth == _topDepth || IsProductAddend(addend1.First()))
                         && addend2.All(_assignedVariables.Contains)
                         && !addend1.Any(_assignedVariables.Contains))
                     {

@@ -17,7 +17,7 @@ public static class IdiomRecovery
     /// </summary>
     public static void Recover(
         IList<HlslTreeNode[]> groups, MatrixMultiplicationGrouper matrices,
-        bool isShaderModel3OrEarlier)
+        bool isShaderModel3OrEarlier, bool isHullShader = false)
     {
         // First: it patches the groups itself, before the components are indexed.
         RejoinSignedLanes(groups);
@@ -53,6 +53,10 @@ public static class IdiomRecovery
             }
         }
         RecoverLit(all, replaced);
+        if (isHullShader)
+        {
+            ShareSplitProducts(all);
+        }
         foreach (HlslTreeNode[] group in groups)
         {
             for (int i = 0; i < group.Length; i++)
@@ -65,6 +69,44 @@ public static class IdiomRecovery
         }
         // Last, once a normalize has taken the differences it divides.
         RecoverDistances(groups);
+    }
+
+    /// <summary>
+    /// One product for the mads fxc fused it into: `float3 c = 0.25 * sum;` read by
+    /// `c - eye` and `c + id`, where splitting each mad made a product of its own.
+    /// Written twice, fxc tells the outputs apart: a hull shader's patch constants
+    /// became two fork phases, the sum computed in each. Only a product of a
+    /// computed value, which the source would have named; `2 * v.x` is not one.
+    /// Hull shaders only: elsewhere fxc fuses it back alike, and the product
+    /// shared reads no better than written where it is used.
+    /// </summary>
+    private static void ShareSplitProducts(List<HlslTreeNode> all)
+    {
+        static bool IsSplit(HlslTreeNode node) => node is MultiplyOperation { SourceInstruction: 0 } product
+            && product.Outputs.Count != 0
+            && product.Inputs.Any(factor => factor is Operation);
+        List<HlslTreeNode> products = [.. all.Where(IsSplit)];
+        var shared = new List<HlslTreeNode>();
+        foreach (HlslTreeNode product in products)
+        {
+            HlslTreeNode same = shared.FirstOrDefault(other => IsSameProduct(other, product));
+            if (same == null)
+            {
+                shared.Add(product);
+                continue;
+            }
+            product.Replace(same);
+        }
+    }
+
+    // The same value times an equal constant, either way round. Not copies of one
+    // value, which a fork phase's instances compute each for itself, and name so.
+    private static bool IsSameProduct(HlslTreeNode a, HlslTreeNode b)
+    {
+        static bool Same(HlslTreeNode x, HlslTreeNode y) => ReferenceEquals(x, y)
+            || x is ConstantNode && y is ConstantNode && NodeGrouper.AreNodesEquivalent(x, y);
+        return Same(a.Inputs[0], b.Inputs[0]) && Same(a.Inputs[1], b.Inputs[1])
+            || Same(a.Inputs[0], b.Inputs[1]) && Same(a.Inputs[1], b.Inputs[0]);
     }
 
     /// <summary>

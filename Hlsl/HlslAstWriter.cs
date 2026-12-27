@@ -5231,7 +5231,7 @@ public partial class HlslAstWriter : HlslWriter
         MergeEqualLanes(registerGroups);
         // Roots are reduced and nothing is named yet: the point to recover idioms.
         IdiomRecovery.Recover(registerGroups, _grouper.MatrixMultiplicationGrouper,
-            _registers.IsShaderModel3OrEarlier);
+            _registers.IsShaderModel3OrEarlier, _shader.Type == ShaderType.Hull);
         ReadEarlierNames(registerGroups);
         List<HlslTreeNode[]> rerolled = RerollSums(registerGroups);
 

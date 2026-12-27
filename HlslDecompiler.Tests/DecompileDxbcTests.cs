@@ -881,6 +881,7 @@ public class DecompileDxbcTests
     [TestCase("vs_5_1", "bones_from_constant_buffer_array")]
     [TestCase("gs_5_1", "cube_faces_from_constant_buffer_array")]
     [TestCase("hs_5_0", "patch_center_shared_by_two_outputs")]
+    [TestCase("cs_5_0", "culled_sphere_appended_as_uint2")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

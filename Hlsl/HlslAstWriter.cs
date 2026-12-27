@@ -2662,8 +2662,11 @@ public partial class HlslAstWriter : HlslWriter
                 return;
             }
         }
+        // Of a uint2 buffer, `uint2(id.x, slot)`: an int2 converts back, but reads
+        // as another type than the buffer's.
         string value = CompileStoredValue(
-            values, _registers.IsIntegerStructuredMember(appendKey, 0));
+            values, _registers.IsIntegerStructuredMember(appendKey, 0),
+            _registers.IsUnsignedStructuredMember(appendKey, 0) == true);
         WriteLine($"{destination}.Append({value});");
     }
 

@@ -816,7 +816,32 @@ public partial class HlslAstWriter : HlslWriter
             {
                 variable.IsUnsigned = true;
             }
+            // A select of a high bit or mask, combined bitwise with a uint: `uint t1
+            // = a == b ? 0x80000000 : 0;` read by `t1 | g0`, not an int of
+            // -2147483648.
+            else if (assigned.All(value => value is MoveConditionalOperation select
+                    && new[] { select.Source1, select.Source2 }.All(arm => arm is ConstantNode { IntegerValue: not null }))
+                && assigned.SelectMany(value => value.Inputs.Skip(1)).Any(arm => ((ConstantNode)arm).IntegerValue < -65536)
+                && variable.Outputs.Any(reader => reader is BitwiseAndOperation or BitwiseOrOperation or BitwiseXorOperation
+                    && reader.Inputs.Any(operand => !ReferenceEquals(operand, variable)
+                        && (operand is TempVariableNode { IsUnsigned: true }
+                            || IsUnsignedGroupSharedLoad(operand)
+                            || operand is not TempVariableNode && ValueTypes.IsUnsignedValue(operand) == true)))
+                && !ValueTypes.IsReadSigned(variable))
+            {
+                variable.IsUnsigned = true;
+            }
         }
+    }
+
+    // A read of groupshared memory declared uint.
+    private bool IsUnsignedGroupSharedLoad(HlslTreeNode node)
+    {
+        return node is LoadStructuredNode { IsGroupShared: true } load
+            && load.Inputs[2] is RegisterInputNode { RegisterComponentKey.RegisterKey: D3D10RegisterKey key }
+            && CreateIntegerOperandAnalysis() is IntegerOperandAnalysis analysis
+            && analysis.IsIntegerThreadGroupSharedMemory(key.Number)
+            && analysis.IsUnsignedThreadGroupSharedMemory(key.Number);
     }
 
     // A bitwise operation whose text is a uint without a cast, as of a uint input,

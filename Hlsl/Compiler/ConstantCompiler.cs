@@ -33,13 +33,18 @@ public sealed class ConstantCompiler
     /// <summary>
     /// A large unsigned literal is written as one: a hash's `2654435761u`, not
     /// the `-1640531535` its bits read as an int. A small negative, `-1` for
-    /// 0xffffffff, reads better as it is.
+    /// 0xffffffff, reads better as it is. One run of bits is a mask, in hex,
+    /// which fxc reads as a uint: a sign bit's `0x80000000`.
     /// </summary>
     private static string CompileConstant(ConstantNode firstConstant, bool unsigned)
     {
         if (unsigned && firstConstant.IntegerValue is int value && value < -65536)
         {
-            return ((uint)value).ToString(System.Globalization.CultureInfo.InvariantCulture) + "u";
+            uint bits = (uint)value;
+            uint run = bits >> System.Numerics.BitOperations.TrailingZeroCount(bits);
+            return (run & (run + 1)) == 0
+                ? $"0x{bits:x8}"
+                : bits.ToString(System.Globalization.CultureInfo.InvariantCulture) + "u";
         }
         return firstConstant.IntegerValue?.ToString(System.Globalization.CultureInfo.InvariantCulture)
             ?? ConstantFormatter.FormatHlsl(firstConstant.Value);

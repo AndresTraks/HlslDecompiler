@@ -1325,7 +1325,7 @@ public class StatementFinalizer
                     continue;
                 }
                 // Written again where it is read: nothing can change it in between.
-                if (IsGroupSharedDwordOffset(tempValue) && inputAssignment == null
+                if ((IsGroupSharedDwordOffset(tempValue) || IsThreadIdCopy(tempValue)) && inputAssignment == null
                     && !tempValue.Outputs.Any(usage => usage is PhiNode))
                 {
                     statement.Outputs.Remove(newAssignment.Key);
@@ -2670,6 +2670,29 @@ public class StatementFinalizer
     /// 4]`, and fxc computed the offset twice. The id never changes, so written
     /// again anywhere it is the same value.
     /// </summary>
+    /// <summary>
+    /// A copy of a thread's id, which fxc moves into a register an inner loop
+    /// reads, through another register first: `uint t1 = sv_groupindex;` in the
+    /// outer loop of a bitonic sort. The id is the same everywhere, so the loop
+    /// reads it by its own name.
+    /// </summary>
+    private static bool IsThreadIdCopy(HlslTreeNode value)
+    {
+        if (value is not MoveOperation)
+        {
+            return false;
+        }
+        while (value is MoveOperation move)
+        {
+            value = move.Value;
+        }
+        return value is RegisterInputNode { RegisterComponentKey.RegisterKey: D3D10RegisterKey
+            {
+                OperandType: OperandType.InputThreadID or OperandType.InputThreadGroupID
+                    or OperandType.InputThreadIDInGroup or OperandType.InputThreadIDInGroupFlattened,
+            } };
+    }
+
     private bool IsGroupSharedDwordOffset(HlslTreeNode value)
     {
         HlslTreeNode id = value switch

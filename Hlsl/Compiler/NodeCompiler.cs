@@ -6706,9 +6706,13 @@ public sealed class NodeCompiler
         int noMipComponents = is1D ? 1 : hasDepth ? 3 : 2;
         bool mipForm = !(info.MipLevel is ConstantNode zero && zero.Value == 0)
             || assignments.Any(a => ((ResourceInfoNode)a.Value).InfoComponent >= noMipComponents);
+        // The mip count after the sizes, where the variable holds only those.
+        bool levelsFollow = mipForm && !hasDepth && variable.VariableSize == noMipComponents + 1;
         string dimensions = !mipForm && is1D ? name
             : !mipForm && hasDepth ? $"{name}.x, {name}.y, {name}.z"
             : !mipForm ? $"{name}.x, {name}.y"
+            : levelsFollow && is1D ? $"{name}.x, {name}.y"
+            : levelsFollow ? $"{name}.x, {name}.y, {name}.z"
             : is1D ? $"{name}.x, {name}.w"
             : hasDepth ? $"{name}.x, {name}.y, {name}.z, {name}.w"
             : $"{name}.x, {name}.y, {name}.w";

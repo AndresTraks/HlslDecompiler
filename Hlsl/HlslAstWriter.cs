@@ -10491,12 +10491,21 @@ public partial class HlslAstWriter : HlslWriter
                 || call.Any(c => c.InfoComponent >= noMipComponents);
             // Multisampled: width, height[, elements], sample count; no mip level.
             ResourceInfoNode sampleCount = call.FirstOrDefault(c => c.IsSampleCount);
+            bool multisampled = sampleCount != null
+                || dimension is ResourceDimension.Texture2DmsArray or ResourceDimension.Texture2Dms;
+            // The mip count, resinfo's w, follows the sizes: `uint3 t0;` for a 2D
+            // texture's width, height and levels, not a uint4 with z unused.
+            bool levelsFollow = !info.IsBuffer && !multisampled && mipForm && !hasDepth
+                && !call.Any(c => c.InfoComponent >= noMipComponents && c.InfoComponent < 3);
+            int Slot(ResourceInfoNode component) =>
+                levelsFollow && component.InfoComponent == 3 ? noMipComponents : component.InfoComponent;
             TempVariableNode[] variables = _compiler.CreateTempVariables(
                 info.IsBuffer ? (info.ReportsStride ? 2 : 1)
                 : sampleCount != null ? sampleCount.SampleCountComponent + 1
                 // The sample count is in the overload even when not read.
                 : dimension == ResourceDimension.Texture2DmsArray ? 4
                 : dimension == ResourceDimension.Texture2Dms ? 3
+                : levelsFollow ? noMipComponents + 1
                 : mipForm ? 4
                 : noMipComponents);
             foreach (TempVariableNode variable in variables)
@@ -10507,7 +10516,7 @@ public partial class HlslAstWriter : HlslWriter
             }
             assignments.Add([.. call.Select(component =>
             {
-                TempVariableNode variable = variables[component.InfoComponent];
+                TempVariableNode variable = variables[Slot(component)];
                 component.NamedAs = variable;
                 // A float sampleinfo beside a uint resinfo (fxc folds the count's utof
                 // into it) shares the uint call: its readers convert the count.

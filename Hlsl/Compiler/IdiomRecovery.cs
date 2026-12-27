@@ -255,10 +255,11 @@ public static class IdiomRecovery
     }
 
     /// <summary>
-    /// A projection read for its screen position, `c.xy / c.w`: fxc computes rows
-    /// x, y and w and drops the z nothing reads. Recovered whole, with a z lane
-    /// nothing reads, it is `float4 t0 = mul(float4(p, 1), viewProj);` read as
-    /// `t0.xy / t0.w`, not a `(float4x2)` multiply beside `mul(...).w`.
+    /// A projection read for its screen position, `c.xy / c.w`, or tested against
+    /// its w, `c.x < -c.w`: fxc computes rows x, y and w and drops the z nothing
+    /// reads. Recovered whole, with a z lane nothing reads, it is `float4 t0 =
+    /// mul(float4(p, 1), viewProj);` read as `t0.xy / t0.w`, not a `(float4x2)`
+    /// multiply beside `mul(...).w`.
     /// </summary>
     private static void TryRecoverProjectionWithoutZ(
         List<DotProductOperation> ordered,
@@ -322,12 +323,6 @@ public static class IdiomRecovery
         HashSet<HlslTreeNode> taken,
         Dictionary<HlslTreeNode, HlslTreeNode> replaced)
     {
-        // Both divided by the w.
-        if (!ordered.Take(2).All(row => row.Outputs.OfType<DivisionOperation>()
-            .Any(divide => ReferenceEquals(divide.Dividend, row) && ReferenceEquals(divide.Divisor, ordered[2]))))
-        {
-            return;
-        }
         MatrixMultiplicationContext pair = matrices.TryGetMultiplicationGroup([ordered[0], ordered[1]]);
         if (pair is not { MatrixRowCount: 2, MatrixDeclaration.TypeInfo: { Rows: 4, Columns: 4 }, BlendNode: null })
         {

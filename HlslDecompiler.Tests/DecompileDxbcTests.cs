@@ -834,6 +834,7 @@ public class DecompileDxbcTests
     [TestCase("gs_5_0", "corner_lanes_written_together")]
     [TestCase("hs_5_0", "edge_factors_named_per_instance")]
     [TestCase("hs_5_0", "projection_per_instance")]
+    [TestCase("hs_5_0", "patch_culled_outside_the_screen")]
     [TestCase("cs_5_0", "hashed_seed_kept_unsigned")]
     [TestCase("cs_5_0", "groupshared_tile_box_filter")]
     [TestCase("cs_4_0", "load_named_after_its_index")]

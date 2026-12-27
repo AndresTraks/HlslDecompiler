@@ -1404,6 +1404,44 @@ public sealed class NodeCompiler
         return operand;
     }
 
+    /// <summary>
+    /// `v[i]` from `dp4 r, v, icb[i]` over identity rows, where v is a variable: the
+    /// parser takes only constant and input reads, since a temp may be written out
+    /// as `float4(a, b, c, d)`, which takes no subscript. fxc compiles `v[i]` back to
+    /// the same dp4.
+    /// </summary>
+    private string TryCompileIdentityRowDot(HlslTreeNode dot)
+    {
+        for (int selector = 0; selector < 2; selector++)
+        {
+            if (dot.Inputs[selector] is not GroupNode { Inputs: var rows }
+                || dot.Inputs[1 - selector] is not GroupNode { Inputs: var vector }
+                || rows.Count != vector.Count
+                || rows[0] is not RelativeAddressNode first
+                || first.RegisterComponentKey.RegisterKey
+                    is not D3D10RegisterKey { OperandType: OperandType.ImmediateConstantBuffer } icb
+                || rows.Where((row, component) => row is not RelativeAddressNode read
+                    || !icb.Equals(read.RegisterComponentKey.RegisterKey)
+                    || read.ComponentIndex != component
+                    || !ReferenceEquals(read.Index, first.Index)).Any()
+                || !_registers.IsImmediateConstantBufferIdentity(icb.Number, rows.Count)
+                // The whole table, or an index past the identity reads other rows.
+                || !_registers.ImmediateConstantBufferArrays()
+                    .Any(array => array.Start == icb.Number && array.Length == rows.Count)
+                || !vector.All(lane => IsFloatValued(lane)))
+            {
+                continue;
+            }
+            string name = Compile(vector, rows.Count);
+            if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^[A-Za-z_]\w*$"))
+            {
+                continue;
+            }
+            return $"{name}[{CompileAsInteger([first.Index])}]";
+        }
+        return null;
+    }
+
     private static bool IsInputRegisterRead(HlslTreeNode node) =>
         node is RegisterInputNode { RegisterComponentKey.RegisterKey: D3D9RegisterKey { Type: RegisterType.Input or RegisterType.Texture } };
 
@@ -4203,6 +4241,10 @@ public sealed class NodeCompiler
                     int vectorSize = components[0].Inputs[0] is GroupNode vector
                         ? vector.Inputs.Count
                         : PromoteToAnyVectorSize;
+                    if (components.Count == 1 && TryCompileIdentityRowDot(components[0]) is string lane)
+                    {
+                        return lane;
+                    }
                     // A row of a column major matrix spans its registers: as
                     // `dot(m[3], v)` fxc gathers it a lane at a time first, as
                     // `mul(m, v).w` it reads the columns it holds already.

@@ -593,6 +593,7 @@ public class DecompileDxbcTests
     [TestCase("ds_5_0", "patch_constant_index")]
     [TestCase("ds_5_0", "no_control_point_reads")]
     [TestCase("ds_5_0", "control_point_field_offset")]
+    [TestCase("ds_5_0", "bezier_patch_rows_weighted")]
     [TestCase("ps_5_0", "unsigned_divide_int_operands")]
     [TestCase("gs_5_0", "fixed_vertex_field_index")]
     [TestCase("ps_5_0", "cbuffer_masked_index_offset")]

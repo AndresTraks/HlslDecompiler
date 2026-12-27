@@ -5307,7 +5307,15 @@ public partial class HlslAstWriter : HlslWriter
             {
                 continue;
             }
-            if (CountReachable(node) <= SharedSubexpressionThreshold)
+            // A scalar or vector element read at a computed address is named
+            // however small: the source read `uint packed = influences[v.first +
+            // k];` once, then took its halves, not the element again for each. Not
+            // a struct's member, read by its name (`lights[t8].intensity`), nor
+            // groupshared memory, which has no element type to go by.
+            if (CountReachable(node) <= SharedSubexpressionThreshold
+                && !(node is LoadStructuredNode { Address: Operation, IsRaw: false, IsGroupShared: false } load
+                    && load.Inputs[2] is RegisterInputNode resource
+                    && _registers.HasVectorStructuredElement(resource.RegisterComponentKey.RegisterKey)))
             {
                 continue;
             }

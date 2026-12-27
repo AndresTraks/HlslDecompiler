@@ -559,6 +559,15 @@ public sealed class RegisterState
     }
 
     /// <summary>The dwords a structured element takes, struct padding included; 0 if unknown.</summary>
+    /// <summary>A structured buffer of a scalar or vector, not of a struct or a matrix.</summary>
+    public bool HasVectorStructuredElement(RegisterKey resourceKey)
+    {
+        return FindStructuredElementType(resourceKey) is ShaderTypeInfo type
+            && (type.MemberInfo == null || type.MemberInfo.Count == 0)
+            && type.ParameterClass is ParameterClass.Scalar or ParameterClass.Vector
+            && type.NumElements <= 1;
+    }
+
     public int GetStructuredElementWords(RegisterKey resourceKey)
     {
         return FindStructuredElementType(resourceKey) is ShaderTypeInfo type

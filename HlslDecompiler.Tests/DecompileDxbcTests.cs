@@ -821,6 +821,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "lengths_of_two_halves")]
     [TestCase("ps_5_0", "projection_lanes_repeated_in_pairs")]
     [TestCase("ps_5_0", "sincos_source_modifiers")]
+    [TestCase("ps_5_0", "visibility_bit_of_a_packed_array")]
     [TestCase("ps_5_1", "lit_texture")]
     [TestCase("ps_5_1", "non_uniform_texture_index")]
     [TestCase("ps_5_1", "endian_swap_kept_unsigned")]

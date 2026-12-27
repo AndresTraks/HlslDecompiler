@@ -32,28 +32,27 @@ public class IntegerVectorComponentTemplate : NodeTemplate<BitwiseOrOperation>
 
     public override HlslTreeNode Reduce(BitwiseOrOperation node)
     {
-        (RegisterInputNode[] vector, HlslTreeNode index) = Find(node).Value;
+        (HlslTreeNode[] vector, HlslTreeNode index) = Find(node).Value;
         return new VectorComponentNode(new GroupNode(vector), index);
     }
 
-    private static (RegisterInputNode[], HlslTreeNode)? Find(HlslTreeNode or)
+    private static (HlslTreeNode[], HlslTreeNode)? Find(HlslTreeNode or)
     {
-        var reads = new List<RegisterInputNode>();
+        var reads = new List<HlslTreeNode>();
         var others = new List<HlslTreeNode>();
         if (!CollectLeaves(or, reads, others, HlslTreeNode.NewNodeSet()) || reads.Count == 0)
         {
             return null;
         }
-        RegisterKey register = reads[0].RegisterComponentKey.RegisterKey;
-        if (reads.Any(read => !read.RegisterComponentKey.RegisterKey.Equals(register)))
+        if (reads.Any(read => !IsSameRegister(read, reads[0])))
         {
             return null;
         }
-        int width = reads.Max(read => read.ComponentIndex) + 1;
-        var vector = new RegisterInputNode[width];
-        foreach (RegisterInputNode read in reads)
+        int width = reads.Max(Lane) + 1;
+        var vector = new HlslTreeNode[width];
+        foreach (HlslTreeNode read in reads)
         {
-            vector[read.ComponentIndex] = read;
+            vector[Lane(read)] = read;
         }
         if (width < 2 || vector.Any(read => read == null))
         {
@@ -68,10 +67,9 @@ public class IntegerVectorComponentTemplate : NodeTemplate<BitwiseOrOperation>
         {
             for (int component = 0; component < width; component++)
             {
-                int? value = Evaluate(or, node => node is RegisterInputNode read
-                    && read.RegisterComponentKey.RegisterKey.Equals(register)
-                        ? standIns[read.ComponentIndex]
-                        : IsSameValue(node, index) ? component : null);
+                int? value = Evaluate(or, node => IsLaneRead(node) && IsSameRegister(node, reads[0])
+                    ? standIns[Lane(node)]
+                    : IsSameValue(node, index) ? component : null);
                 if (value != standIns[component])
                 {
                     return null;
@@ -81,9 +79,43 @@ public class IntegerVectorComponentTemplate : NodeTemplate<BitwiseOrOperation>
         return (vector, index);
     }
 
-    // Leaves: input/constant buffer reads, and others (the index). False where
-    // something cannot be evaluated.
-    private static bool CollectLeaves(HlslTreeNode node, List<RegisterInputNode> reads,
+    // A lane of an input or constant register, or of a constant buffer element
+    // read at a computed index (`visible[id >> 7]`, `cb0[r0.y + 0]`).
+    private static bool IsLaneRead(HlslTreeNode node)
+    {
+        return node switch
+        {
+            RegisterInputNode read => read.RegisterComponentKey.RegisterKey is D3D10RegisterKey
+                { OperandType: OperandType.Input or OperandType.ConstantBuffer },
+            RelativeAddressNode { FieldIndex: null } read => read.RegisterComponentKey.RegisterKey is D3D10RegisterKey
+                { OperandType: OperandType.ConstantBuffer },
+            _ => false,
+        };
+    }
+
+    private static int Lane(HlslTreeNode read)
+    {
+        return ((IHasComponentIndex)read).ComponentIndex;
+    }
+
+    // Lanes of one register, or of one element of an indexed one.
+    private static bool IsSameRegister(HlslTreeNode a, HlslTreeNode b)
+    {
+        return (a, b) switch
+        {
+            (RegisterInputNode x, RegisterInputNode y)
+                => x.RegisterComponentKey.RegisterKey.Equals(y.RegisterComponentKey.RegisterKey),
+            (RelativeAddressNode x, RelativeAddressNode y)
+                => x.RegisterComponentKey.RegisterKey.Equals(y.RegisterComponentKey.RegisterKey)
+                    && ReferenceEquals(x.Index, y.Index),
+            _ => false,
+        };
+    }
+
+    // Leaves: input/constant buffer reads, and others (the index): a value, or a
+    // computation of one fxc builds the masks from (`ubfe` of a texel). False
+    // where something cannot be evaluated.
+    private static bool CollectLeaves(HlslTreeNode node, List<HlslTreeNode> reads,
         List<HlslTreeNode> others, HashSet<HlslTreeNode> seen)
     {
         if (!seen.Add(node))
@@ -94,11 +126,11 @@ public class IntegerVectorComponentTemplate : NodeTemplate<BitwiseOrOperation>
         {
             case ConstantNode constant:
                 return IntegerOf(constant) != null;
-            case RegisterInputNode read when read.RegisterComponentKey.RegisterKey is D3D10RegisterKey
-                { OperandType: OperandType.Input or OperandType.ConstantBuffer }:
+            case var read when IsLaneRead(read):
                 reads.Add(read);
                 return true;
-            case TempVariableNode or PhiNode or RegisterInputNode:
+            case TempVariableNode or PhiNode or RegisterInputNode
+                or BitFieldExtractOperation or ShiftRightOperation:
                 others.Add(node);
                 return true;
             case BitwiseAndOperation or BitwiseOrOperation or BitwiseXorOperation

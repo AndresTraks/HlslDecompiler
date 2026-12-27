@@ -7135,6 +7135,11 @@ public sealed class NodeCompiler
                 return true;
             case RegisterInputNode register:
                 return IsUnsignedRegister(register);
+            // `visible[i][j]` of a uint4 array: no `(uint)` before it.
+            case RelativeAddressNode relative:
+                return _registers.GetDeclaredType(relative.RegisterComponentKey) == DeclaredType.Uint;
+            case VectorComponentNode select:
+                return select.Vector.Inputs.All(IsUnsignedAlready);
             // A uint buffer element: `x / (int)s[i]` is signed only through the cast.
             case LoadStructuredNode { IsUnsignedElement: true }:
             case ConsumeNode { IsUnsignedElement: true }:

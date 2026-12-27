@@ -26,6 +26,7 @@ public class EffectTests
     /// </summary>
     [TestCase("fx_2_0", "passes", "ps_2_0 ps_2_0 vs_2_0 ps_2_0 vs_1_1")]
     [TestCase("fx_2_0", "preshader", "ps_3_0 ps_2_0 ps_3_0 ps_2_0 ps_2_0 vs_2_0")]
+    [TestCase("fx_2_0", "preshader_reads_past_a_trimmed_matrix", "ps_2_0 vs_2_0")]
     [TestCase("fx_2_0", "shader_model_3", "ps_3_0 vs_3_0")]
     [TestCase("fx_2_0", "structure", "ps_2_0 ps_2_0 vs_2_0 ps_2_0 vs_2_0")]
     [TestCase("fx_4_0", "linkage", "vs_4_0 gs_4_0 ps_4_0")]

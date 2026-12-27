@@ -1050,6 +1050,13 @@ public class InstructionParser
             if (shaderConstant != null)
             {
                 register = shaderConstant.RegisterIndex;
+                // The shader trimmed what it does not read (`(float3x3)world`, three
+                // registers), the preshader reads the rest (world's fourth row for
+                // `mul(world, view)`): the declaration is the whole matrix again.
+                if (shaderConstant.RegisterCount < input.RegisterCount)
+                {
+                    WidenConstant(shaderConstant, input.RegisterCount);
+                }
             }
             else
             {
@@ -1119,6 +1126,43 @@ public class InstructionParser
         DeclareConstant(new D3D9ConstantDeclaration($"c{key.Number}", RegisterSet.Float4,
             (short)key.Number, 1, new ShaderTypeInfo(ParameterClass.Vector, ParameterType.Float, 1, 4, 1, null)));
         return ActiveOutputs.ContainsKey(registerComponent);
+    }
+
+    /// <summary>
+    /// Gives a float constant the registers its type has past what the table
+    /// declared. Where another constant holds one of them, the preshader's read
+    /// cannot be told apart from that constant's, and the effect is not supported.
+    /// </summary>
+    private void WidenConstant(D3D9ConstantDeclaration constant, short registerCount)
+    {
+        int end = constant.RegisterIndex + registerCount;
+        if (_registerState.ConstantDeclarations.OfType<D3D9ConstantDeclaration>().Any(other =>
+            !ReferenceEquals(other, constant) && other.RegisterSet == RegisterSet.Float4
+            && Enumerable.Range(constant.RegisterIndex + constant.RegisterCount, end - constant.RegisterIndex - constant.RegisterCount)
+                .Any(other.ContainsIndex)))
+        {
+            throw new NotSupportedException(
+                $"A preshader reads {constant.Name} past the registers the shader gave it, where another constant is.");
+        }
+        var widened = new D3D9ConstantDeclaration(constant.Name, constant.RegisterSet, constant.RegisterIndex,
+            registerCount, constant.TypeInfo, constant.DefaultValue)
+        {
+            IsBound = constant.IsBound,
+            IsPreshaderInput = constant.IsPreshaderInput,
+            WritesRegister = constant.WritesRegister,
+        };
+        var declarations = (IList<ConstantDeclaration>)_registerState.ConstantDeclarations;
+        declarations[declarations.IndexOf(constant)] = widened;
+        for (int r = constant.RegisterIndex + constant.RegisterCount; r < end; r++)
+        {
+            var registerKey = new D3D9RegisterKey(RegisterType.Const, r);
+            _registerState.DeclareRegister(registerKey, 0xF);
+            for (int i = 0; i < 4; i++)
+            {
+                var destinationKey = new RegisterComponentKey(registerKey, i);
+                SetActiveOutput(destinationKey, new RegisterInputNode(destinationKey));
+            }
+        }
     }
 
     private void DeclareConstant(D3D9ConstantDeclaration constant)

@@ -5575,6 +5575,10 @@ public partial class HlslAstWriter : HlslWriter
 
         // Every iteration subtracted, `n.xz -= ...`: the loop subtracts its term.
         public bool Subtracted { get; init; }
+
+        // A max or min chain's top, which the loop folds the term in with; null
+        // for a sum.
+        public Operation Fold { get; init; }
     }
 
     // A tap's coordinate lane: its base, moved by Factor times a counter times
@@ -5589,6 +5593,9 @@ public partial class HlslAstWriter : HlslWriter
     {
         // A weighted kernel's weights, `tap * w[i]`; null for a sum of bare taps.
         public TapWeights Weights { get; init; }
+
+        // The term of one tap at the counters' starts, null where none is alone.
+        public HlslTreeNode StartTerm { get; init; }
 
         // A groupshared element's input each lane is: [column, row] of a vector's
         // lane, [address] of a one-dimensional array's element.
@@ -5846,6 +5853,7 @@ public partial class HlslAstWriter : HlslWriter
                     continue;
                 }
                 if ((node is AddOperation or SubtractOperation && !inChain ? TryUnrolledSum(node) ?? TryFlaggedSum(node)
+                    : node is MaximumOperation or MinimumOperation && !inChain ? TryUnrolledFold((Operation)node)
                     : node is CompareOperation ? TryGuardedSum(node) : null) is UnrolledSum sum)
                 {
                     sums.Add((sum, depth));
@@ -5863,6 +5871,7 @@ public partial class HlslAstWriter : HlslWriter
                     // a subtract is still tried as a sum of its own.
                     stack.Push((input, input.Outputs.Count == 1
                         && (node is AddOperation && input is AddOperation
+                            || node is MaximumOperation or MinimumOperation && input.GetType() == node.GetType()
                             || node is SubtractOperation or NegateOperation && input is SubtractOperation or NegateOperation), depth));
                 }
             }
@@ -5923,6 +5932,44 @@ public partial class HlslAstWriter : HlslWriter
         }
         _sumSearchLive ??= LiveValues(_sumSearchGroups);
         return node.Outputs.Count(_sumSearchLive.Contains) == 1;
+    }
+
+    // While a max or min chain is tried as a loop: the chain's operation.
+    private Type _foldChain;
+
+    /// <summary>
+    /// A max or min fxc unrolled, `c = max(c, tap(k))`, found as a sum is: a chain
+    /// of the one operation over terms alike but for what they read. Not a term
+    /// that is two taps or a dot of them, which only a sum splits so.
+    /// </summary>
+    private UnrolledSum TryUnrolledFold(Operation top)
+    {
+        if (top is MaximumOperation { IsUnsigned: true } or MinimumOperation { IsUnsigned: true })
+        {
+            return null;
+        }
+        _foldChain = top.GetType();
+        UnrolledSum fold;
+        try
+        {
+            fold = TryUnrolledSum(top, signed: false);
+        }
+        finally
+        {
+            _foldChain = null;
+        }
+        if (fold == null || fold.Bound != null
+            || fold.Iterations.Any(term => term is not TextureLoadOutputNode && WeightedTaps(term)?.Length > 1))
+        {
+            return null;
+        }
+        // With nothing beside the iterations, the first is the value the loop
+        // starts from: a one-axis grid's tap at its start.
+        if (fold.Rest.Count == 0 && (fold.Grid?.Counts.Length != 1 || fold.Grid.StartTerm == null))
+        {
+            return null;
+        }
+        return fold with { Fold = top };
     }
 
     private UnrolledSum TryUnrolledSum(HlslTreeNode top)
@@ -6019,7 +6066,7 @@ public partial class HlslAstWriter : HlslWriter
         {
             (HlslTreeNode node, bool negated) = stack.Pop();
             bool linked = ReferenceEquals(node, top) || node.Outputs.Count == 1 || IsReadOnceLive(node);
-            if (node is AddOperation && linked)
+            if ((_foldChain == null ? node is AddOperation : node.GetType() == _foldChain) && linked)
             {
                 chain.Add(node);
                 stack.Push((node.Inputs[1], negated));
@@ -7116,6 +7163,7 @@ public partial class HlslAstWriter : HlslWriter
             weights = weights with { First = entries.Count(entry => entry.WeightFirst) * 2 > entries.Count };
         }
         TapLane[] tapLanes = [.. Enumerable.Range(0, lanes).Select(l => new TapLane(bases[l], offsets[l], axes[l], laneFactors[l]))];
+        HlslTreeNode startTerm = StartTerm(tapTerms, entries.Select(entry => entry.Tap).ToList(), factors, axes, laneFactors, starts);
         HashSet<HlslTreeNode> iterations = HlslTreeNode.NewNodeSet();
         iterations.UnionWith(tapTerms);
         // An iteration's own nodes are its coordinates: what every tap reads alike
@@ -7128,7 +7176,7 @@ public partial class HlslAstWriter : HlslWriter
         return new UnrolledSum(top, chain, tapTerms, leaves, [],
             [.. terms.Where(t => !iterations.Contains(t))])
         {
-            Grid = new TapGrid(first, tapLanes, starts, counts) { Weights = weights },
+            Grid = new TapGrid(first, tapLanes, starts, counts) { Weights = weights, StartTerm = startTerm },
         };
     }
 
@@ -7223,8 +7271,29 @@ public partial class HlslAstWriter : HlslWriter
         return new UnrolledSum(top, chain, tapTerms, leaves, [],
             [.. terms.Where(t => !iterations.Contains(t))])
         {
-            Grid = new TapGrid(first, tapLanes, starts, counts) { Weights = weights, LaneInputs = laneInputs },
+            Grid = new TapGrid(first, tapLanes, starts, counts)
+            {
+                Weights = weights,
+                LaneInputs = laneInputs,
+                StartTerm = StartTerm(tapTerms, [.. taps.Cast<HlslTreeNode>()], factors, axes, laneFactors, starts),
+            },
         };
+    }
+
+    // The term that is the one tap at every counter's start; null if none is.
+    private static HlslTreeNode StartTerm(List<HlslTreeNode> terms, List<HlslTreeNode> taps, float[,] factors,
+        int[] axes, float[] laneFactors, int[] starts)
+    {
+        for (int t = 0; t < taps.Count; t++)
+        {
+            if (Enumerable.Range(0, axes.Length).All(l => axes[l] == -1 || factors[t, l] == laneFactors[l] * starts[axes[l]])
+                && terms.SingleOrDefault(term => ReferenceEquals(term, taps[t])
+                    || WeightedTaps(term) is [var only] && ReferenceEquals(only.Tap, taps[t])) is HlslTreeNode term)
+            {
+                return term;
+            }
+        }
+        return null;
     }
 
     // Lanes of one grid: the same taps' other components, over the same counts.
@@ -7680,9 +7749,11 @@ public partial class HlslAstWriter : HlslWriter
         RerolledLoop inner = grid?.Counts.Length == 2 ? new RerolledLoop(grid.Counts[0]) { Start = grid.Starts[0] } : null;
         // A resource array's elements count from the first read: `t[i]` from 1.
         int[] elements = grid == null ? ResourceElements(lanes[0].Leaves, lanes[0].Varying) : null;
+        // A fold with nothing beside it starts from its first tap and loops over the rest.
+        int skipped = lanes[0].Fold != null && lanes[0].Rest.Count == 0 ? 1 : 0;
         var loop = grid == null
             ? new RerolledLoop(lanes[0].Iterations.Count) { Bound = lanes[0].Bound, Start = elements?[0] ?? 0 }
-            : new RerolledLoop(grid.Counts[^1]) { Start = grid.Starts[^1], Inner = inner };
+            : new RerolledLoop(grid.Counts[^1] - skipped) { Start = grid.Starts[^1] + skipped, Inner = inner };
         var counter = new LoopCounterNode();
         // The term is the first iteration's operations copied, over reads indexed by
         // the counter; shared between lanes as the originals were.
@@ -7859,17 +7930,28 @@ public partial class HlslAstWriter : HlslWriter
             // the other way round costs an instruction.
             bool IsAfter(HlslTreeNode addend) => lane.Top.Inputs.Contains(addend)
                 || Reachable([addend]).Any(tops.Contains);
-            List<HlslTreeNode> before = [.. lane.Rest.Where(addend => !IsAfter(addend))];
-            List<HlslTreeNode> after = [.. lane.Rest.Where(IsAfter)];
-            HlslTreeNode initialValue = before.Count == 0
+            List<HlslTreeNode> before = [.. lane.Rest.Where(addend => lane.Fold != null || !IsAfter(addend))];
+            List<HlslTreeNode> after = [.. lane.Rest.Where(addend => lane.Fold == null && IsAfter(addend))];
+            HlslTreeNode Join(HlslTreeNode a, HlslTreeNode b) => lane.Fold switch
+            {
+                MaximumOperation => new MaximumOperation(a, b),
+                MinimumOperation => new MinimumOperation(a, b),
+                _ => new AddOperation(a, b),
+            };
+            // A fold with nothing beside it starts from the tap at the start.
+            HlslTreeNode startTap = lane.Fold != null && before.Count == 0 ? lane.Grid.StartTerm : null;
+            HlslTreeNode initialValue = startTap ?? (before.Count == 0
                 ? new ConstantNode(0)
-                : before.Skip(1).Aggregate(before[0], (sum, addend) => new AddOperation(sum, addend));
+                : before.Skip(1).Aggregate(before[0], Join));
             // The iterations and the adds joining them are read no more.
             HashSet<HlslTreeNode> dropped = HlslTreeNode.NewNodeSet();
             dropped.UnionWith(lane.Chain);
             for (int k = 0; k < lane.Iterations.Count; k++)
             {
-                dropped.UnionWith(IterationNodes(lane.Iterations[k], lane.Leaves[k]));
+                if (!ReferenceEquals(lane.Iterations[k], startTap))
+                {
+                    dropped.UnionWith(IterationNodes(lane.Iterations[k], lane.Leaves[k]));
+                }
             }
             // The sum's readers read the variable, plus what fxc added after it.
             HlslTreeNode top = lane.Top;
@@ -7900,6 +7982,12 @@ public partial class HlslAstWriter : HlslWriter
             assignment[c] = new TempAssignmentNode(variable, new RerolledSumNode(initialValue, terms[c], loop, invariants)
             {
                 Subtracted = subtracted[c],
+                Fold = lane.Fold switch
+                {
+                    MaximumOperation => "max",
+                    MinimumOperation => "min",
+                    _ => null,
+                },
             });
         }
         groups.Add(assignment);

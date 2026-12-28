@@ -908,6 +908,8 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "tile_kernel_weighted_by_literal_rows")]
     [TestCase("cs_5_0", "column_halo_loaded_lane_by_lane")]
     [TestCase("ps_4_0", "min_of_texels_beside_a_doubled_texel")]
+    [TestCase("ps_5_0", "dilation_max_from_the_center_tap")]
+    [TestCase("ps_5_0", "erosion_min_from_a_literal_over_offsets")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

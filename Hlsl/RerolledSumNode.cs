@@ -77,6 +77,12 @@ public class RerolledSumNode : HlslTreeNode
     /// </summary>
     public bool Subtracted { get; init; }
 
+    /// <summary>
+    /// The loop folds the term in with this intrinsic, `t0 = max(t0, ...)`, where
+    /// fxc unrolled a max or min rather than a sum; null for a sum.
+    /// </summary>
+    public string Fold { get; init; }
+
     public override string ToString()
     {
         return $"reroll({InitialValue}, {Term} x {Loop.Count})";

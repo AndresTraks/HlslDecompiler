@@ -5549,7 +5549,13 @@ public sealed class NodeCompiler
         }
         for (int v = 0; v < variables.Count; v++)
         {
-            string update = ((RerolledSumNode)variables[v][0].Value).Subtracted ? "-=" : "+=";
+            var sum = (RerolledSumNode)variables[v][0].Value;
+            if (sum.Fold != null)
+            {
+                text.Append($"{indent}{names[v]} = {sum.Fold}({names[v]}, {terms[v]});\r\n");
+                continue;
+            }
+            string update = sum.Subtracted ? "-=" : "+=";
             text.Append($"{indent}{names[v]} {update} {terms[v]};\r\n");
         }
         if (loop.Inner != null)

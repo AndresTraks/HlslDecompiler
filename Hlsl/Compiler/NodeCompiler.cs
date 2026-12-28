@@ -2154,7 +2154,25 @@ public sealed class NodeCompiler
         {
             return firstRank > secondRank;
         }
+        // Terms of one array's elements go by element: a Bezier's `t0 * t0 * t0 *
+        // patch[0].position + 3 * t0 * t0 * x * patch[1].position`, which its text
+        // would swap.
+        if (ElementIndex(first) is (string firstArray, int firstIndex)
+            && ElementIndex(second) is (string secondArray, int secondIndex)
+            && firstArray == secondArray && firstIndex != secondIndex)
+        {
+            return firstIndex > secondIndex;
+        }
         return CompareNatural(first, second) > 0;
+    }
+
+    // The one literal element an operand reads of an array, or null for none or several.
+    private static (string Array, int Index)? ElementIndex(string text)
+    {
+        var elements = System.Text.RegularExpressions.Regex.Matches(text, @"\b([A-Za-z_]\w*)\[(\d+)\]");
+        return elements.Count == 1
+            ? (elements[0].Groups[1].Value, int.Parse(elements[0].Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture))
+            : null;
     }
 
     private static int OperandRank(HlslTreeNode node, string text)

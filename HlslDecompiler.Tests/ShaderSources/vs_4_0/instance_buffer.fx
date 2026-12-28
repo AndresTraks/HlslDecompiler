@@ -20,14 +20,11 @@ VS_OUT main(VS_IN i)
 {
 	VS_OUT o;
 
-	float4 t0 = transpose(instances[i.sv_instanceid])[0];
-	float4 t1 = transpose(instances[i.sv_instanceid])[1];
-	float4 t2 = transpose(instances[i.sv_instanceid])[2];
-	float3 t3 = float3(dot(i.position, t0), dot(i.position, t1), dot(i.position, t2));
-	float4 t4 = transpose(instances[i.sv_instanceid])[3];
-	o.sv_position = mul(float4(t3, dot(i.position, t4)), viewProjection);
-	o.normal = float3(dot(i.normal, t0.xyz), dot(i.normal, t1.xyz), dot(i.normal, t2.xyz));
-	o.texcoord = t3;
+	float4x4 instance = instances[i.sv_instanceid];
+	float4 t0 = mul(i.position, instance);
+	o.sv_position = mul(t0, viewProjection);
+	o.normal = mul(i.normal, (float3x3)instance);
+	o.texcoord = t0.xyz;
 
 	return o;
 }

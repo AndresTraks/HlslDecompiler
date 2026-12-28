@@ -46,7 +46,9 @@ public partial class HlslAstWriter : HlslWriter
     }
 
     // Statements fxc unrolled from a loop over literals are the loop again.
-    protected override string Finish(string text) => WithoutUnreadTables(StatementRerolling.Reroll(text));
+    // A structured element's matrix multiplied twice is named once.
+    protected override string Finish(string text) =>
+        StructuredMatrixNaming.Name(WithoutUnreadTables(StatementRerolling.Reroll(text)));
 
     /// <summary>
     /// A literal table nothing reads any more: the identity rows of `v[i]`, which

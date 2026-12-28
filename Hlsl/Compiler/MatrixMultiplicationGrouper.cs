@@ -633,11 +633,12 @@ public class MatrixMultiplicationGrouper
             }
             first ??= line;
         }
-        // The whole line: a component of every register, or a whole register.
+        // The whole line: a component of every register, or a register, whole or
+        // its first lanes: `mul(n, (float3x3)inst[i].world)` reads each's .xyz.
         ShaderTypeInfo type = first.Type;
         int registers = type.ParameterClass == ParameterClass.MatrixRows ? type.Rows : type.Columns;
         int perRegister = type.ParameterClass == ParameterClass.MatrixRows ? type.Columns : type.Rows;
-        if (first.Row.Count != (first.Across ? registers : perRegister)
+        if ((first.Across ? first.Row.Count != registers : first.Row.Count > perRegister)
             || components.Count > (first.Across ? perRegister : registers))
         {
             return null;
@@ -686,8 +687,11 @@ public class MatrixMultiplicationGrouper
             // load another reader shares (a cross product, a normal's dot) is named
             // for both, and taken into a mul alone fxc loads it again. Readers the
             // templates left behind (instruction 0) are not reads.
+            // Nor are other dots along the same element's matrix: a second multiply of
+            // it (the normal's beside the position's), which names the matrix for both.
             bool ReadElsewhere(HlslTreeNode reader) =>
-                reader.SourceInstruction != 0 && reader.SourceInstruction != dot.SourceInstruction;
+                reader.SourceInstruction != 0 && reader.SourceInstruction != dot.SourceInstruction
+                && !IsDotAlongMatrixOf(reader, row[0]);
             if (!across && !(along && row.All(lane => lane.Outputs.All(reader => !ReadElsewhere(reader)
                 && (reader is not GroupNode || reader.Outputs.All(user => !ReadElsewhere(user)))))))
             {
@@ -698,6 +702,23 @@ public class MatrixMultiplicationGrouper
                 head.Path, head.Type, across, across ? head.Component : head.Register);
         }
         return null;
+    }
+
+    // A dot over a whole register of the matrix the load reads a lane of.
+    private bool IsDotAlongMatrixOf(HlslTreeNode reader, HlslTreeNode lane)
+    {
+        return reader is DotProductOperation other
+            && StructuredMatrixLane(lane) is var (path, _, _, _)
+            && new[] { other.X.Inputs, other.Y.Inputs }.Any(row => row.Count >= 2
+                && row.All(c => StructuredMatrixLane(c) is var (otherPath, _, register, component)
+                    && otherPath == path
+                    && register == StructuredMatrixLane(row[0]).Value.Register
+                    && component == row.IndexOf(c)
+                    && (ReferenceEquals(c, lane) || SharesStructuredMatrixLine(lane, c)
+                        || ((LoadStructuredNode)c).Value is RegisterInputNode a
+                            && ((LoadStructuredNode)lane).Value is RegisterInputNode b
+                            && a.RegisterComponentKey.RegisterKey.Equals(b.RegisterComponentKey.RegisterKey)
+                            && NodeGrouper.AreNodesEquivalent(((LoadStructuredNode)c).Address, ((LoadStructuredNode)lane).Address))));
     }
 
     /// <summary>

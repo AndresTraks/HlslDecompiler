@@ -20,5 +20,5 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	items[items.IncrementCounter()].pos = float2(i.a, i.b);
-	return float4((float)(asdouble(i.hi.x, i.hi.y) + asdouble(i.lo.x, i.lo.y)), (float)(weights[i.k]), 0, 1);
+	return float4((float)(asdouble(i.hi.x, i.hi.y) + asdouble(i.lo.x, i.lo.y)), (float)weights[i.k], 0, 1);
 }

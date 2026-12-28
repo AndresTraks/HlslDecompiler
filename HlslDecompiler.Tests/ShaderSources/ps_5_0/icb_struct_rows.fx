@@ -22,5 +22,5 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	uint t0 = i.idx % 3;
-	return float4(i.texcoord.x * icb[t0].m0, (float)(i.idx & icb[t0].m1), (float)(icb[t0].m2), i.texcoord.y + icb[t0].m3);
+	return float4(i.texcoord.x * icb[t0].m0, (float)(i.idx & icb[t0].m1), (float)icb[t0].m2, i.texcoord.y + icb[t0].m3);
 }

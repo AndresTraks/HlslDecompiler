@@ -17,5 +17,5 @@ tbuffer Data : register(t0)
 
 float4 main(float4 v : V) : SV_Target
 {
-	return v * settings.inner.tint + (float4)(settings.counts) + first;
+	return v * settings.inner.tint + (float4)settings.counts + first;
 }

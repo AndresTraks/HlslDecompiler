@@ -14,6 +14,6 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	uint t0 = (i.idx + k) & 7;
-	float2 t1 = (float2)(n[t0].xy);
+	float2 t1 = (float2)n[t0].xy;
 	return t1.x * f[t0] + asfloat(n[t0 ^ 1]) + t1.y;
 }

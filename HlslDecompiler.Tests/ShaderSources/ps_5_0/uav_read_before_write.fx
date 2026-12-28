@@ -17,5 +17,5 @@ float4 main(PS_IN i) : SV_Target
 	uint t3 = i.idx + 1;
 	uint t4;
 	InterlockedAdd(b[t3], 3, t4);
-	return float4(t0, t2, (float)t4, (float)(b[t3]));
+	return float4(t0, t2, (float)t4, (float)b[t3]);
 }

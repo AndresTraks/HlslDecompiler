@@ -12,5 +12,5 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	uint t0 = sv_dispatchthreadid.y % 5;
 	int t1 = a[sv_dispatchthreadid.x].c[4 - t0];
-	o[sv_dispatchthreadid.x].c[t0] = t1 + (int)(a[sv_dispatchthreadid.x].f);
+	o[sv_dispatchthreadid.x].c[t0] = t1 + (int)a[sv_dispatchthreadid.x].f;
 }

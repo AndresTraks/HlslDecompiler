@@ -33,8 +33,8 @@ void main(CS_IN i)
 		float t1 = 0;
 		[loop]
 		for (uint t2 = 1; t2 < 256; t2++) {
-			t1 += (float)(g0[t2]) * (float)t2;
+			t1 += (float)g0[t2] * (float)t2;
 		}
-		exposure[0] = lerp(exposure[0], exp2(0.00393700786 * (t1 / max(256 - (float)(g0[0]), 1) - 1) / invRange + minLog), adapt);
+		exposure[0] = lerp(exposure[0], exp2(0.00393700786 * (t1 / max(256 - (float)g0[0], 1) - 1) / invRange + minLog), adapt);
 	}
 }

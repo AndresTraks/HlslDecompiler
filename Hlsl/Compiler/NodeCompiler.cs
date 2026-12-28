@@ -2254,6 +2254,55 @@ public sealed class NodeCompiler
     // Text a product can take as it is: a name, a call, a bracketed expression.
     private static bool IsBareOperand(string text) => !text.Contains(' ') || IsBracketed(text) || IsOneCall(text);
 
+    // A name read through subscripts and members, `src[id + 1].x`: postfix binds
+    // tighter than any operator, a cast's included.
+    private static bool IsPostfixChain(string text)
+    {
+        int i = 0;
+        while (i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] == '_'))
+        {
+            i++;
+        }
+        if (i == 0 || char.IsDigit(text[0]))
+        {
+            return false;
+        }
+        while (i < text.Length)
+        {
+            if (text[i] == '.')
+            {
+                int start = ++i;
+                while (i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] == '_'))
+                {
+                    i++;
+                }
+                if (i == start)
+                {
+                    return false;
+                }
+            }
+            else if (text[i] == '[')
+            {
+                int depth = 0;
+                do
+                {
+                    depth += text[i] is '[' or '(' ? 1 : text[i] is ']' or ')' ? -1 : 0;
+                    i++;
+                }
+                while (i < text.Length && depth != 0);
+                if (depth != 0)
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // One call, `firstbithigh(t0)`, which a cast takes without brackets.
     private static bool IsCall(string text)
     {
@@ -4212,6 +4261,7 @@ public sealed class NodeCompiler
                         isSingleTerm = true;
                     }
                     return isSingleTerm || IsBracketed(compiledValue) || IsConstructor(compiledValue)
+                            || IsPostfixChain(compiledValue)
                         ? $"({castType}){compiledValue}"
                         : $"({castType})({compiledValue})";
                 }

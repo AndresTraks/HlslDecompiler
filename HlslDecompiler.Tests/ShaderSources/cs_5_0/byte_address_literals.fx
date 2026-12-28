@@ -4,5 +4,5 @@ RWByteAddressBuffer b : register(u0);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	b.Store(sv_dispatchthreadid.x * 4, 7);
-	b.Store2(64, int2(11, 13));
+	b.Store2(64, uint2(11, 13));
 }

@@ -2568,7 +2568,7 @@ public sealed class NodeCompiler
         return swizzle.Length <= 4 ? (name, swizzle.ToString()) : null;
     }
 
-    private static bool IsOneCall(string text)
+    internal static bool IsOneCall(string text)
     {
         int open = text.IndexOf('(');
         if (open <= 0 || text[^1] != ')'

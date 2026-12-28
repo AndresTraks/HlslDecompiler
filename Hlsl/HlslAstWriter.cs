@@ -2992,6 +2992,11 @@ public partial class HlslAstWriter : HlslWriter
             {
                 compiledValue = CompileRawStoredValue(storedValues);
             }
+            // StoreN takes a uintN: `Store2(o, uint2(min, max))`, not `int2`.
+            else if (System.Text.RegularExpressions.Regex.IsMatch(compiledValue, @"^int[234]\(") && NodeCompiler.IsOneCall(compiledValue))
+            {
+                compiledValue = "u" + compiledValue;
+            }
             WriteLine($"{compiledDestination}.{method}({compiledAddress}, {compiledValue});");
             return;
         }

@@ -5068,7 +5068,10 @@ public sealed class NodeCompiler
     /// <summary>
     /// A Load address that is a texel plus a constant, written as
     /// `int3(t2, 0) + int3(1, 0, 0)` rather than `int3(t2 + int2(1, 0), 0)`, which
-    /// fxc compiles to one more instruction. Only with a constant mip level.
+    /// fxc compiles to one more instruction. Only with a constant mip level. Lanes
+    /// that are inputs fxc reads in place, which no other load reads as this
+    /// address unmoved, go lane by lane, `int3(id.x, id.y + 62, 0)`: fxc then
+    /// reuses lanes it moved for another load, where the vector add moves them all.
     /// </summary>
     private string CompileOffsetAddress(List<HlslTreeNode> address)
     {
@@ -5109,6 +5112,13 @@ public sealed class NodeCompiler
         }
         bases.Add(mip);
         offsets.Add(new ConstantNode(0));
+        bool baseLoaded = bases[0].Outputs.OfType<ResourceLoadNode>().Any(load =>
+            load.Address.Count() == bases.Count
+            && load.Address.Zip(bases).All(pair => NodeGrouper.AreNodesEquivalent(pair.First, pair.Second)));
+        if (!baseLoaded && bases.SkipLast(1).All(lane => lane is RegisterInputNode))
+        {
+            return $"int{address.Count}({string.Join(", ", address.Select(lane => Compile([lane], 1)))})";
+        }
         return $"{Compile(bases, bases.Count)} + {Compile(offsets, offsets.Count)}";
     }
 

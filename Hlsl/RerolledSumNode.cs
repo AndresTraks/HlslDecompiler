@@ -79,7 +79,8 @@ public class RerolledSumNode : HlslTreeNode
 
     /// <summary>
     /// The loop folds the term in with this intrinsic, `t0 = max(t0, ...)`, where
-    /// fxc unrolled a max or min rather than a sum; null for a sum.
+    /// fxc unrolled a max or min rather than a sum; "*" for a product, `t0 *= ...`;
+    /// null for a sum.
     /// </summary>
     public string Fold { get; init; }
 

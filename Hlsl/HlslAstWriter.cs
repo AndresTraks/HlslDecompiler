@@ -5853,7 +5853,7 @@ public partial class HlslAstWriter : HlslWriter
                     continue;
                 }
                 if ((node is AddOperation or SubtractOperation && !inChain ? TryUnrolledSum(node) ?? TryFlaggedSum(node)
-                    : node is MaximumOperation or MinimumOperation && !inChain ? TryUnrolledFold((Operation)node)
+                    : node is MaximumOperation or MinimumOperation or MultiplyOperation && !inChain ? TryUnrolledFold((Operation)node)
                     : node is CompareOperation ? TryGuardedSum(node) : null) is UnrolledSum sum)
                 {
                     sums.Add((sum, depth));
@@ -5871,7 +5871,7 @@ public partial class HlslAstWriter : HlslWriter
                     // a subtract is still tried as a sum of its own.
                     stack.Push((input, input.Outputs.Count == 1
                         && (node is AddOperation && input is AddOperation
-                            || node is MaximumOperation or MinimumOperation && input.GetType() == node.GetType()
+                            || node is MaximumOperation or MinimumOperation or MultiplyOperation && input.GetType() == node.GetType()
                             || node is SubtractOperation or NegateOperation && input is SubtractOperation or NegateOperation), depth));
                 }
             }
@@ -5964,12 +5964,21 @@ public partial class HlslAstWriter : HlslWriter
             return null;
         }
         // With nothing beside the iterations, the first is the value the loop
-        // starts from: a one-axis grid's tap at its start.
-        if (fold.Rest.Count == 0 && (fold.Grid?.Counts.Length != 1 || fold.Grid.StartTerm == null))
+        // starts from: a one-axis grid's tap at its start. A product starts from 1.
+        if (fold.Rest.Count == 0 && top is not MultiplyOperation
+            && (fold.Grid?.Counts.Length != 1 || fold.Grid.StartTerm == null))
         {
             return null;
         }
         return fold with { Fold = top };
+    }
+
+    // Read only by copies of one value, each lane of a broadcast `mul oC0, r0.x,
+    // r0.y` computing it again: as good as read once.
+    private static bool IsReadByCopies(HlslTreeNode node)
+    {
+        return node.Outputs.Count > 1 && node.Outputs.Skip(1).All(reader => reader.GetType() == node.Outputs[0].GetType()
+            && NodeGrouper.AreNodesEquivalent(reader, node.Outputs[0]));
     }
 
     private UnrolledSum TryUnrolledSum(HlslTreeNode top)
@@ -6065,7 +6074,8 @@ public partial class HlslAstWriter : HlslWriter
         while (stack.Count != 0)
         {
             (HlslTreeNode node, bool negated) = stack.Pop();
-            bool linked = ReferenceEquals(node, top) || node.Outputs.Count == 1 || IsReadOnceLive(node);
+            bool linked = ReferenceEquals(node, top) || node.Outputs.Count == 1 || IsReadOnceLive(node)
+                || IsReadByCopies(node);
             if ((_foldChain == null ? node is AddOperation : node.GetType() == _foldChain) && linked)
             {
                 chain.Add(node);
@@ -7750,7 +7760,7 @@ public partial class HlslAstWriter : HlslWriter
         // A resource array's elements count from the first read: `t[i]` from 1.
         int[] elements = grid == null ? ResourceElements(lanes[0].Leaves, lanes[0].Varying) : null;
         // A fold with nothing beside it starts from its first tap and loops over the rest.
-        int skipped = lanes[0].Fold != null && lanes[0].Rest.Count == 0 ? 1 : 0;
+        int skipped = lanes[0].Fold is MaximumOperation or MinimumOperation && lanes[0].Rest.Count == 0 ? 1 : 0;
         var loop = grid == null
             ? new RerolledLoop(lanes[0].Iterations.Count) { Bound = lanes[0].Bound, Start = elements?[0] ?? 0 }
             : new RerolledLoop(grid.Counts[^1] - skipped) { Start = grid.Starts[^1] + skipped, Inner = inner };
@@ -7936,12 +7946,14 @@ public partial class HlslAstWriter : HlslWriter
             {
                 MaximumOperation => new MaximumOperation(a, b),
                 MinimumOperation => new MinimumOperation(a, b),
+                MultiplyOperation => new MultiplyOperation(a, b),
                 _ => new AddOperation(a, b),
             };
-            // A fold with nothing beside it starts from the tap at the start.
-            HlslTreeNode startTap = lane.Fold != null && before.Count == 0 ? lane.Grid.StartTerm : null;
+            // A max or min with nothing beside it starts from the tap at the start.
+            HlslTreeNode startTap = lane.Fold is MaximumOperation or MinimumOperation && before.Count == 0
+                ? lane.Grid.StartTerm : null;
             HlslTreeNode initialValue = startTap ?? (before.Count == 0
-                ? new ConstantNode(0)
+                ? new ConstantNode(lane.Fold is MultiplyOperation ? 1 : 0)
                 : before.Skip(1).Aggregate(before[0], Join));
             // The iterations and the adds joining them are read no more.
             HashSet<HlslTreeNode> dropped = HlslTreeNode.NewNodeSet();
@@ -7986,6 +7998,7 @@ public partial class HlslAstWriter : HlslWriter
                 {
                     MaximumOperation => "max",
                     MinimumOperation => "min",
+                    MultiplyOperation => "*",
                     _ => null,
                 },
             });

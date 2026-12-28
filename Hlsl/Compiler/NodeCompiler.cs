@@ -5550,6 +5550,11 @@ public sealed class NodeCompiler
         for (int v = 0; v < variables.Count; v++)
         {
             var sum = (RerolledSumNode)variables[v][0].Value;
+            if (sum.Fold == "*")
+            {
+                text.Append($"{indent}{names[v]} *= {terms[v]};\r\n");
+                continue;
+            }
             if (sum.Fold != null)
             {
                 text.Append($"{indent}{names[v]} = {sum.Fold}({names[v]}, {terms[v]});\r\n");

@@ -10181,11 +10181,19 @@ public partial class HlslAstWriter : HlslWriter
         int statementLength)
     {
         int written = writes.GetValueOrDefault(node);
+        // A local array's element read by one reader, written twice only as a
+        // cast's text and its operand's (`(float2)int2(x0[3].x, ...)`), is one mov.
+        if (node is IndexableTempLoadNode && node.Outputs.Distinct(ReferenceEqualityComparer.Instance).Count() < 2)
+        {
+            return Math.Min(written, 1);
+        }
         // Not the value of a cast already named: `double t1 = (double)(src[i + 1]);`
         // is no long text, split into `float t0 = src[i + 1]; double t1 = (double)t0;`.
         bool castNamed = node.Outputs.Count != 0 && node.Outputs.All(reader => reader is ConvertOperation cast
             && cast.Outputs.Count != 0 && cast.Outputs.All(output => output is TempAssignmentNode));
-        return written == 1 && !castNamed && text.GetValueOrDefault(node) >= SingleWriteBudget
+        // Nor a local array's element read once: it is a mov whether named or not.
+        return written == 1 && !castNamed && node is not IndexableTempLoadNode
+            && text.GetValueOrDefault(node) >= SingleWriteBudget
             && (_inRerolledBody ? statementLength >= RerolledBodyBudget
                 : statementLength >= StatementBudget || !_registers.IsShaderModel3OrEarlier)
             ? 2
@@ -10378,6 +10386,8 @@ public partial class HlslAstWriter : HlslWriter
     {
         return node is LoadStructuredNode
             or TextureLoadOutputNode
+            // A mov from x0 at each read.
+            or IndexableTempLoadNode
             or SamplePositionNode
             or NormalizeOutputNode
             or ReflectOutputNode
@@ -10405,6 +10415,8 @@ public partial class HlslAstWriter : HlslWriter
             or MatrixMultiplyOutputNode
             or LitOutputNode
             or MatrixBlendNode
+            // A local array's element is a mov from x0 each time it is read.
+            or IndexableTempLoadNode
             or ConstantNode
             && !NodeCompiler.IsColorIndex(node);
     }

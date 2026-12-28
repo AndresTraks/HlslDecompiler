@@ -57,6 +57,31 @@ public static class LoopRecovery
         {
             return;
         }
+        // A break on a mask the statement before computes, `t = i < 7 && i < n` then
+        // `breakc_z t`: the mask's value is the condition, and its statement goes.
+        AssignmentStatement maskStatement = null;
+        RegisterComponentKey maskKey = default;
+        HlslTreeNode logicalContinue = null;
+        if (breakCondition is { Left: TempVariableNode mask, Right: ConstantNode { Value: 0 },
+                Comparison: IfComparison.EQ or IfComparison.NE }
+            && guardIndex >= 1
+            && loop.Body[guardIndex - 1] is AssignmentStatement maskAssignmentStatement
+            && maskAssignmentStatement.Outputs.SingleOrDefault(o => o.Value is TempAssignmentNode { IsReassignment: false } a
+                && ReferenceEquals(a.TempVariable, mask)) is { Value: TempAssignmentNode maskAssignment } maskOutput
+            && maskAssignment.Value is LogicalAndOperation or LogicalOrOperation or BitwiseAndOperation or BitwiseOrOperation
+            && !IsReadBesides(loop.Body, mask, maskAssignmentStatement, loop.Body[guardIndex])
+            && !IsUsedAfter(statements, index, mask))
+        {
+            breakCondition = new ComparisonNode(maskAssignment.Value, breakCondition.Right, breakCondition.Comparison,
+                breakCondition.IsInteger, breakCondition.IsUnsigned);
+            maskStatement = maskAssignmentStatement;
+            maskKey = maskOutput.Key;
+            // Breaking once the mask is clear, the loop runs while it holds: `i < 7 && i < n`.
+            if (breakCondition.Comparison == IfComparison.EQ && maskAssignment.Value is LogicalAndOperation or LogicalOrOperation)
+            {
+                logicalContinue = maskAssignment.Value;
+            }
+        }
 
         // Before anything moves: not every comparison inverts.
         ComparisonNode continueCondition = breakCondition.Inverted();
@@ -164,7 +189,7 @@ public static class LoopRecovery
         }
 
         loop.Initializer = initializer;
-        loop.ContinueCondition = continueCondition;
+        loop.ContinueCondition = logicalContinue ?? continueCondition;
         loop.Increment = increment.Assignment;
 
         initializerStatement.Outputs.Remove(increment.Key);
@@ -185,6 +210,36 @@ public static class LoopRecovery
             }
         }
         loop.Body.RemoveAt(guardIndex);
+        if (maskStatement != null)
+        {
+            maskStatement.Outputs.Remove(maskKey);
+            if (maskStatement.Outputs.Count == 0)
+            {
+                loop.Body.Remove(maskStatement);
+            }
+        }
+    }
+
+    // Whether a statement but the two given reads the variable.
+    private static bool IsReadBesides(IList<IStatement> body, TempVariableNode variable, IStatement first, IStatement second)
+    {
+        bool read = false;
+        new StatementVisitor(body).Visit(statement =>
+        {
+            if (ReferenceEquals(statement, first) || ReferenceEquals(statement, second))
+            {
+                return;
+            }
+            foreach (HlslTreeNode value in statement.Outputs.Values.Concat(statement.Inputs.Values)
+                .Concat(statement.HeldNodes))
+            {
+                if (ReferenceEquals(value, variable) || variable.IsInputOf(value))
+                {
+                    read = true;
+                }
+            }
+        });
+        return read;
     }
 
     /// <summary>
@@ -440,7 +495,10 @@ public static class LoopRecovery
     private static bool IsTestedBy(TempVariableNode variable, ComparisonNode comparison)
     {
         return variable != null
-            && (ReferenceEquals(comparison.Left, variable) || ReferenceEquals(comparison.Right, variable));
+            && (ReferenceEquals(comparison.Left, variable) || ReferenceEquals(comparison.Right, variable)
+                // A mask of tests, `i < 7 && i < n`, tests it in any of them.
+                || comparison.Left is LogicalAndOperation or LogicalOrOperation or BitwiseAndOperation or BitwiseOrOperation
+                    && variable.IsInputOf(comparison.Left));
     }
 
     private static bool ContainsContinue(IList<IStatement> statements)

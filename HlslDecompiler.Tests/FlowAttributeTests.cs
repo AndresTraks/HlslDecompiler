@@ -1,4 +1,4 @@
-using HlslDecompiler.DirectXShaderModel;
+﻿using HlslDecompiler.DirectXShaderModel;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
@@ -46,6 +46,12 @@ public class FlowAttributeTests
             + "`if_nz c ... endif` and then `if_z c ... else ... endif`, and the "
             + "decompilation joins each pair into one `if (c) ... else ...`, "
             + "which recompiles one instruction under the original.")],
+        ["cs_5_0/double_accumulated_in_place"] = [("instruction",
+            "One if more: the instruction writer spells the breakc_nz as `if (r0.w != 0) "
+            + "break;` in a loop that adds to a double d0, and fxc copies the double "
+            + "through a second register, moving it back inside that if (two dmovs) "
+            + "before the break, so the if stays. The AST writer makes it the for "
+            + "loop's condition, one breakc_nz again.")],
         ["ps_3_0/while_condition"] = [("instruction",
             "One if more: the instruction writer spells the loop's break_ge as "
             + "`if (r2.x >= params.x) break;` at the top of the rep, and fxc compiles "

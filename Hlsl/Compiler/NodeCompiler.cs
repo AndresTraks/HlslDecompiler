@@ -5172,7 +5172,7 @@ public sealed class NodeCompiler
     private (string Operator, List<HlslTreeNode> Operands)? CompoundAssignment(List<TempAssignmentNode> lanes)
     {
         TempVariableNode variable = lanes[0].TempVariable;
-        if (variable.IsBool || variable.IsDouble)
+        if (variable.IsBool)
         {
             return null;
         }
@@ -5208,9 +5208,12 @@ public sealed class NodeCompiler
                     && variable.IsUnsigned == shift.IsUnsigned => (">>", shift.Amount),
                 _ => (null, null),
             };
+            // A double's sum reads as integer lanes; a double variable asks only
+            // that it is a double.
             if (laneOp == null || op != null && op != laneOp
-                || variable.IsInteger != IsIntegerValued(value)
-                || variable.IsInteger && IsFloatValued(value))
+                || (variable.IsDouble
+                    ? !IsDoubleValued(value)
+                    : variable.IsInteger != IsIntegerValued(value) || variable.IsInteger && IsFloatValued(value)))
             {
                 return null;
             }

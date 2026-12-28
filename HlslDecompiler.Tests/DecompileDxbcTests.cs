@@ -892,6 +892,7 @@ public class DecompileDxbcTests
     [TestCase("gs_5_0", "select_shared_across_append_named_once")]
     [TestCase("ds_5_0", "bezier_terms_in_control_point_order")]
     [TestCase("vs_5_0", "min16_position_widened_beside_literal")]
+    [TestCase("cs_5_0", "double_accumulated_in_place")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

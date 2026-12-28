@@ -22,8 +22,8 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	float3 t0 = particles[sv_dispatchthreadid.x].pos;
 	float t1 = particles[sv_dispatchthreadid.x].life;
 	uint t2 = particles[sv_dispatchthreadid.x].seed;
-	uint t3 = 2146121005 * (t2 ^ (t2 >> 16));
-	uint t4 = 2221713035u * (t3 ^ (t3 >> 15));
+	uint t3 = 0x7feb352d * (t2 ^ (t2 >> 16));
+	uint t4 = 0x846ca68b * (t3 ^ (t3 >> 15));
 	float3 t5 = particles[sv_dispatchthreadid.x].vel;
 	uint t6 = t4 ^ (t4 >> 16);
 	bool t7 = t1 - dt <= 0;

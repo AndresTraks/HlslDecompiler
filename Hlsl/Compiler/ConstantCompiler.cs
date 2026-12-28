@@ -38,6 +38,11 @@ public sealed class ConstantCompiler
     /// </summary>
     private static string CompileConstant(ConstantNode firstConstant, bool unsigned)
     {
+        if (unsigned && firstConstant.IntegerValue is int mixing && (uint)mixing > 0xffff
+            && MixesBits(firstConstant))
+        {
+            return $"0x{(uint)mixing:x}";
+        }
         if (unsigned && firstConstant.IntegerValue is int value && value < -65536)
         {
             uint bits = (uint)value;
@@ -52,6 +57,18 @@ public sealed class ConstantCompiler
         }
         return firstConstant.IntegerValue?.ToString(System.Globalization.CultureInfo.InvariantCulture)
             ?? ConstantFormatter.FormatHlsl(firstConstant.Value);
+    }
+
+    /// <summary>
+    /// A hash's mixing constant, which its source writes in hex: a multiplier or an
+    /// xor of a value an xor or a shift mixed, `0x7feb352d * (x ^ (x >> 16))`.
+    /// </summary>
+    private static bool MixesBits(ConstantNode constant)
+    {
+        return constant.Outputs.Count != 0 && constant.Outputs.All(reader =>
+            reader is MultiplyOperation or BitwiseXorOperation
+            && reader.Inputs.Any(input => !ReferenceEquals(input, constant)
+                && input is BitwiseXorOperation or ShiftRightOperation or ShiftLeftOperation));
     }
 
     /// <summary>

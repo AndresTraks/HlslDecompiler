@@ -97,4 +97,3 @@ reordered hs_5_0/patch_culled_outside_the_screen
 reordered ds_5_0/bezier_patch_rows_weighted
 reworded ps_5_0/bit_positions_kept_signed
 reordered cs_5_0/double_conversions_read_twice_named
-reordered cs_5_0/row_blur_clamp

@@ -17,8 +17,7 @@ static const float weights[9] =
 [numthreads(64, 1, 1)]
 void main(CS_IN i)
 {
-	uint4 t0 = i.sv_groupthreadid.x + uint4(4, 3, 5, 2);
-	g0[t0.x] = src.Load(int3(i.sv_dispatchthreadid.xy, 0));
+	g0[i.sv_groupthreadid.x + 4] = src.Load(int3(i.sv_dispatchthreadid.xy, 0));
 	if (i.sv_groupthreadid.x < 4) {
 		int t1 = i.sv_dispatchthreadid.x - 4;
 		uint t2 = i.sv_dispatchthreadid.x + 64;

@@ -5473,6 +5473,7 @@ public partial class HlslAstWriter : HlslWriter
     {
         _literalTables.AddRange(_pendingLiteralTables.Select(pending => (signature, pending.Table)));
         _pendingLiteralTables.Clear();
+        body = WithoutUnreadOffsetLanes(body);
         var pattern = new System.Text.RegularExpressions.Regex(
             $@"(?<![\w.]){System.Text.RegularExpressions.Regex.Escape(_registers.TemporaryPrefix)}(\d+)\b");
         if (pattern.IsMatch(signature))
@@ -5489,6 +5490,67 @@ public partial class HlslAstWriter : HlslWriter
         Dictionary<int, int> renumbered = order.Zip(sorted).ToDictionary(pair => pair.First, pair => pair.Second);
         return pattern.Replace(body, match =>
             _registers.TemporaryPrefix + renumbered[int.Parse(match.Groups[1].Value)]);
+    }
+
+    /// <summary>
+    /// A scalar plus literal offsets, `uint4 t0 = x + uint4(4, 3, 5, 2)`, of which
+    /// only some lanes are read: fxc's packed indices once a loop rerolled after
+    /// the line was written reads the others no more. Declared as the lanes read,
+    /// `uint t0 = x + 4`.
+    /// </summary>
+    private static string WithoutUnreadOffsetLanes(string body)
+    {
+        var declaration = new System.Text.RegularExpressions.Regex(
+            @"^(?<indent>\t+)(?<type>u?int|float|half|double)(?<n>[2-4]) (?<name>\w+) = (?<scalar>[\w.\[\]]+\.[xyzw]) \+ \k<type>\k<n>\((?<offsets>[^()]*)\);\r$",
+            System.Text.RegularExpressions.RegexOptions.Multiline);
+        foreach (System.Text.RegularExpressions.Match match in declaration.Matches(body).Reverse())
+        {
+            string name = match.Groups["name"].Value;
+            string[] offsets = match.Groups["offsets"].Value.Split(", ");
+            if (offsets.Length != int.Parse(match.Groups["n"].Value, System.Globalization.CultureInfo.InvariantCulture))
+            {
+                continue;
+            }
+            string rest = body[(match.Index + match.Length)..];
+            var uses = System.Text.RegularExpressions.Regex.Matches(rest, $@"(?<![\w.]){name}\b(?<swizzle>\.[xyzw]+)?(?<assigned>\s*[-+*/%|&^<>]*=(?!=))?");
+            if (uses.Count == 0 || uses.Any(use => !use.Groups["swizzle"].Success || use.Groups["assigned"].Success))
+            {
+                continue;
+            }
+            List<int> read = [.. uses.SelectMany(use => use.Groups["swizzle"].Value[1..]).Select(c => "xyzw".IndexOf(c)).Distinct().Order()];
+            if (read.Count == offsets.Length || read.Any(lane => lane >= offsets.Length))
+            {
+                continue;
+            }
+            string type = match.Groups["type"].Value;
+            string scalar = match.Groups["scalar"].Value;
+            string value = read.Count == 1
+                ? offsets[read[0]] switch
+                {
+                    "0" => scalar,
+                    string negative when negative.StartsWith('-') => $"{scalar} - {negative[1..]}",
+                    string positive => $"{scalar} + {positive}",
+                }
+                : $"{scalar} + {type}{read.Count}({string.Join(", ", read.Select(lane => offsets[lane]))})";
+            string line = $"{match.Groups["indent"].Value}{type}{(read.Count == 1 ? "" : read.Count)} {name} = {value};\r";
+            rest = System.Text.RegularExpressions.Regex.Replace(rest, $@"(?<![\w.]){name}\.(?<swizzle>[xyzw]+)\b", use =>
+            {
+                string lanes = use.Groups["swizzle"].Value;
+                return read.Count == 1 && lanes.Length == 1 ? name
+                    : $"{name}.{string.Concat(lanes.Select(c => "xyzw"[read.IndexOf("xyzw".IndexOf(c))]))}";
+            });
+            // Read once, as the next line's subscript: `g0[x + 4] = ...`, as a
+            // one-lane index needs no name.
+            string nextLine = rest.TrimStart('\n').Split("\r\n", 2)[0];
+            if (read.Count == 1 && uses.Count == 1 && nextLine.StartsWith(match.Groups["indent"].Value + "\t") == false
+                && nextLine.StartsWith(match.Groups["indent"].Value) && nextLine.Contains($"[{name}]"))
+            {
+                body = body[..match.Index] + rest.TrimStart('\n').Replace($"[{name}]", $"[{value}]");
+                continue;
+            }
+            body = body[..match.Index] + line + rest;
+        }
+        return body;
     }
 
     // Iterations an unrolled sum needs before it is written as a loop again.

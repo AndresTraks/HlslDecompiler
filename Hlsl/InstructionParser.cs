@@ -5378,7 +5378,8 @@ public class InstructionParser
                 // compute at the input's precision, and fxc then folds even precise
                 // arithmetic. The cast keeps it full. A comparison computes at its
                 // operands' precision, so it stays as read.
-                if (instruction.IsFullPrecisionArithmetic
+                // A literal moved into the temp is no lower precision value: `(float)1`.
+                if (instruction.IsFullPrecisionArithmetic && !IsLiteral(input)
                     && (input is RegisterInputNode && IsMinimumPrecisionFloat(inputKey)
                         // A temp the original holds at minimum precision says so on the
                         // operand: r0 {min16f as def32}.
@@ -5403,6 +5404,16 @@ public class InstructionParser
             }
         }
         return inputs;
+    }
+
+    // A literal, as moved into a register: `mov r0.w {min16f}, l(1.0)`.
+    private static bool IsLiteral(HlslTreeNode node)
+    {
+        while (node is MoveOperation or ConvertOperation)
+        {
+            node = node.Inputs[0];
+        }
+        return node is ConstantNode;
     }
 
     // An input or constant declared min16float or min10float.

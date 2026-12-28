@@ -1366,6 +1366,13 @@ public class StatementFinalizer
             {
                 HlslTreeNode tempValue = newAssignment.Value;
 
+                // A lane twin nothing reads only looks like a reader outside the
+                // statement; it would name the value and cut the sum it starts.
+                foreach (HlslTreeNode dead in tempValue.Outputs
+                    .Where(v => !v.IsInputOf(statement.Outputs.Values) && IsDeadLane(v, tempValue.Outputs)).ToList())
+                {
+                    dead.Remove();
+                }
                 // Read outside this statement, including by a holding statement.
                 bool doesOutputExitStatement = tempValue.Outputs.Any(v => !v.IsInputOf(statement.Outputs.Values))
                     || FindHoldingStatements(tempValue).Length != 0
@@ -3074,6 +3081,30 @@ public class StatementFinalizer
         return lane.SourceInstruction != 0 && written.Any(sibling => !ReferenceEquals(sibling, lane)
             && sibling.SourceInstruction == lane.SourceInstruction
             && FindHoldingStatements(sibling).Any(holder => !ReferenceEquals(holder, next)));
+    }
+
+    /// <summary>
+    /// A lane its instruction computed again beside an equal one, which readers
+    /// read instead: nothing reads it, though it still reads its inputs (`mad r0,
+    /// r0.y, r0.x, r2.x` read whole, only one of its lanes is read).
+    /// </summary>
+    private bool IsDeadLane(HlslTreeNode node, IEnumerable<HlslTreeNode> siblings)
+    {
+        if (node.Outputs.Count != 0 || node.SourceInstruction == 0 || FindHoldingStatements(node).Length != 0
+            || IsRenderedByAnyStatement(node)
+            || !siblings.Any(twin => !ReferenceEquals(twin, node) && twin.Outputs.Count != 0
+                && twin.SourceInstruction == node.SourceInstruction && twin.GetType() == node.GetType()
+                && NodeGrouper.AreNodesEquivalent(twin, node)))
+        {
+            return false;
+        }
+        bool mapped = false;
+        new StatementVisitor(_statements).Visit(statement =>
+        {
+            mapped |= statement.Outputs.Values.Contains(node) || statement.Inputs.Values.Contains(node)
+                || statement.HeldNodes.Contains(node);
+        });
+        return !mapped;
     }
 
     private IStatement[] FindHoldingStatements(HlslTreeNode node)

@@ -286,7 +286,7 @@ public class DecompileTests
     [TestCase("vs_3_0", "lights_up_to_a_count_blended_in")]
     [TestCase("vs_3_0", "scalar_light_sum_up_to_a_count_broadcast")]
     [TestCase("vs_3_0", "flagged_light_sum_with_its_last_term_broadcast")]
-    [TestCase("vs_3_0", "light_sum_read_twice_stays_unrolled")]
+    [TestCase("vs_3_0", "light_sum_read_by_two_outputs")]
     [TestCase("vs_3_0", "negated_view_normalized_before_a_loop")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {

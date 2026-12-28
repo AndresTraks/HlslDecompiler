@@ -5363,6 +5363,9 @@ public partial class HlslAstWriter : HlslWriter
             // layer blend's `lo = floor(l)`, read as a layer, plus one, and in `l - lo`.
             if (CountReachable(node) <= SharedSubexpressionThreshold
                 && !(node is FloorOperation && writtenCount >= 3 && count >= 3)
+                // A float made double, written twice: fxc folds no `-(double)x` into
+                // the `(double)x` beside it, and converts it again (`ftod r1.xy, -r0.x`).
+                && !(node is ConvertOperation { TargetType: "double", Value: Operation and not LoadStructuredNode })
                 && !(node is LoadStructuredNode { Address: Operation, IsRaw: false, IsGroupShared: false } load
                     && load.Inputs[2] is RegisterInputNode resource
                     && _registers.HasVectorStructuredElement(resource.RegisterComponentKey.RegisterKey)))

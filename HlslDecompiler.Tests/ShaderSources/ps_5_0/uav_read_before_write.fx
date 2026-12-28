@@ -11,9 +11,9 @@ float4 main(PS_IN i) : SV_Target
 {
 	float t0 = asfloat(b[i.idx]);
 	b[i.idx] = 5;
-	uint4 t1 = (uint4)i.sv_position.xyyy;
-	float t2 = rt[t1.xy];
-	rt[t1.xy] = 2;
+	uint2 t1 = (uint2)i.sv_position.xy;
+	float t2 = rt[t1];
+	rt[t1] = 2;
 	uint t3 = i.idx + 1;
 	uint t4;
 	InterlockedAdd(b[t3], 3, t4);

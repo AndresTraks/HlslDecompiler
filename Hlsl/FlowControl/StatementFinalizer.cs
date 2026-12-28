@@ -1164,12 +1164,66 @@ public class StatementFinalizer
         }
     }
 
+    /// <summary>
+    /// Lanes of one instruction computing one value, as fxc's `ftou r0.xyzw,
+    /// v0.xyyy` for a coordinate a load reads as r0.xw and a store as r0.xy: the
+    /// later lanes' readers read the first, and the register keeps only it. Else
+    /// the variable holds each copy, `int4 t0; t0.xy = ...; t0.zw = ...;`.
+    /// </summary>
+    private void MergeEqualLanes(IStatement statement)
+    {
+        // A return hands its register on whole: a linkage method's result.
+        if (statement is ReturnStatement)
+        {
+            return;
+        }
+        foreach (var register in statement.Outputs
+            // Not a register a linkage body hands its caller, which reads it whole.
+            .Where(o => o.Key.RegisterKey is D3D10RegisterKey && o.Key.RegisterKey.IsTempRegister
+                && !_liveOut.Contains(o.Key.RegisterKey)
+                && o.Value is Operation { SourceInstruction: > 0 })
+            .GroupBy(o => o.Key.RegisterKey)
+            .ToList())
+        {
+            var lanes = register.OrderBy(o => o.Key.ComponentIndex).ToList();
+            for (int k = 1; k < lanes.Count; k++)
+            {
+                HlslTreeNode value = lanes[k].Value;
+                HlslTreeNode twin = lanes.Take(k).Select(l => l.Value).FirstOrDefault(earlier =>
+                    !ReferenceEquals(earlier, value) && earlier.SourceInstruction == value.SourceInstruction
+                    && earlier.GetType() == value.GetType() && NodeGrouper.AreNodesEquivalent(earlier, value));
+                if (twin == null || value.Outputs.Any(reader => reader is PhiNode)
+                    || twin.Outputs.Any(reader => reader is PhiNode)
+                    || statement.Inputs.ContainsKey(lanes[k].Key)
+                    || FindHoldingStatements(value).Length != 0)
+                {
+                    continue;
+                }
+                foreach (HlslTreeNode reader in value.Outputs.ToList())
+                {
+                    for (int j = 0; j < reader.Inputs.Count; j++)
+                    {
+                        if (ReferenceEquals(reader.Inputs[j], value))
+                        {
+                            reader.Inputs[j] = twin;
+                            twin.Outputs.Add(reader);
+                        }
+                    }
+                }
+                value.Outputs.Clear();
+                ReplaceInStatementNodes(value, twin);
+                statement.Outputs.Remove(lanes[k].Key);
+            }
+        }
+    }
+
     private void InsertTempVariableAssignments(IList<IStatement> statements, int i)
     {
         IStatement statement = statements[i];
 
         if (statement is AssignmentStatement)
         {
+            MergeEqualLanes(statement);
             var newAssignments = statement.Outputs
                 .Where(o => o.Key.RegisterKey.IsTempRegister)
                 .Where(o => !statement.Inputs.ContainsKey(o.Key) || statement.Inputs[o.Key] != statement.Outputs[o.Key])

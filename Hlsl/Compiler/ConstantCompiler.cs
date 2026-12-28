@@ -46,7 +46,21 @@ public sealed class ConstantCompiler
                 ? $"0x{bits:x8}"
                 : bits.ToString(System.Globalization.CultureInfo.InvariantCulture) + "u";
         }
+        if (unsigned && firstConstant.IntegerValue is int positive && positive > 0 && IsBitPattern((uint)positive))
+        {
+            return $"0x{positive:x}";
+        }
         return firstConstant.IntegerValue?.ToString(System.Globalization.CultureInfo.InvariantCulture)
             ?? ConstantFormatter.FormatHlsl(firstConstant.Value);
+    }
+
+    /// <summary>
+    /// A uint above 16 bits whose hex digits are all 0 or f but for two: a float's
+    /// bits (FLT_MAX's 0x7f7fffff, 1.0's 0x3f800000) or a mask, which its decimal
+    /// (2139095039) hides. A count (100000, 0x186a0) keeps its decimal.
+    /// </summary>
+    internal static bool IsBitPattern(uint bits)
+    {
+        return bits > 0xffff && bits.ToString("x8").Count(digit => digit is not ('0' or 'f')) <= 2;
     }
 }

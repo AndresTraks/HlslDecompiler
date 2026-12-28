@@ -2736,6 +2736,19 @@ public partial class HlslAstWriter : HlslWriter
     /// The value a store writes. A store copies bits, so a float into integers
     /// goes in as asuint(f), not converted. Null means the destination type is unknown.
     /// </summary>
+    /// <summary>
+    /// An integer stored alone that is a float's bits or a mask, in hex: FLT_MAX's
+    /// 0x7f7fffff starting a min. Only alone, as hex beside an int in an
+    /// expression would make it a uint.
+    /// </summary>
+    private static string BitPatternLiteral(HlslTreeNode[] values)
+    {
+        return values is [ConstantNode { IntegerValue: int value }]
+            && value > 0 && ConstantCompiler.IsBitPattern((uint)value)
+            ? $"0x{value:x}"
+            : null;
+    }
+
     private string CompileStoredValue(HlslTreeNode[] values, bool? destinationHoldsIntegers,
         bool destinationUnsigned = false)
     {
@@ -2745,6 +2758,10 @@ public partial class HlslAstWriter : HlslWriter
         if (destinationHoldsIntegers == false && values.All(v => v is MoveConditionalOperation && SelectsIntegers(v)))
         {
             return $"asfloat({_compiler.CompileAsInteger(values)})";
+        }
+        if (destinationHoldsIntegers != false && BitPatternLiteral(values) is string bitPattern)
+        {
+            return bitPattern;
         }
         // A value with no recorded type is its declaration's: a read of an int4
         // table is integers, though no reader recorded it.
@@ -2911,7 +2928,7 @@ public partial class HlslAstWriter : HlslWriter
                 compiledValue = CompileRawStoredValue(storedValues);
             }
             WriteStore(_registers.GroupSharedElementReference(destinationKey, compiledDestination, compiledAddress),
-                storedValues, v => storesIntegers ? _compiler.CompileAsInteger(v) : CompileRawStoredValue(v));
+                storedValues, v => storesIntegers ? BitPatternLiteral(v) ?? _compiler.CompileAsInteger(v) : CompileRawStoredValue(v));
             return;
         }
         if (storeStructured.IsRaw)

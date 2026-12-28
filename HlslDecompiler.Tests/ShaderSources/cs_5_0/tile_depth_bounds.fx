@@ -14,7 +14,7 @@ struct CS_IN
 void main(CS_IN i)
 {
 	if (i.sv_groupindex == 0) {
-		g0 = 2139095039;
+		g0 = 0x7f7fffff;
 		g1 = 0;
 	}
 	GroupMemoryBarrierWithGroupSync();

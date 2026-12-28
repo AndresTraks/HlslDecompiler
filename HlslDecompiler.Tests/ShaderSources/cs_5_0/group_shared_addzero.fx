@@ -17,7 +17,7 @@ void main(CS_IN i)
 		g0.x = asuint(input[0].x);
 		g0.y = asuint(input[0].y);
 		g0.z = asuint(input[1].x);
-		g0.w = 1065353216;
+		g0.w = 0x3f800000;
 		g1.x = 3;
 		g1.y = 0;
 	}

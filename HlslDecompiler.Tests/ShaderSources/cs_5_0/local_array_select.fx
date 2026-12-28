@@ -20,6 +20,6 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	uint t2 = sv_dispatchthreadid.x & 3;
 	x0[t2].x = x1[t1.x].x;
 	int t3 = x0[t1.y].x;
-	p[sv_dispatchthreadid.x] = x0[t1.x].x + 1077936128;
+	p[sv_dispatchthreadid.x] = x0[t1.x].x + 0x40400000;
 	o[sv_dispatchthreadid.x] = float4(asfloat(x1[t1.x].x), t3 & 1 ? 1 : asfloat(x0[1].x), (float)(x0[3].x), asfloat(x1[t2].x));
 }

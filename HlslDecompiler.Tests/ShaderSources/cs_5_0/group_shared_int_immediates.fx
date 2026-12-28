@@ -13,7 +13,7 @@ void main(CS_IN i)
 {
 	if (i.sv_groupindex == 0) {
 		g0[0] = 3;
-		g0[1] = 1065353216;
+		g0[1] = 0x3f800000;
 		g0[2] = 2139095041;
 	}
 	GroupMemoryBarrierWithGroupSync();

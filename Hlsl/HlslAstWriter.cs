@@ -9675,7 +9675,8 @@ public partial class HlslAstWriter : HlslWriter
         {
             HlslTreeNode[] group = registerGroups[g];
             if (group.Length == 0 || group.Length > 3
-                || !group.All(root => root is TempAssignmentNode { IsReassignment: false, Value: Operation value }
+                || !group.All(root => root is TempAssignmentNode { IsReassignment: false, Value: HlslTreeNode value }
+                    && value is Operation or TextureLoadOutputNode or ResourceLoadNode
                     && value is not DotProductOperation && value.SourceInstruction != 0)
                 || !group.All(root => HlslTreeNode.IsSameInstruction(
                     ((TempAssignmentNode)root).Value, ((TempAssignmentNode)group[0]).Value)))
@@ -9687,7 +9688,7 @@ public partial class HlslAstWriter : HlslWriter
             inScope ??= ValuesOf(body.Skip(index));
             live ??= LiveNodes();
             List<HlslTreeNode> siblings = [.. inScope
-                .Where(node => node is Operation
+                .Where(node => (node is Operation || node.GetType() == first.GetType())
                     && live.Contains(node)
                     && HlslTreeNode.IsSameInstruction(node, first)
                     && nodeGrouper.CanGroupComponents(first, node)

@@ -849,8 +849,9 @@ public partial class HlslAstWriter : HlslWriter
     private bool IsUnsignedBitwiseText(HlslTreeNode node)
     {
         // Or arithmetic, which a uint operand makes uint as well: `i.blendindices * 2`.
+        // Or a uint input's lane picked by index: `i.joints[j]`.
         return node is BitwiseAndOperation or BitwiseOrOperation or BitwiseXorOperation
-                or ShiftLeftOperation or AddOperation or MultiplyOperation
+                or ShiftLeftOperation or AddOperation or MultiplyOperation or VectorComponentNode
             && _compiler.IsUnsignedText(node) && !ValueTypes.IsReadSigned(node);
     }
 
@@ -8361,6 +8362,31 @@ public partial class HlslAstWriter : HlslWriter
     }
 
     /// <summary>
+    /// A read that is only an index, written more than once, however short: the
+    /// source named `uint b = i.joints[j];` once and read `sk.joints[b]` for each
+    /// member, not `sk.joints[i.joints[j]]` at every read. The index may be scaled
+    /// to an address on the way (`ishl` by a struct's size).
+    /// </summary>
+    private static bool IsComputedIndex(HlslTreeNode[] nodes)
+    {
+        return nodes is [HlslTreeNode node]
+            && node is RelativeAddressNode or LoadStructuredNode or ResourceLoadNode or IndexableTempLoadNode
+                or VectorComponentNode
+            && IsOnlyAnIndex(node, 2);
+    }
+
+    private static bool IsOnlyAnIndex(HlslTreeNode node, int depth)
+    {
+        return node.Outputs.Count != 0 && node.Outputs.All(reader =>
+            reader is RelativeAddressNode relative && ReferenceEquals(relative.Index, node)
+            || reader is IndexedResourceNode indexed && ReferenceEquals(indexed.Index, node)
+            || reader is LoadStructuredNode load && ReferenceEquals(load.Address, node)
+            || depth > 0 && reader is ShiftLeftOperation or MultiplyOperation or AddOperation
+                && reader.Inputs.Count(input => input is ConstantNode) == 1
+                && IsOnlyAnIndex(reader, depth - 1));
+    }
+
+    /// <summary>
     /// Names expressions the statement's text repeats, one at a time, recompiling
     /// after each. Measured on text because grouping changes what is written.
     /// A measurement of these groups already made stands for the first compile.
@@ -8392,7 +8418,7 @@ public partial class HlslAstWriter : HlslWriter
                         && !new NodeList(Broadcast(r.Nodes)).Equals(g.Key))))
                 .Select(g => (g.Key.Nodes, Repeated: (g.Count() - 1) * g.First().Text.Length))
                 .Where(r => r.Repeated >= RepeatedTextBudget
-                    || r.Repeated > 0 && (IsDividedByOwnLength(r.Nodes) || IsSquared(r.Nodes)))
+                    || r.Repeated > 0 && (IsDividedByOwnLength(r.Nodes) || IsSquared(r.Nodes) || IsComputedIndex(r.Nodes)))
                 .Where(r => r.Nodes.All(n => IsNameable(n) && !roots.Contains(n) && !grouped.Contains(n)))
                 .Where(r => r.Nodes.Any(n => n is not ConstantNode))
                 .Where(r => r.Nodes.Distinct(ReferenceEqualityComparer.Instance).Count() == r.Nodes.Length)

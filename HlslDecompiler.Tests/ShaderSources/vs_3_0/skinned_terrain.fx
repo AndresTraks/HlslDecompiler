@@ -30,16 +30,17 @@ VS_OUT main(VS_IN i)
 	float3 t1 = 0;
 	[unroll]
 	for (int j = 0; j < 4; j++) {
-		t0 += i.blendweight[j] * mul(i.position, bones[i.blendindices[j]]);
-		t1 += i.blendweight[j] * mul(i.normal.xyz, (float3x3)bones[i.blendindices[j]]);
+		float t2 = i.blendindices[j];
+		t0 += i.blendweight[j] * mul(i.position, bones[t2]);
+		t1 += i.blendweight[j] * mul(i.normal.xyz, (float3x3)bones[t2]);
 	}
-	float t2 = tex2Dlod(heightMap, float4(i.texcoord.xy * heightUv + time, 0, 0)).x;
-	float t3 = t2 * heightScale + t0.y;
-	float4 t4 = mul(float4(t0.x, t3, t0.zw), worldViewProjection);
-	o.position = t4;
+	float t3 = tex2Dlod(heightMap, float4(i.texcoord.xy * heightUv + time, 0, 0)).x;
+	float t4 = t3 * heightScale + t0.y;
+	float4 t5 = mul(float4(t0.x, t4, t0.zw), worldViewProjection);
+	o.position = t5;
 	o.texcoord = i.texcoord.xy;
 	o.texcoord1 = normalize(t1);
-	o.fog = saturate(0.00999999978 * t4.w);
+	o.fog = saturate(0.00999999978 * t5.w);
 
 	return o;
 }

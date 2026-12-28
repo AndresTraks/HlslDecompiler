@@ -895,6 +895,8 @@ public class DecompileDxbcTests
     [TestCase("cs_5_0", "double_accumulated_in_place")]
     [TestCase("cs_5_0", "double_conversions_read_twice_named")]
     [TestCase("cs_5_0", "float_loads_made_double_named_alike")]
+    [TestCase("ps_5_1", "texture_array_taps_stepped_in_a_loop")]
+    [TestCase("ps_5_1", "texture_array_summed_in_a_loop")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

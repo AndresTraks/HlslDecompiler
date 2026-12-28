@@ -5749,6 +5749,15 @@ public partial class HlslAstWriter : HlslWriter
                 starts[nameof(ResourceLoadNode.SampleIndex)] = sample;
                 continue;
             }
+            if (sum.Leaves[0][p].Leaf is ConstantNode)
+            {
+                continue;
+            }
+            if (ResourceArrayElement(sum.Leaves[0][p].Leaf) is var (resourceArray, resourceElement))
+            {
+                starts[resourceArray] = resourceElement;
+                continue;
+            }
             RegisterComponentKey key = ((RegisterInputNode)sum.Leaves[0][p].Leaf).RegisterComponentKey;
             if (sum.Leaves[1][p].Leaf is RegisterInputNode second
                 && second.RegisterComponentKey.RegisterKey.Equals(key.RegisterKey))
@@ -5769,7 +5778,80 @@ public partial class HlslAstWriter : HlslWriter
 
     private UnrolledSum TryUnrolledSum(HlslTreeNode top)
     {
-        return TryUnrolledSum(top, signed: false) ?? TryUnrolledSum(top, signed: true);
+        return TryUnrolledSum(top, signed: false) ?? TryUnrolledSum(top, signed: true)
+            ?? WithSteppedLiterals(() => TryUnrolledSum(top, signed: false));
+    }
+
+    // Iterations may differ in a literal that steps with a resource array's
+    // element (`t[k].Sample(s, uv + k * 0.01)`); tried only where nothing matched
+    // without, so no sum that rerolls otherwise is read another way.
+    private bool _steppedLiterals;
+
+    private UnrolledSum WithSteppedLiterals(Func<UnrolledSum> attempt)
+    {
+        _steppedLiterals = true;
+        try
+        {
+            return attempt();
+        }
+        finally
+        {
+            _steppedLiterals = false;
+        }
+    }
+
+    // A literal that may step from iteration to iteration: a float, in the
+    // stepped-literal attempt.
+    private bool IsSteppedLiteral(HlslTreeNode node) => _steppedLiterals && node is ConstantNode { IntegerValue: null };
+
+    // A resource array's element read by a literal index, `t[2]`: its array's name
+    // and the element.
+    private (string Array, int Element)? ResourceArrayElement(HlslTreeNode node)
+    {
+        if (node is not RegisterInputNode register || node is IndexedResourceNode
+            || register.RegisterComponentKey.RegisterKey is not D3D10RegisterKey
+                { OperandType: OperandType.Resource or OperandType.UnorderedAccessView })
+        {
+            return null;
+        }
+        var element = System.Text.RegularExpressions.Regex.Match(
+            _registers.GetRegisterName(register.RegisterComponentKey.RegisterKey), @"^(\w+)\[(\d+)\]$");
+        return element.Success
+            ? (element.Groups[1].Value, int.Parse(element.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture))
+            : null;
+    }
+
+    // The step of literals read beside a resource array's elements: each literal
+    // the element times it, as fxc folds `k * step`. Null where they do not step so.
+    private static float? LiteralStep(float[] literals, int[] elements)
+    {
+        int at = Array.FindIndex(elements, element => element != 0);
+        if (at < 0)
+        {
+            return null;
+        }
+        float step = literals[at] / elements[at];
+        for (int m = 0; m < literals.Length; m++)
+        {
+            if ((float)(elements[m] * step) != literals[m])
+            {
+                return null;
+            }
+        }
+        return step;
+    }
+
+    // Per iteration, the element a sum's resource array position reads; null for none.
+    private int[] ResourceElements(List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves, List<int> varying)
+    {
+        foreach (int p in varying)
+        {
+            if (ResourceArrayElement(leaves[0][p].Leaf) is not null)
+            {
+                return [.. leaves.Select(l => ResourceArrayElement(l[p].Leaf)?.Element ?? -1)];
+            }
+        }
+        return null;
     }
 
     /// <summary>
@@ -5849,7 +5931,8 @@ public partial class HlslAstWriter : HlslWriter
             return null;
         }
         // In counter order, then paired again against the first iteration.
-        members = [.. Enumerable.Range(0, members.Count).OrderBy(m => Position(leaves[m][varying[0]].Leaf)).Select(m => members[m])];
+        int order = varying.FirstOrDefault(p => leaves[0][p].Leaf is not ConstantNode { IntegerValue: null }, varying[0]);
+        members = [.. Enumerable.Range(0, members.Count).OrderBy(m => Position(leaves[m][order].Leaf)).Select(m => members[m])];
         if (PairLeaves(members, signed) is not var (ordered, orderedVarying)
             || !orderedVarying.SequenceEqual(varying))
         {
@@ -5883,8 +5966,34 @@ public partial class HlslAstWriter : HlslWriter
         varyingLeaves.UnionWith(varying.Select(p => leaves[0][p].Leaf));
         bool readsAnArray = IterationNodes(first, leaves[0]).Any(node => node is RelativeAddressNode
             || node is LoadStructuredNode load && Reachable([load.Address]).Any(varyingLeaves.Contains));
+        int[] elements = ResourceElements(leaves, varying);
         foreach (int p in varying)
         {
+            // Literals stepping with a resource array's element.
+            if (leaves[0][p].Leaf is ConstantNode { IntegerValue: null })
+            {
+                if (elements == null
+                    || LiteralStep([.. leaves.Select(l => ((ConstantNode)l[p].Leaf).Value)], elements) == null)
+                {
+                    return false;
+                }
+                continue;
+            }
+            // A resource array's elements in turn; the loop starts at the first, so
+            // nothing else may count from 0.
+            if (ResourceArrayElement(leaves[0][p].Leaf) is var (array, _))
+            {
+                if (!leaves.Select((l, k) => ResourceArrayElement(l[p].Leaf) is var (other, element)
+                        && other == array && element == elements[0] + k).All(inTurn => inTurn)
+                    || elements[0] != 0 && varying.Any(q => leaves[0][q].Leaf is RegisterInputNode
+                        && ResourceArrayElement(leaves[0][q].Leaf) == null
+                        || leaves[0][q].Leaf is ConstantNode { IntegerValue: not null }))
+                {
+                    return false;
+                }
+                readsAnArray = true;
+                continue;
+            }
             // Samples of a multisampled texel in turn, from the first.
             if (leaves[0][p].Leaf is ConstantNode)
             {
@@ -5921,7 +6030,7 @@ public partial class HlslAstWriter : HlslWriter
     private bool IsSwizzledSampleSum(List<UnrolledSum> lanes)
     {
         if (lanes.Count < 2 || !lanes.Any(lane => lane.Grid == null
-            && lane.Varying.Any(p => lane.Leaves[0][p].Leaf is ConstantNode)))
+            && lane.Varying.Any(p => lane.Leaves[0][p].Leaf is ConstantNode { IntegerValue: not null })))
         {
             return false;
         }
@@ -6252,9 +6361,9 @@ public partial class HlslAstWriter : HlslWriter
     // A color index counts in its bgra order: `blendindices.x` is the input's z.
     private static int Position(HlslTreeNode leaf)
     {
-        if (leaf is ConstantNode { IntegerValue: int sample })
+        if (leaf is ConstantNode constant)
         {
-            return sample;
+            return constant.IntegerValue ?? 0;
         }
         RegisterComponentKey key = ((RegisterInputNode)leaf).RegisterComponentKey;
         int component = leaf.Outputs.Count != 0 && leaf.Outputs.All(NodeCompiler.IsColorIndex)
@@ -6427,7 +6536,8 @@ public partial class HlslAstWriter : HlslWriter
             }
             // A multisample load's sample index, a literal per iteration.
             if (!leaves.All(l => l[p].Leaf is RegisterInputNode)
-                && !leaves.All(l => l[p].Leaf is ConstantNode { IntegerValue: not null } && IsSampleIndex(l[p].Leaf)))
+                && !leaves.All(l => l[p].Leaf is ConstantNode { IntegerValue: not null } && IsSampleIndex(l[p].Leaf))
+                && !leaves.All(l => IsSteppedLiteral(l[p].Leaf)))
             {
                 return null;
             }
@@ -6471,7 +6581,9 @@ public partial class HlslAstWriter : HlslWriter
                     && IsConstantRegister(ra.RegisterComponentKey)
                     && IsConstantRegister(rb.RegisterComponentKey))
                 && !ra.RegisterComponentKey.RegisterKey.Equals(rb.RegisterComponentKey.RegisterKey)
-                && !IsOneFloat4Array(ra.RegisterComponentKey, rb.RegisterComponentKey))
+                && !IsOneFloat4Array(ra.RegisterComponentKey, rb.RegisterComponentKey)
+                && !(ResourceArrayElement(ra) is var (arrayA, _) && ResourceArrayElement(rb) is var (arrayB, _)
+                    && arrayA == arrayB))
             {
                 return false;
             }
@@ -6480,6 +6592,11 @@ public partial class HlslAstWriter : HlslWriter
         }
         if (a is ConstantNode { IntegerValue: not null } sa && b is ConstantNode { IntegerValue: not null }
             && IsSampleIndex(sa) && IsSampleIndex(b))
+        {
+            leaves.Add((a, b));
+            return true;
+        }
+        if (IsSteppedLiteral(a) && IsSteppedLiteral(b))
         {
             leaves.Add((a, b));
             return true;
@@ -7263,8 +7380,10 @@ public partial class HlslAstWriter : HlslWriter
             CreateTempVariables([.. variable.Select(lane => lane.Top)]))];
         TapGrid grid = lanes[0].Grid;
         RerolledLoop inner = grid?.Counts.Length == 2 ? new RerolledLoop(grid.Counts[0]) { Start = grid.Starts[0] } : null;
+        // A resource array's elements count from the first read: `t[i]` from 1.
+        int[] elements = grid == null ? ResourceElements(lanes[0].Leaves, lanes[0].Varying) : null;
         var loop = grid == null
-            ? new RerolledLoop(lanes[0].Iterations.Count) { Bound = lanes[0].Bound }
+            ? new RerolledLoop(lanes[0].Iterations.Count) { Bound = lanes[0].Bound, Start = elements?[0] ?? 0 }
             : new RerolledLoop(grid.Counts[^1]) { Start = grid.Starts[^1], Inner = inner };
         var counter = new LoopCounterNode();
         // The term is the first iteration's operations copied, over reads indexed by
@@ -7283,9 +7402,25 @@ public partial class HlslAstWriter : HlslWriter
             }
             foreach (int p in lane.Varying)
             {
-                if (lane.Leaves[0][p].Leaf is ConstantNode sampleIndex)
+                if (lane.Leaves[0][p].Leaf is ConstantNode { IntegerValue: not null } sampleIndex)
                 {
                     copies.TryAdd(sampleIndex, counter);
+                    continue;
+                }
+                if (lane.Leaves[0][p].Leaf is ConstantNode literal)
+                {
+                    float step = LiteralStep([.. lane.Leaves.Select(l => ((ConstantNode)l[p].Leaf).Value)],
+                        ResourceElements(lane.Leaves, lane.Varying)).Value;
+                    copies.TryAdd(literal, new MultiplyOperation(counter, new ConstantNode(step)));
+                    continue;
+                }
+                if (ResourceArrayElement(lane.Leaves[0][p].Leaf) is var (_, element))
+                {
+                    var resource = (RegisterInputNode)lane.Leaves[0][p].Leaf;
+                    var key = (D3D10RegisterKey)resource.RegisterComponentKey.RegisterKey;
+                    copies.TryAdd(resource, new IndexedResourceNode(new RegisterComponentKey(
+                        new D3D10RegisterKey(key.OperandType, key.Number - element),
+                        resource.RegisterComponentKey.ComponentIndex), counter));
                     continue;
                 }
                 var leaf = (RegisterInputNode)lane.Leaves[0][p].Leaf;

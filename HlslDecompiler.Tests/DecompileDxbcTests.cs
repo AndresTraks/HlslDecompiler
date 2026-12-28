@@ -905,6 +905,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "gaussian_pairs_read_weights_by_distance")]
     [TestCase("ps_5_0", "literal_3x3_kernel_weights_row_by_row")]
     [TestCase("ps_4_0", "literal_weights_read_in_turn_from_minus_one")]
+    [TestCase("cs_5_0", "tile_kernel_weighted_by_literal_rows")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

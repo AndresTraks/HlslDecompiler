@@ -848,7 +848,9 @@ public partial class HlslAstWriter : HlslWriter
     // that no reader takes signed.
     private bool IsUnsignedBitwiseText(HlslTreeNode node)
     {
+        // Or arithmetic, which a uint operand makes uint as well: `i.blendindices * 2`.
         return node is BitwiseAndOperation or BitwiseOrOperation or BitwiseXorOperation
+                or ShiftLeftOperation or AddOperation or MultiplyOperation
             && _compiler.IsUnsignedText(node) && !ValueTypes.IsReadSigned(node);
     }
 

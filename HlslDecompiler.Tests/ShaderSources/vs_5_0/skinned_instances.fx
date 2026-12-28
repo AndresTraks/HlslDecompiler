@@ -37,7 +37,7 @@ VS_OUT main(VS_IN i)
 	VS_OUT o;
 
 	float t0 = 0.5 * frac(0.617999971 * (float)i.sv_instanceid) + 0.5;
-	int4 t1 = i.blendindices + boneOffset;
+	uint4 t1 = i.blendindices + boneOffset;
 	float4x4 t2 = bones[t1.x] * i.blendweight.x + bones[t1.y] * i.blendweight.y + bones[t1.z] * i.blendweight.z + bones[t1.w] * i.blendweight.w;
 	float4 t3 = mul(float4(i.position, 1), t2);
 	float3 t4 = mul(t3, world).xzw;

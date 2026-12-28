@@ -18,7 +18,7 @@ void main(CS_IN i)
 {
 	g0[i.sv_groupthreadid.y][i.sv_groupthreadid.x] = (float4)i.sv_dispatchthreadid.xyxy;
 	GroupMemoryBarrierWithGroupSync();
-	int2 t0 = i.sv_groupthreadid.xy + 1;
+	uint2 t0 = i.sv_groupthreadid.xy + 1;
 	float4 t1 = g0[t0.y & 7][t0.x & 7];
 	dst[i.sv_dispatchthreadid.xy] = float4(lerp(t1.xyz, t1.xyz * t1.xyz, k), t1.w);
 }

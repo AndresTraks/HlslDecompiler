@@ -28,7 +28,7 @@ void main(CS_IN i)
 			t0 += t4;
 		}
 	}
-	int2 t5 = i.sv_groupthreadid.xy + 1;
+	uint2 t5 = i.sv_groupthreadid.xy + 1;
 	float4 t6 = g0[t5.y][t5.x];
 	dst[i.sv_dispatchthreadid.xy] = float4(lerp(t6.xyz, 0.111111112 * t0, bloomStrength), t6.w);
 }

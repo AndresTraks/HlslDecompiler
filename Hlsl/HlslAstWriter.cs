@@ -5856,7 +5856,8 @@ public partial class HlslAstWriter : HlslWriter
                 {
                     continue;
                 }
-                if ((node is AddOperation or SubtractOperation && !inChain ? TryUnrolledSum(node) ?? TryFlaggedSum(node)
+                if ((node is AddOperation or SubtractOperation && !inChain ? TryUnrolledSum(node) ?? TryFlaggedSum(node) ?? TryBlendedSum(node)
+                    : node is LinearInterpolateOperation or MoveConditionalOperation && !inChain ? TryBlendedSum(node)
                     : node is MaximumOperation or MinimumOperation or MultiplyOperation && !inChain ? TryUnrolledFold((Operation)node)
                     : node is CompareOperation ? TryGuardedSum(node) : null) is UnrolledSum sum)
                 {
@@ -6393,6 +6394,10 @@ public partial class HlslAstWriter : HlslWriter
                 }
             }
         }
+        if (!CoversItsArrays(terms.Count, leaves, varying))
+        {
+            return null;
+        }
         return new UnrolledSum(top, chain, terms, leaves, varying, [node]) { Bound = bounds[0] };
     }
 
@@ -6427,7 +6432,10 @@ public partial class HlslAstWriter : HlslWriter
         while (stack.Count != 0)
         {
             HlslTreeNode node = stack.Pop();
-            if (node is AddOperation && (ReferenceEquals(node, top) || node.Outputs.Count == 1))
+            // Read once, or by copies of the top: a scalar sum broadcast, `mad o1,
+            // r0.w, r0.y, r0.x`, adds its last term in each lane.
+            if (node is AddOperation && (ReferenceEquals(node, top) || node.Outputs.Count == 1
+                || IsReadByCopies(node) && node.Outputs.Contains(top)))
             {
                 chain.Add(node);
                 stack.Push(node.Inputs[1]);
@@ -6518,9 +6526,197 @@ public partial class HlslAstWriter : HlslWriter
         {
             return null;
         }
+        if (!CoversItsArrays(terms.Count, leaves, varying))
+        {
+            return null;
+        }
         RegisterInputNode boundRead = Reachable(flags).OfType<RegisterInputNode>()
             .First(read => read.RegisterComponentKey.Equals(bounds[0]));
         return new UnrolledSum(top, chain, terms, leaves, varying, []) { Bound = boundRead };
+    }
+
+    /// <summary>
+    /// TryFlaggedSum's loop as vs_3_0 flattens it: each iteration is taken in by
+    /// whichever of three it chose, `flag * term + sum`, `lerp(sum, term + sum,
+    /// flag)` or `test ? term + sum : sum`, the first only times its flag. The
+    /// flags (or tests) are evaluated for whole bounds as there.
+    /// </summary>
+    private UnrolledSum TryBlendedSum(HlslTreeNode top)
+    {
+        var chain = new List<HlslTreeNode>();
+        var terms = new List<HlslTreeNode>();
+        // Each iteration's flag, a value of 1 or 0, or the test that takes it.
+        var flags = new List<HlslTreeNode>();
+        var bounds = new List<RegisterComponentKey>();
+        bool IsFlag(HlslTreeNode factor)
+        {
+            var leaves = Reachable([factor]).Where(n => n.Inputs.Count == 0).ToList();
+            if (!leaves.All(leaf => leaf is ConstantNode
+                || leaf is RegisterInputNode { RegisterComponentKey.RegisterKey: D3D9RegisterKey { Type: RegisterType.Const } }))
+            {
+                return false;
+            }
+            foreach (RegisterInputNode read in leaves.OfType<RegisterInputNode>())
+            {
+                if (!bounds.Contains(read.RegisterComponentKey))
+                {
+                    bounds.Add(read.RegisterComponentKey);
+                }
+            }
+            return leaves.OfType<RegisterInputNode>().Any();
+        }
+        (HlslTreeNode Flag, HlslTreeNode Term)? Flagged(HlslTreeNode node) =>
+            node is MultiplyOperation product
+                ? IsFlag(product.Factor1) ? (product.Factor1, product.Factor2)
+                : IsFlag(product.Factor2) ? (product.Factor2, product.Factor1)
+                : null
+                : null;
+        HlslTreeNode node = top;
+        bool blended = false;
+        while (true)
+        {
+            // Below the top, read by the chain alone, or by copies of the top: a
+            // scalar sum broadcast, `o.color = c`, adds its last term in each lane.
+            if (!ReferenceEquals(node, top) && !node.Outputs.All(chain.Contains)
+                && !(IsReadByCopies(node) && node.Outputs.Contains(top)))
+            {
+                return null;
+            }
+            if (node is AddOperation add)
+            {
+                int side = Flagged(add.Inputs[0]) != null ? 0 : Flagged(add.Inputs[1]) != null ? 1 : -1;
+                if (side < 0 || add.Inputs[side].Outputs.Count != 1)
+                {
+                    return null;
+                }
+                (HlslTreeNode flag, HlslTreeNode term) = Flagged(add.Inputs[side]).Value;
+                chain.Add(add);
+                chain.Add(add.Inputs[side]);
+                flags.Add(flag);
+                terms.Add(term);
+                node = add.Inputs[1 - side];
+                continue;
+            }
+            HlslTreeNode test, taken, previous;
+            if (node is LinearInterpolateOperation lerp)
+            {
+                (test, taken, previous) = (lerp.Inputs[0], lerp.Inputs[1], lerp.Inputs[2]);
+                if (!IsFlag(test))
+                {
+                    return null;
+                }
+            }
+            else if (node is MoveConditionalOperation { Condition: ComparisonNode condition } select)
+            {
+                (test, taken, previous) = (condition, select.Source1, select.Source2);
+                if (!IsFlag(condition))
+                {
+                    return null;
+                }
+            }
+            else
+            {
+                break;
+            }
+            if (taken is not AddOperation takenAdd || takenAdd.Outputs.Count != 1)
+            {
+                return null;
+            }
+            HlslTreeNode added = TermBeside(takenAdd, previous);
+            // The sum so far a product fxc took again in a mad, `mad r1, flag, t0,
+            // t1` beside `mul r0, t0, flag`: the copy is the chain's too.
+            if (added == null)
+            {
+                int copy = Array.FindIndex([.. takenAdd.Inputs], input => input.Outputs.Count == 1
+                    && IsSameProduct(input, previous));
+                if (copy < 0)
+                {
+                    return null;
+                }
+                chain.Add(takenAdd.Inputs[copy]);
+                added = takenAdd.Inputs[1 - copy];
+            }
+            chain.Add(node);
+            chain.Add(takenAdd);
+            flags.Add(test);
+            terms.Add(added);
+            blended = true;
+            node = previous;
+        }
+        // The first iteration: its term times its flag.
+        if (!blended || (ReferenceEquals(node, top) ? null : Flagged(node)) is not var (firstFlag, firstTerm)
+            || !node.Outputs.All(chain.Contains))
+        {
+            return null;
+        }
+        chain.Add(node);
+        flags.Add(firstFlag);
+        terms.Add(firstTerm);
+        if (terms.Count < RerollMinimumCount || bounds.Count != 1)
+        {
+            return null;
+        }
+        terms.Reverse();
+        flags.Reverse();
+        for (int bound = -1; bound <= terms.Count + 1; bound++)
+        {
+            var values = new Dictionary<HlslTreeNode, float?>(ReferenceEqualityComparer.Instance);
+            for (int k = 0; k < terms.Count; k++)
+            {
+                bool? holds = flags[k] is ComparisonNode test
+                    ? EvaluateTest(test, bounds[0], bound, values)
+                    : Evaluate(flags[k], bounds[0], bound, values) is float flag && (flag == 0 || flag == 1) ? flag == 1 : null;
+                if (holds != (k < bound))
+                {
+                    return null;
+                }
+            }
+        }
+        if (!terms.Skip(1).All(term => MatchIteration(terms[0], term, []))
+            || PairLeaves(terms) is not var (leaves, varying)
+            || !ReadsAnArrayInTurn(terms[0], leaves, varying))
+        {
+            return null;
+        }
+        if (!CoversItsArrays(terms.Count, leaves, varying))
+        {
+            return null;
+        }
+        RegisterInputNode boundRead = Reachable(flags).OfType<RegisterInputNode>()
+            .First(read => read.RegisterComponentKey.Equals(bounds[0]));
+        return new UnrolledSum(top, chain, terms, leaves, varying, []) { Bound = boundRead };
+    }
+
+    /// <summary>
+    /// Whether a loop up to a uniform, rerolled from these iterations, reads the
+    /// arrays it steps through from their first element to their last. fxc unrolls
+    /// such a loop to the array's length; where fewer iterations were found (the
+    /// last one fused elsewhere), `i &lt; count` would run on past them and the
+    /// rest would be added again after the loop.
+    /// </summary>
+    private bool CoversItsArrays(int count, List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves, List<int> varying)
+    {
+        bool any = false;
+        foreach (int p in varying)
+        {
+            if (leaves[0][p].Leaf is RegisterInputNode read
+                && ConstantArrayElement(read.RegisterComponentKey) is var (declaration, element, _))
+            {
+                if (element != 0 || declaration.TypeInfo.NumElements != count)
+                {
+                    return false;
+                }
+                any = true;
+            }
+        }
+        return any;
+    }
+
+    private static bool IsSameProduct(HlslTreeNode a, HlslTreeNode b)
+    {
+        return a is MultiplyOperation x && b is MultiplyOperation y
+            && (ReferenceEquals(x.Factor1, y.Factor1) && ReferenceEquals(x.Factor2, y.Factor2)
+                || ReferenceEquals(x.Factor1, y.Factor2) && ReferenceEquals(x.Factor2, y.Factor1));
     }
 
     private static float? Evaluate(HlslTreeNode node, RegisterComponentKey bound, float value,
@@ -6548,23 +6744,34 @@ public partial class HlslAstWriter : HlslWriter
             SignGreaterOrEqualOperation => Input(0) is float a && Input(1) is float b ? (a >= b ? 1 : 0) : null,
             LinearInterpolateOperation => Input(0) is float s && Input(1) is float to && Input(2) is float from
                 ? from + s * (to - from) : null,
-            MoveConditionalOperation { Condition: ComparisonNode { IsInteger: false } test }
-                => Evaluate(test.Left, bound, value, values) is float l && Evaluate(test.Right, bound, value, values) is float r
-                    && test.Comparison switch
-                    {
-                        IfComparison.LT => l < r,
-                        IfComparison.GE => l >= r,
-                        IfComparison.GT => l > r,
-                        IfComparison.LE => l <= r,
-                        IfComparison.EQ => l == r,
-                        IfComparison.NE => l != r,
-                        _ => (bool?)null,
-                    } is bool taken
-                    ? (taken ? Input(1) : Input(2)) : null,
+            MoveConditionalOperation { Condition: ComparisonNode test }
+                => EvaluateTest(test, bound, value, values) is bool taken ? (taken ? Input(1) : Input(2)) : null,
             _ => null,
         };
         values[node] = result;
         return result;
+    }
+
+    // A float test's outcome with the bound uniform set, or null.
+    private static bool? EvaluateTest(ComparisonNode test, RegisterComponentKey bound, float value,
+        Dictionary<HlslTreeNode, float?> values)
+    {
+        if (test.IsInteger)
+        {
+            return null;
+        }
+        return Evaluate(test.Left, bound, value, values) is float l && Evaluate(test.Right, bound, value, values) is float r
+            ? test.Comparison switch
+            {
+                IfComparison.LT => l < r,
+                IfComparison.GE => l >= r,
+                IfComparison.GT => l > r,
+                IfComparison.LE => l <= r,
+                IfComparison.EQ => l == r,
+                IfComparison.NE => l != r,
+                _ => null,
+            }
+            : null;
     }
 
     // Where a register read sits in counter order: by register, then component.

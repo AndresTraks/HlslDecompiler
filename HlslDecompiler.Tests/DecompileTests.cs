@@ -283,6 +283,10 @@ public class DecompileTests
     [TestCase("ps_3_0", "gaussian_pairs_with_def_weights")]
     [TestCase("ps_3_0", "dilation_max_upward_from_the_far_tap")]
     [TestCase("ps_3_0", "visibility_product_broadcast_to_color")]
+    [TestCase("vs_3_0", "lights_up_to_a_count_blended_in")]
+    [TestCase("vs_3_0", "scalar_light_sum_up_to_a_count_broadcast")]
+    [TestCase("vs_3_0", "flagged_light_sum_with_its_last_term_broadcast")]
+    [TestCase("vs_3_0", "light_sum_read_twice_stays_unrolled")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

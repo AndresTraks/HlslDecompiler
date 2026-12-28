@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 
 namespace HlslDecompiler.Hlsl;
 
@@ -1313,6 +1314,51 @@ public sealed class RegisterState
         }
     }
 
+    /// <summary>
+    /// The front-face input is a bool in HLSL, its signature's uint all ones for
+    /// true; declared so where only tested (if, movc, discard), its test reads
+    /// `!front` rather than `front == 0`, and compiles alike.
+    /// </summary>
+    public void TypeFrontFaceTestedAsBool()
+    {
+        RegisterDeclaration frontFace = RegisterDeclarations.Values.FirstOrDefault(d =>
+            d.RegisterKey is D3D10RegisterKey { OperandType: OperandType.Input }
+            && string.Equals(d.Semantic, "SV_IsFrontFace", StringComparison.OrdinalIgnoreCase)
+            && d.ComponentType == 1 && d.MaskedLength == 1);
+        if (frontFace == null)
+        {
+            return;
+        }
+        int lane = BitOperations.TrailingZeroCount(frontFace.WriteMask);
+        bool read = false;
+        foreach (D3D10Instruction instruction in _shaderModel.Instructions.OfType<D3D10Instruction>())
+        {
+            if (instruction.Opcode.IsDeclaration())
+            {
+                continue;
+            }
+            for (int operand = 0; operand < instruction.OperandTokens.OperandCount; operand++)
+            {
+                if (instruction.GetOperandType(operand) != OperandType.Input
+                    || !frontFace.RegisterKey.Equals(instruction.GetParamRegisterKey(operand))
+                    || !instruction.GetSourceSwizzleComponents(operand).Contains((byte)lane))
+                {
+                    continue;
+                }
+                bool tested = operand == 0 && instruction.Opcode is D3D10Opcode.If
+                        or D3D10Opcode.BreakC or D3D10Opcode.ContinueC or D3D10Opcode.RetC
+                        or D3D10Opcode.Discard
+                    || operand == 1 && instruction.Opcode == D3D10Opcode.MovC;
+                if (!tested || instruction.GetOperandModifier(operand) != D3D10OperandModifier.None)
+                {
+                    return;
+                }
+                read = true;
+            }
+        }
+        frontFace.IsBool = read;
+    }
+
     public RegisterDeclaration GetOutputDeclaration(RegisterComponentKey registerComponentKey)
     {
         return FindOutputDeclaration(registerComponentKey.RegisterKey, registerComponentKey.ComponentIndex)
@@ -2517,6 +2563,12 @@ public sealed class RegisterState
     /// From the constant or signature declaration; thread ids are uint. Unknown for
     /// temps and anything undeclared.
     /// </summary>
+    /// <summary>An input declared bool (the front face), otherwise read as its uint.</summary>
+    public bool IsBoolInput(RegisterComponentKey registerComponent) =>
+        registerComponent.RegisterKey is D3D10RegisterKey { OperandType: OperandType.Input }
+        && RegisterDeclarations.TryGetValue(registerComponent.RegisterKey, out RegisterDeclaration declaration)
+        && declaration.IsBool;
+
     public DeclaredType GetDeclaredType(RegisterComponentKey registerComponent)
     {
         if (registerComponent.RegisterKey is D3D10RegisterKey d3D10Key

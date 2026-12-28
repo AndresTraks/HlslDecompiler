@@ -1,7 +1,7 @@
 struct PS_IN
 {
 	float4 texcoord : TEXCOORD;
-	nointerpolation uint sv_isfrontface : SV_IsFrontFace;
+	bool sv_isfrontface : SV_IsFrontFace;
 	nointerpolation uint sv_sampleindex : SV_SampleIndex;
 };
 

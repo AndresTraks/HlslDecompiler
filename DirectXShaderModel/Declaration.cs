@@ -206,7 +206,8 @@ public class RegisterDeclaration
         get
         {
             string centroid = ResultModifier.HasFlag(ResultModifier.Centroid) ? "centroid " : "";
-            return InterpolationModifier + centroid + ValueTypeName;
+            // An integer is never interpolated; fxc needs no nointerpolation on a bool.
+            return (IsBool ? "" : InterpolationModifier) + centroid + ValueTypeName;
         }
     }
 

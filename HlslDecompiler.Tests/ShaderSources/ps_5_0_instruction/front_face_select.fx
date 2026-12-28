@@ -2,7 +2,7 @@ struct PS_IN
 {
 	noperspective float4 sv_position : SV_Position;
 	float2 texcoord : TEXCOORD;
-	nointerpolation uint sv_isfrontface : SV_IsFrontFace;
+	bool sv_isfrontface : SV_IsFrontFace;
 };
 
 struct PS_OUT

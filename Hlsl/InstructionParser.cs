@@ -211,6 +211,7 @@ public class InstructionParser
         if (shader.MajorVersion >= 4)
         {
             _registerState.TypeOutputsConsumedAsBool();
+            _registerState.TypeFrontFaceTestedAsBool();
         }
         return new HlslAst(_statements, _registerState, _doubleValues)
         {

@@ -6956,7 +6956,8 @@ public sealed class NodeCompiler
             && first.Right is ConstantNode { Value: 0 }
             && (first.Left is TempVariableNode { IsBool: true }
                 || (first.Left is RegisterInputNode register
-                    && _registers.GetDeclaredType(register.RegisterComponentKey) == DeclaredType.Bool)))
+                    && (_registers.GetDeclaredType(register.RegisterComponentKey) == DeclaredType.Bool
+                        || _registers.IsBoolInput(register.RegisterComponentKey)))))
         {
             string flag = Compile(first.Left);
             return first.Comparison == IfComparison.NE ? flag : $"!{flag}";

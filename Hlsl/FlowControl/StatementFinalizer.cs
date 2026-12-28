@@ -1086,7 +1086,10 @@ public class StatementFinalizer
                         sibling => sibling.Outputs.Count != 0 && sibling.Outputs.All(readPastEmits.Contains))
                     && !IsReadByStayingValue(assignmentNode,
                         belowStaying ??= Below(assignment.Outputs.Values.Where(value => value != null
-                            && !(value.Outputs.Count != 0 && value.Outputs.All(readPastEmits.Contains))))))
+                            && !(value.Outputs.Count != 0 && value.Outputs.All(readPastEmits.Contains)))))
+                    // Nor what reads a select a staying value reads too: both `p - d`
+                    // and `p + d` reading it, it would be written out twice.
+                    && !SharesComputationWithStaying(assignmentNode, belowStaying))
                 {
                     RemoveAnyAssignment(assignmentNode);
                     continue;
@@ -3615,6 +3618,13 @@ public class StatementFinalizer
     /// in both blocks. A product of inputs (a particle's `psize * up`) is no
     /// work worth a name, and goes inline in each.
     /// </summary>
+    private static bool SharesComputationWithStaying(HlslTreeNode value, HashSet<HlslTreeNode> belowStaying)
+    {
+        // Only a select: arithmetic written out at each (`p - r * s - u * s`, then
+        // `p - r * s + u * s`) reads as the source did, a ternary twice does not.
+        return ComputedBelow(value).Any(node => node is MoveConditionalOperation && belowStaying.Contains(node));
+    }
+
     private static bool IsReadByStayingValue(HlslTreeNode value, HashSet<HlslTreeNode> belowStaying)
     {
         return value.Outputs.Any(belowStaying.Contains) && ComputedBelow(value).Count != 0;

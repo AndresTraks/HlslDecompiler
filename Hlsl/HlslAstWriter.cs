@@ -10015,7 +10015,11 @@ public partial class HlslAstWriter : HlslWriter
         int statementLength)
     {
         int written = writes.GetValueOrDefault(node);
-        return written == 1 && text.GetValueOrDefault(node) >= SingleWriteBudget
+        // Not the value of a cast already named: `double t1 = (double)(src[i + 1]);`
+        // is no long text, split into `float t0 = src[i + 1]; double t1 = (double)t0;`.
+        bool castNamed = node.Outputs.Count != 0 && node.Outputs.All(reader => reader is ConvertOperation cast
+            && cast.Outputs.Count != 0 && cast.Outputs.All(output => output is TempAssignmentNode));
+        return written == 1 && !castNamed && text.GetValueOrDefault(node) >= SingleWriteBudget
             && (_inRerolledBody ? statementLength >= RerolledBodyBudget
                 : statementLength >= StatementBudget || !_registers.IsShaderModel3OrEarlier)
             ? 2

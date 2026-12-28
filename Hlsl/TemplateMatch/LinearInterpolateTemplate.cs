@@ -1,4 +1,5 @@
 ﻿using System.Linq;
+using HlslDecompiler.DirectXShaderModel;
 
 namespace HlslDecompiler.Hlsl.TemplateMatch;
 
@@ -63,21 +64,21 @@ public class LinearInterpolateTemplate : NodeTemplate<AddOperation>
             return null;
         }
         // A `to` of 0 was folded away: `amount * -from + from`.
-        if (multiply.Factor2 is NegateOperation negated2 && ReferenceEquals(negated2.Value, from))
+        if (multiply.Factor2 is NegateOperation negated2 && IsSameValue(negated2.Value, from))
         {
             return (multiply.Factor1, new ConstantNode(0f), from);
         }
-        if (multiply.Factor1 is NegateOperation negated1 && ReferenceEquals(negated1.Value, from))
+        if (multiply.Factor1 is NegateOperation negated1 && IsSameValue(negated1.Value, from))
         {
             return (multiply.Factor2, new ConstantNode(0f), from);
         }
         if (multiply.Factor2 is SubtractOperation difference2
-            && ReferenceEquals(difference2.Subtrahend, from))
+            && IsSameValue(difference2.Subtrahend, from))
         {
             return (multiply.Factor1, difference2.Minuend, from);
         }
         if (multiply.Factor1 is SubtractOperation difference1
-            && ReferenceEquals(difference1.Subtrahend, from))
+            && IsSameValue(difference1.Subtrahend, from))
         {
             return (multiply.Factor2, difference1.Minuend, from);
         }
@@ -88,6 +89,27 @@ public class LinearInterpolateTemplate : NodeTemplate<AddOperation>
             : ToBesideNegatedProduct(multiply.Factor1, from) is HlslTreeNode to1
             ? (multiply.Factor2, to1, from)
             : null;
+    }
+
+    /// <summary>
+    /// The same value, or two reads of one read-only register through the same
+    /// index: each operand of `mad r0, r0, l(0.25), v[r1.x][1]` after `mad r0, r0,
+    /// l(1/3), -v[r1.x][1]` builds its own `patch[id].normal`.
+    /// </summary>
+    private static bool IsSameValue(HlslTreeNode a, HlslTreeNode b)
+    {
+        return ReferenceEquals(a, b)
+            || a is RelativeAddressNode readA && b is RelativeAddressNode readB
+                && readA.RegisterComponentKey.Equals(readB.RegisterComponentKey)
+                && readA.RegisterComponentKey.RegisterKey is D3D10RegisterKey
+                {
+                    OperandType: OperandType.Input or OperandType.InputControlPoint or OperandType.InputPatchConstant
+                        or OperandType.OutputControlPoint or OperandType.ConstantBuffer or OperandType.ImmediateConstantBuffer
+                }
+                && readA.Inputs.Count == readB.Inputs.Count
+                && readA.Inputs.Zip(readB.Inputs).All(pair => ReferenceEquals(pair.First, pair.Second))
+                && readA.IndexAddend == readB.IndexAddend
+                && readA.IndexCountsElements == readB.IndexCountsElements;
     }
 
     // `x * -y + to` where from is `x * y`: the `to`. A literal y is negated

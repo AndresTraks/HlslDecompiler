@@ -11024,6 +11024,27 @@ public partial class HlslAstWriter : HlslWriter
         }
     }
 
+    /// <summary>
+    /// Whether a lane of another instruction would join the group where both
+    /// instructions have other lanes still to name: alike in shape, the two halves
+    /// of a bloom's diagonal taps (`mad r3.xyzw, texel.xyxy, (1, -1, -1, 1), uv`)
+    /// took in the first tap's two lanes instead of their own, and fxc made the
+    /// one mad two.
+    /// </summary>
+    private static bool JoinsAnotherInstructionsLanes(HlslTreeNode candidate, HlslTreeNode other,
+        List<HlslTreeNode> candidates, HashSet<HlslTreeNode> named)
+    {
+        if (candidate.SourceInstruction == 0 || other.SourceInstruction == 0
+            || HlslTreeNode.IsSameInstruction(candidate, other))
+        {
+            return false;
+        }
+        bool HasSiblings(HlslTreeNode lane) => candidates.Any(sibling => !ReferenceEquals(sibling, lane)
+            && !ReferenceEquals(sibling, candidate) && !named.Contains(sibling)
+            && HlslTreeNode.IsSameInstruction(sibling, lane));
+        return HasSiblings(candidate) && HasSiblings(other);
+    }
+
     private List<HlslTreeNode[]> NameCandidates(List<HlslTreeNode> candidates,
         HashSet<HlslTreeNode> reachable, HashSet<HlslTreeNode> roots)
     {
@@ -11056,6 +11077,7 @@ public partial class HlslAstWriter : HlslWriter
                         || HlslTreeNode.IsSameInstruction(candidate, other)
                         || IsReadAsSiblingLane(candidate, other))
                     && !IsPackedApart(candidate, other)
+                    && !JoinsAnotherInstructionsLanes(candidate, other, candidates, named)
                     && ForkInstanceOf([candidate]) == ForkInstanceOf([other])
                     && !other.IsInputOf(group) && !group.Any(member => member.IsInputOf(other)))
                 {

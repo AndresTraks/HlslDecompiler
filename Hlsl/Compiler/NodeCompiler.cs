@@ -2484,7 +2484,10 @@ public sealed class NodeCompiler
         {
             return null;
         }
-        for (int k = 0; k < offsetParts.Count; k++)
+        // Every lane offset, the offset is read as it was: `texel.xyxy` for the
+        // diagonal taps of a bloom's mad by l(1, -1, -1, 1).
+        bool everyLane = offsetParts.All(part => part != null);
+        for (int k = 0; k < offsetParts.Count && !everyLane; k++)
         {
             string inPlace = $"{offsetName}.{"xyzw"[k]}";
             if (offsetParts[k] != null && offsetParts[k] != inPlace)

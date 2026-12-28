@@ -280,6 +280,7 @@ public class DecompileTests
     [TestCase("ps_3_0", "lights_skipped_up_to_a_uniform_count")]
     [TestCase("vs_2_0", "wave_gradient_accumulated_whole")]
     [TestCase("vs_2_0", "loop_to_uniform_count")]
+    [TestCase("ps_3_0", "gaussian_pairs_with_def_weights")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

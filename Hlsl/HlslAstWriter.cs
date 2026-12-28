@@ -48,7 +48,49 @@ public partial class HlslAstWriter : HlslWriter
     // Statements fxc unrolled from a loop over literals are the loop again.
     // A structured element's matrix multiplied twice is named once.
     protected override string Finish(string text) =>
-        StructuredMatrixNaming.Name(WithoutUnreadTables(StatementRerolling.Reroll(text)));
+        StructuredMatrixNaming.Name(WithoutUnreadTables(StatementRerolling.Reroll(WithLiteralTables(text))));
+
+    // Literal tables of rerolled loops, by the signature of the function reading them.
+    private readonly List<(string Signature, LiteralTable Table)> _literalTables = [];
+
+    // Tables made while writing the current function, before its signature is known.
+    private readonly List<(LiteralTable Table, HlslTreeNode Anchor)> _pendingLiteralTables = [];
+
+    /// <summary>
+    /// Each rerolled loop's table of literals declared before the function reading
+    /// it, named apart from every name declared there.
+    /// </summary>
+    private string WithLiteralTables(string text)
+    {
+        foreach (var function in _literalTables.GroupBy(entry => entry.Signature))
+        {
+            int at = text.IndexOf(function.Key + "\r\n{\r\n", StringComparison.Ordinal);
+            if (at < 0)
+            {
+                continue;
+            }
+            int end = text.IndexOf("\r\n}\r\n", at, StringComparison.Ordinal);
+            string before = text[..at];
+            string body = text[at..(end < 0 ? text.Length : end)];
+            var declarations = new System.Text.StringBuilder();
+            foreach ((_, LiteralTable table) in function)
+            {
+                string name = table.Name;
+                for (int n = 1; System.Text.RegularExpressions.Regex.IsMatch(before + declarations, $@"\b{name}\b"); n++)
+                {
+                    name = $"{table.Name}{n}";
+                }
+                if (name != table.Name)
+                {
+                    body = System.Text.RegularExpressions.Regex.Replace(body, $@"(?<![\w.]){table.Name}\[", name + "[");
+                    table.Name = name;
+                }
+                declarations.Append(table.Declaration);
+            }
+            text = before + declarations + body + (end < 0 ? "" : text[end..]);
+        }
+        return text;
+    }
 
     /// <summary>
     /// A literal table nothing reads any more: the identity rows of `v[i]`, which
@@ -5423,6 +5465,8 @@ public partial class HlslAstWriter : HlslWriter
     /// </summary>
     protected override string FinishFunctionBody(string signature, string body)
     {
+        _literalTables.AddRange(_pendingLiteralTables.Select(pending => (signature, pending.Table)));
+        _pendingLiteralTables.Clear();
         var pattern = new System.Text.RegularExpressions.Regex(
             $@"(?<![\w.]){System.Text.RegularExpressions.Regex.Escape(_registers.TemporaryPrefix)}(\d+)\b");
         if (pattern.IsMatch(signature))
@@ -5491,6 +5535,8 @@ public partial class HlslAstWriter : HlslWriter
         RowMajor,
         // `w[j][i]`: a row of the grid per element, a column per component.
         RowComponents,
+        // One literal every tap is weighted by alike.
+        Constant,
     }
 
     // Reads: the weights' reads in counter order (the center's on, for
@@ -5498,8 +5544,15 @@ public partial class HlslAstWriter : HlslWriter
     // RowComponents); null for a register's components. Columns: a grid's width.
     // ColumnStart: the column counter's start, at component 0 (RowComponents).
     // First: the weight is the product's first factor, `w[i] * tap`.
+    // Table: literal weights fxc folded into the taps, declared as a table and read
+    // in turn, by distance or row by row; TableOffset is added to the index.
     private sealed record TapWeights(HlslTreeNode[] Reads, RegisterComponentKey Key, WeightIndex Index,
-        int Columns = 0, int ColumnStart = 0, bool First = false);
+        int Columns = 0, int ColumnStart = 0, bool First = false)
+    {
+        public float[] Table { get; init; }
+
+        public int TableOffset { get; init; }
+    }
 
     /// <summary>
     /// Writes a sum fxc unrolled from a loop over constant arrays as the loop again:
@@ -6714,7 +6767,7 @@ public partial class HlslAstWriter : HlslWriter
     /// </summary>
     private UnrolledSum TryTapGrid(HlslTreeNode top, List<HlslTreeNode> chain, List<HlslTreeNode> terms)
     {
-        if (!terms.Any(term => term is TextureLoadOutputNode) && !terms.Any(term => WeightedTap(term) != null))
+        if (!terms.Any(term => term is TextureLoadOutputNode) && !terms.Any(term => WeightedTaps(term) != null))
         {
             return TryGroupSharedGrid(top, chain, terms);
         }
@@ -6723,7 +6776,7 @@ public partial class HlslAstWriter : HlslWriter
 
     // A weighted kernel's weights, `reads[t]` tap t's, as its counters read
     // them; null where they read none in turn.
-    private TapWeights WeightsOf(RegisterInputNode[] reads, float[,] factors, int[] axes, float[] laneFactors,
+    private TapWeights WeightsOf(HlslTreeNode[] reads, float[,] factors, int[] axes, float[] laneFactors,
         int[] starts, int[] counts)
     {
         int columnLane = Array.IndexOf(axes, 0);
@@ -6735,7 +6788,7 @@ public partial class HlslAstWriter : HlslWriter
         // Each tap's place in counter order, rows outer.
         int Counter(int t, int lane) => (int)MathF.Round(factors[t, lane] / laneFactors[lane]);
         int columns = counts[0];
-        var byPlace = new RegisterInputNode[reads.Length];
+        var byPlace = new HlslTreeNode[reads.Length];
         for (int t = 0; t < reads.Length; t++)
         {
             int column = Counter(t, columnLane) - starts[0];
@@ -6747,10 +6800,18 @@ public partial class HlslAstWriter : HlslWriter
             }
             byPlace[place] = reads[t];
         }
-        RegisterComponentKey[] keys = [.. byPlace.Select(read => read.RegisterComponentKey)];
         // Where counter 0 is in the order, when it is in it.
         int atZero = rowLane < 0 ? -starts[0] : -starts[1] * columns - starts[0];
-        bool zeroInside = atZero >= 0 && atZero < keys.Length;
+        bool zeroInside = atZero >= 0 && atZero < byPlace.Length;
+        if (byPlace.All(read => read is ConstantNode))
+        {
+            return LiteralWeightsOf(byPlace, atZero, starts, counts);
+        }
+        if (!byPlace.All(read => read is RegisterInputNode))
+        {
+            return null;
+        }
+        RegisterComponentKey[] keys = [.. byPlace.Select(read => ((RegisterInputNode)read).RegisterComponentKey)];
         if (counts.Length == 1)
         {
             if (IsArrayElementPerIteration(keys) && zeroInside)
@@ -6795,8 +6856,61 @@ public partial class HlslAstWriter : HlslWriter
         return null;
     }
 
-    // A weighted kernel's term, `tap * w[i]`: the tap and its weight, a constant.
-    private static (TextureLoadOutputNode Tap, RegisterInputNode Weight, bool WeightFirst)? WeightedTap(HlslTreeNode term)
+    // Literal weights in counter order: one alike for every tap, or a table read
+    // by distance from the center where the kernel is symmetric, else in turn.
+    private static TapWeights LiteralWeightsOf(HlslTreeNode[] byPlace, int atZero, int[] starts, int[] counts)
+    {
+        float[] values = [.. byPlace.Select(read => ((ConstantNode)read).Value)];
+        if (values.Any(float.IsNaN))
+        {
+            return null;
+        }
+        if (values.All(value => value == values[0]))
+        {
+            return new TapWeights(byPlace, null, WeightIndex.Constant);
+        }
+        if (counts.Length == 2)
+        {
+            return new TapWeights(byPlace, null, WeightIndex.RowMajor, counts[0])
+            {
+                Table = values,
+                TableOffset = -(starts[1] * counts[0] + starts[0]),
+            };
+        }
+        if (starts[0] < 0 && atZero >= 0 && atZero < values.Length
+            && Enumerable.Range(0, atZero).All(p => 2 * atZero - p < values.Length && values[p] == values[2 * atZero - p]))
+        {
+            return new TapWeights(byPlace[atZero..], null, WeightIndex.ByDistance) { Table = values[atZero..] };
+        }
+        return new TapWeights(byPlace, null, WeightIndex.InTurn) { Table = values, TableOffset = -starts[0] };
+    }
+
+    // A weighted kernel's term as its taps: `tap * w[i]`, or two taps one weight
+    // apart from the center, `w * (a + b)`, as fxc factors a symmetric kernel.
+    private static (TextureLoadOutputNode Tap, HlslTreeNode Weight, bool WeightFirst)[] WeightedTaps(HlslTreeNode term)
+    {
+        if (WeightedTap(term) is var (tap, weight, first))
+        {
+            return [(tap, weight, first)];
+        }
+        if (term is MultiplyOperation product)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                if (product.Inputs[i] is AddOperation { Addend1: TextureLoadOutputNode a, Addend2: TextureLoadOutputNode b } pair
+                    && pair.Outputs.Count == 1
+                    && product.Inputs[1 - i] is ConstantNode literal)
+                {
+                    return [(a, literal, i == 1), (b, literal, i == 1)];
+                }
+            }
+        }
+        return null;
+    }
+
+    // A weighted kernel's term, `tap * w[i]`: the tap and its weight, a constant
+    // register or a literal.
+    private static (TextureLoadOutputNode Tap, HlslTreeNode Weight, bool WeightFirst)? WeightedTap(HlslTreeNode term)
     {
         if (term is not MultiplyOperation product)
         {
@@ -6805,8 +6919,8 @@ public partial class HlslAstWriter : HlslWriter
         for (int i = 0; i < 2; i++)
         {
             if (product.Inputs[i] is TextureLoadOutputNode tap
-                && product.Inputs[1 - i] is RegisterInputNode weight
-                && IsConstantRegister(weight.RegisterComponentKey))
+                && product.Inputs[1 - i] is HlslTreeNode weight
+                && (weight is RegisterInputNode read ? IsConstantRegister(read.RegisterComponentKey) : weight is ConstantNode))
             {
                 return (tap, weight, i == 1);
             }
@@ -6816,15 +6930,20 @@ public partial class HlslAstWriter : HlslWriter
 
     private UnrolledSum TryTapGrid(HlslTreeNode top, List<HlslTreeNode> chain, List<HlslTreeNode> terms, bool weighted)
     {
-        TextureLoadOutputNode TapOf(HlslTreeNode term) => weighted ? WeightedTap(term)?.Tap : term as TextureLoadOutputNode;
-        if (terms.FirstOrDefault(term => TapOf(term) != null) is not HlslTreeNode firstTerm)
+        (TextureLoadOutputNode Tap, HlslTreeNode Weight, bool WeightFirst)[] TapsOf(HlslTreeNode term) => weighted
+            ? WeightedTaps(term)
+            : term is TextureLoadOutputNode bare ? [(bare, null, false)] : null;
+        if (terms.FirstOrDefault(term => TapsOf(term) != null) is not HlslTreeNode firstTerm)
         {
             return null;
         }
-        TextureLoadOutputNode first = TapOf(firstTerm);
+        TextureLoadOutputNode first = TapsOf(firstTerm)[0].Tap;
         int lanes = first.TextureCoordinateInputs.Count();
-        List<HlslTreeNode> tapTerms = [.. terms.Where(term => TapOf(term) is TextureLoadOutputNode tap && IsSameTap(first, tap, lanes))];
-        List<TextureLoadOutputNode> taps = [.. tapTerms.Select(TapOf)];
+        List<HlslTreeNode> tapTerms = [.. terms.Where(term => TapsOf(term) is { } found
+            && found.All(entry => IsSameTap(first, entry.Tap, lanes)))];
+        // Per tap, a pair term's two in turn.
+        var entries = tapTerms.SelectMany(TapsOf).ToList();
+        List<TextureLoadOutputNode> taps = [.. entries.Select(entry => entry.Tap)];
         if (taps.Count < RerollMinimumCount || lanes == 0)
         {
             return null;
@@ -6869,7 +6988,7 @@ public partial class HlslAstWriter : HlslWriter
         TapWeights weights = null;
         if (weighted)
         {
-            RegisterInputNode[] reads = [.. tapTerms.Select(term => WeightedTap(term).Value.Weight)];
+            HlslTreeNode[] reads = [.. entries.Select(entry => entry.Weight)];
             weights = WeightsOf(reads, factors, axes, laneFactors, starts, counts);
             if (weights == null && counts.Length == 1)
             {
@@ -6887,7 +7006,7 @@ public partial class HlslAstWriter : HlslWriter
             {
                 return null;
             }
-            weights = weights with { First = tapTerms.Count(term => WeightedTap(term).Value.WeightFirst) * 2 > tapTerms.Count };
+            weights = weights with { First = entries.Count(entry => entry.WeightFirst) * 2 > entries.Count };
         }
         TapLane[] tapLanes = [.. Enumerable.Range(0, lanes).Select(l => new TapLane(bases[l], offsets[l], axes[l], laneFactors[l]))];
         HashSet<HlslTreeNode> iterations = HlslTreeNode.NewNodeSet();
@@ -6897,7 +7016,7 @@ public partial class HlslAstWriter : HlslWriter
         // loop where it is work.
         List<HlslTreeNode> shared = [.. first.Inputs.Where((input, i) => i == 0 || i > lanes),
             .. bases, .. offsets.Where(offset => offset != null), .. weights?.Reads ?? []];
-        List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves = [.. taps.Select(tap =>
+        List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves = [.. tapTerms.Select(term =>
             shared.Select(leaf => (leaf, leaf)).ToList())];
         return new UnrolledSum(top, chain, tapTerms, leaves, [],
             [.. terms.Where(t => !iterations.Contains(t))])
@@ -6980,13 +7099,17 @@ public partial class HlslAstWriter : HlslWriter
             || !grid.Lanes.Select(l => l.Axis).SequenceEqual(first.Grid.Lanes.Select(l => l.Axis))
             || lane.Iterations.Count != first.Iterations.Count
             || (grid.Weights == null) != (first.Grid.Weights == null)
-            || grid.Weights != null && !grid.Weights.Reads.Zip(first.Grid.Weights.Reads).All(pair =>
-                ((RegisterInputNode)pair.First).RegisterComponentKey.Equals(((RegisterInputNode)pair.Second).RegisterComponentKey)))
+            || grid.Weights != null && !grid.Weights.Reads.Zip(first.Grid.Weights.Reads).All(pair => pair switch
+            {
+                (ConstantNode a, ConstantNode b) => a.Value == b.Value,
+                (RegisterInputNode a, RegisterInputNode b) => a.RegisterComponentKey.Equals(b.RegisterComponentKey),
+                _ => false,
+            }))
         {
             return false;
         }
         // A weighted term is a product per lane; its tap is the lanes' one sample.
-        static HlslTreeNode TapOf(HlslTreeNode term) => WeightedTap(term)?.Tap ?? term;
+        static HlslTreeNode TapOf(HlslTreeNode term) => WeightedTaps(term)?[0].Tap ?? term;
         return first.Iterations.All(tap => lane.Iterations.Count(other => ReferenceEquals(other, tap)
             || HlslTreeNode.IsSameInstruction(TapOf(other), TapOf(tap))) == 1);
     }
@@ -7023,6 +7146,14 @@ public partial class HlslAstWriter : HlslWriter
     // The lane as its base moved by factor times offset; (0, null) for the base
     // itself, null for anything else.
     private static (float Factor, HlslTreeNode Offset)? MovedFrom(HlslTreeNode lane, HlslTreeNode laneBase)
+    {
+        // `mad(-texel, k, uv)`, the taps before the center: moved by -k.
+        return MovedFromSigned(lane, laneBase) is (float factor, NegateOperation negated)
+            ? (-factor, negated.Value)
+            : MovedFromSigned(lane, laneBase);
+    }
+
+    private static (float Factor, HlslTreeNode Offset)? MovedFromSigned(HlslTreeNode lane, HlslTreeNode laneBase)
     {
         if (NodeGrouper.AreNodesEquivalent(lane, laneBase))
         {
@@ -7229,9 +7360,29 @@ public partial class HlslAstWriter : HlslWriter
         // One read for every lane, as fxc's one register: `t * w[i]`, not a
         // float4 of four reads.
         TapWeights weights = grid.Weights;
-        if (!_tapIndices.TryGetValue((weights.Reads[0], columns.Loop), out HlslTreeNode weight))
+        if (weights.Index == WeightIndex.Constant)
         {
-            HlslTreeNode Read(HlslTreeNode index) => weights.Key != null
+            return weights.First ? new MultiplyOperation(weights.Reads[0], tap) : new MultiplyOperation(tap, weights.Reads[0]);
+        }
+        // A literal table is one per values, shared by a sample's lanes.
+        HlslTreeNode anchor = weights.Reads[0];
+        LiteralTable table = null;
+        if (weights.Table != null)
+        {
+            (table, anchor) = _pendingLiteralTables.FirstOrDefault(pending => pending.Table.Values.SequenceEqual(weights.Table));
+            if (table == null)
+            {
+                string name = _pendingLiteralTables.Count == 0 ? "weights" : $"weights{_pendingLiteralTables.Count}";
+                (table, anchor) = (new LiteralTable(name, weights.Table), weights.Reads[0]);
+                _pendingLiteralTables.Add((table, anchor));
+            }
+        }
+        if (!_tapIndices.TryGetValue((anchor, columns.Loop), out HlslTreeNode weight))
+        {
+            HlslTreeNode Read(HlslTreeNode index) => table != null
+                ? new LiteralTableNode(table, weights.TableOffset != 0
+                    ? new AddOperation(index, new ConstantNode(weights.TableOffset)) : index)
+                : weights.Key != null
                 ? new RelativeAddressNode(weights.Key, index) { IndexCountsElements = true }
                 : new VectorComponentNode(new GroupNode(ComponentsInTurn(weights.Reads)), index);
             weight = weights.Index switch
@@ -7244,7 +7395,7 @@ public partial class HlslAstWriter : HlslWriter
                     weights.ColumnStart == 0 ? columns : new AddOperation(columns, new ConstantNode(-weights.ColumnStart))),
                 _ => Read(columns),
             };
-            _tapIndices[(weights.Reads[0], columns.Loop)] = weight;
+            _tapIndices[(anchor, columns.Loop)] = weight;
         }
         return weights.First ? new MultiplyOperation(weight, tap) : new MultiplyOperation(tap, weight);
     }

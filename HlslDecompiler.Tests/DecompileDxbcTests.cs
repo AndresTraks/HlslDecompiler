@@ -902,6 +902,9 @@ public class DecompileDxbcTests
     [TestCase("vs_5_0", "instance_world_named_for_position_and_normal")]
     [TestCase("vs_5_0", "billboard_corner_read_once_from_local_table")]
     [TestCase("cs_5_0", "bloom_diagonal_taps_from_one_mad")]
+    [TestCase("ps_5_0", "gaussian_pairs_read_weights_by_distance")]
+    [TestCase("ps_5_0", "literal_3x3_kernel_weights_row_by_row")]
+    [TestCase("ps_4_0", "literal_weights_read_in_turn_from_minus_one")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

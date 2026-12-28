@@ -877,6 +877,11 @@ public sealed class NodeCompiler
             return CompileOperation(operation, components, promoteToVectorSize);
         }
 
+        if (first is LiteralTableNode literals)
+        {
+            return $"{literals.Table.Name}[{CompileAsInteger([literals.Index])}]";
+        }
+
         if (first is IHasComponentIndex)
         {
             return CompileNodesWithComponents(components, first, promoteToVectorSize);

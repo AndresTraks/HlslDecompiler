@@ -916,6 +916,7 @@ public class DecompileDxbcTests
     [TestCase("ps_4_0", "gamma_sum_of_pow_taps")]
     [TestCase("gs_5_0", "spawn_loop_bounded_by_two_tests")]
     [TestCase("hs_5_0", "normal_lerped_toward_patch_average")]
+    [TestCase("cs_5_0", "condition_bits_ored_into_a_mask")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

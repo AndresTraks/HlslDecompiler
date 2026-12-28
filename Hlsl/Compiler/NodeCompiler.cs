@@ -1915,6 +1915,13 @@ public sealed class NodeCompiler
             string field = width.Zip(offset, (w, o) => w + o >= 32).All(top => top)
                 ? shifted
                 : $"({shifted} & {maskText})";
+            // A condition's mask as one bit: `bits |= 1` under an if, `(c ? 1 : 0)`,
+            // not `((c ? -1 : 0) & 1)`.
+            if (components.Count == 1 && components[0].Inputs[2] is ComparisonNode condition && width[0] == 1
+                && offset[0] is >= 0 and < 31)
+            {
+                field = $"({Compile([condition])} ? {1 << offset[0]} : 0)";
+            }
             // A literal base keeps literal bits: `(x << 2) | 1`, not `(1 & 3) | ...`.
             if (!insertsIntoNothing && AllIntegers([.. components.Select(c => c.Inputs[3])], out int[] baseBits))
             {

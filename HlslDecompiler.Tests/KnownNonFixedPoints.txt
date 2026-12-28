@@ -97,3 +97,4 @@ reordered hs_5_0/patch_culled_outside_the_screen
 reordered ds_5_0/bezier_patch_rows_weighted
 reworded ps_5_0/bit_positions_kept_signed
 reordered cs_5_0/double_conversions_read_twice_named
+reworded ps_4_0/min_of_texels_beside_a_doubled_texel

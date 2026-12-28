@@ -1664,13 +1664,14 @@ public sealed class NodeCompiler
     // A shift left by one constant amount under 31 is written as a multiply.
     private static bool IsWrittenAsMultiply(List<HlslTreeNode> components)
     {
-        if (components.Count == 0 || components[0] is not ShiftLeftOperation)
+        // Every one a shift before its amount is read: a lane beside may be a
+        // read with no second input.
+        if (components.Count == 0 || !components.All(c => c is ShiftLeftOperation))
         {
             return false;
         }
         var amount = components.Select(g => g.Inputs[1]).ToList();
-        return components.All(c => c is ShiftLeftOperation)
-            && amount[0] is ConstantNode shift
+        return amount[0] is ConstantNode shift
             && amount.All(a => a is ConstantNode c && c.Value == shift.Value)
             && shift.Value >= 0 && shift.Value < 31
             && shift.Value == (int)shift.Value

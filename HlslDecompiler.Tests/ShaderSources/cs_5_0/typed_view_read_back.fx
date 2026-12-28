@@ -12,7 +12,7 @@ RWBuffer<uint2> pairs : register(u2);
 [numthreads(64, 1, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
-	int t0 = sv_dispatchthreadid.x * 2;
+	uint t0 = sv_dispatchthreadid.x * 2;
 	float t1 = rates.Load(sv_dispatchthreadid.x);
 	weights[t0] += t1 * dt;
 	counts[sv_dispatchthreadid.y] += mask;

@@ -3754,6 +3754,8 @@ public class InstructionParser
             case D3D10Opcode.LdRaw:
             case D3D10Opcode.StoreStructured:
             case D3D10Opcode.StoreRaw:
+            // A typed UAV's coordinate too, whatever its texels hold.
+            case D3D10Opcode.LdUAVTyped:
                 return true;
             default:
                 return opcode.IsInteger();

@@ -21,10 +21,10 @@ void main(CS_IN i)
 	GroupMemoryBarrierWithGroupSync();
 	float4 t3 = 0;
 	[unroll]
-	for (int i_ = 0; i_ < 3; i_++) {
+	for (int j = 0; j < 3; j++) {
 		[unroll]
-		for (int j = 0; j < 3; j++) {
-			t3 += g0[i.sv_groupthreadid.y + i_][i.sv_groupthreadid.x + j];
+		for (int k = 0; k < 3; k++) {
+			t3 += g0[i.sv_groupthreadid.y + j][i.sv_groupthreadid.x + k];
 		}
 	}
 	outTex[16 * i.sv_groupid.xy + i.sv_groupthreadid.xy] = 0.111111112 * t3;

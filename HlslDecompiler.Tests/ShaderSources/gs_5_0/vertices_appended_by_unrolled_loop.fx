@@ -29,10 +29,10 @@ void main(triangle GS_IN i[3], inout PointStream<GS_OUT0> stream0, inout PointSt
 	GS_OUT1 o1;
 
 	[unroll]
-	for (int i_ = 0; i_ < 3; i_++) {
-		o0.sv_position = mul(float4(i[i_].position, 1), viewProj);
-		o0.normal = i[i_].normal;
-		o0.sv_clipdistance = dot(float4(i[i_].position, 1), plane);
+	for (int j = 0; j < 3; j++) {
+		o0.sv_position = mul(float4(i[j].position, 1), viewProj);
+		o0.normal = i[j].normal;
+		o0.sv_clipdistance = dot(float4(i[j].position, 1), plane);
 		stream0.Append(o0);
 	}
 	o1.position = 0.333333343 * (i[0].position + i[1].position + i[2].position);

@@ -16,8 +16,8 @@ float4 main(VS_IN i) : SV_Position
 {
 	float4 t0 = 0;
 	[unroll]
-	for (int i_ = 0; i_ < 4; i_++) {
-		t0 += i.blendweight[i_] * mul(float4(i.position, 1), bones[i.blendindices[i_]]);
+	for (int j = 0; j < 4; j++) {
+		t0 += i.blendweight[j] * mul(float4(i.position, 1), bones[i.blendindices[j]]);
 	}
 	return mul(t0, viewProj);
 }

@@ -23,7 +23,7 @@ VS_OUT main(VS_IN i)
 	o.position = mul(float4(i.position.x, t0, i.position.zw), wvp);
 	if (doubled) {
 		float4 t1 = i.color;
-		for (int i_ = 0; i_ < repeats; i_++) {
+		for (int j = 0; j < repeats; j++) {
 			t1 *= 2;
 		}
 		o.color = t1;

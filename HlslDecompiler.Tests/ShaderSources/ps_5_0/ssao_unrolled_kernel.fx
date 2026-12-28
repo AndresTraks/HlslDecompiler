@@ -30,8 +30,8 @@ float main(PS_IN i) : SV_Target
 	float3 t7 = cross(t5, t6);
 	float t8 = 0;
 	[unroll]
-	for (int i_ = 0; i_ < 16; i_++) {
-		float3 t9 = (t6 * kernel[i_].x + t7 * kernel[i_].y + t5 * kernel[i_].z) * radius + t2;
+	for (int j = 0; j < 16; j++) {
+		float3 t9 = (t6 * kernel[j].x + t7 * kernel[j].y + t5 * kernel[j].z) * radius + t2;
 		float4 t10 = mul(float4(t9, 1), proj);
 		float2 t11 = t10.xy / t10.w;
 		float2 t12 = float2(0.5, -0.5) * t11 + 0.5;

@@ -11,9 +11,9 @@ float4 main(PS_IN i) : COLOR
 {
 	float t0 = i.vface >= 0 ? 1 : -1;
 	float4 t1 = 0;
-	for (int i_ = 0; i_ < count; i_++) {
-		float t2 = 0.125 * (float)i_ >= i.texcoord ? 0 : 1;
-		t1 += t2 * colors[i_].zyxw;
+	for (int j = 0; j < count; j++) {
+		float t2 = 0.125 * (float)j >= i.texcoord ? 0 : 1;
+		t1 += t2 * colors[j].zyxw;
 	}
 	return t0 <= 0 ? t1 : t1.zyxw;
 }

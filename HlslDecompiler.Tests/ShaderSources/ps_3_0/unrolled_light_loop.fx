@@ -14,11 +14,11 @@ float4 main(PS_IN i) : COLOR
 {
 	float3 t0 = ambient;
 	[unroll]
-	for (int i_ = 0; i_ < 4; i_++) {
-		float3 t1 = lightPos[i_].xyz - i.texcoord1;
+	for (int j = 0; j < 4; j++) {
+		float3 t1 = lightPos[j].xyz - i.texcoord1;
 		float t2 = saturate(dot(i.texcoord, normalize(t1)));
-		float t3 = saturate(1 - dot(t1, t1) * lightPos[i_].w);
-		t0 += t2 * lightColor[i_].xyz * t3;
+		float t3 = saturate(1 - dot(t1, t1) * lightPos[j].w);
+		t0 += t2 * lightColor[j].xyz * t3;
 	}
 	return float4(t0 * tex2D(tex, i.texcoord2).xyz, tex2D(tex, i.texcoord2).w);
 }

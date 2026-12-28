@@ -10,7 +10,7 @@ struct PS_IN
 float4 main(PS_IN i) : COLOR
 {
 	float4 t0 = i.color;
-	for (int i_ = 0; i_ < n; i_++) {
+	for (int j = 0; j < n; j++) {
 		t0 += i.texcoord * colour;
 	}
 	return t0;

@@ -24,10 +24,10 @@ float main(PS_IN i) : SV_Target
 	float t3 = t1.z - bias;
 	float t4 = 0;
 	[unroll]
-	for (int i_ = -1; i_ < 2; i_++) {
+	for (int j = -1; j < 2; j++) {
 		[unroll]
-		for (int j = -1; j < 2; j++) {
-			t4 += shadowMap.SampleCmpLevelZero(cmp, float2(j, i_) * shadowTexel + t2, t3);
+		for (int k = -1; k < 2; k++) {
+			t4 += shadowMap.SampleCmpLevelZero(cmp, float2(k, j) * shadowTexel + t2, t3);
 		}
 	}
 	return 0.111111112 * t4;

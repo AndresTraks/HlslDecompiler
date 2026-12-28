@@ -29,9 +29,9 @@ VS_OUT main(VS_IN i)
 	float4 t0 = 0;
 	float3 t1 = 0;
 	[unroll]
-	for (int i_ = 0; i_ < 4; i_++) {
-		t0 += i.blendweight[i_] * mul(i.position, bones[i.blendindices[i_]]);
-		t1 += i.blendweight[i_] * mul(i.normal.xyz, (float3x3)bones[i.blendindices[i_]]);
+	for (int j = 0; j < 4; j++) {
+		t0 += i.blendweight[j] * mul(i.position, bones[i.blendindices[j]]);
+		t1 += i.blendweight[j] * mul(i.normal.xyz, (float3x3)bones[i.blendindices[j]]);
 	}
 	float t2 = tex2Dlod(heightMap, float4(i.texcoord.xy * heightUv + time, 0, 0)).x;
 	float t3 = t2 * heightScale + t0.y;

@@ -16,10 +16,10 @@ float4 main(PS_IN i) : SV_Target
 {
 	float t0 = 0;
 	[unroll]
-	for (int i_ = -1; i_ < 2; i_++) {
+	for (int j = -1; j < 2; j++) {
 		[unroll]
-		for (int j = -1; j < 2; j++) {
-			t0 += shadowMap.SampleCmpLevelZero(cmp, float2(j, i_) * texel + i.texcoord.xy, i.texcoord.z);
+		for (int k = -1; k < 2; k++) {
+			t0 += shadowMap.SampleCmpLevelZero(cmp, float2(k, j) * texel + i.texcoord.xy, i.texcoord.z);
 		}
 	}
 	return 0.111111112 * t0;

@@ -3785,8 +3785,9 @@ public partial class HlslAstWriter : HlslWriter
     }
 
     // Counters must not shadow an enclosing counter or the input struct `i`;
-    // the counter is renamed, not the struct. Nor may one repeat a counter an
-    // earlier loop declared in an open block (X3078): it takes the next depth's name.
+    // the counter is renamed, not the struct, to the next depth's name (`j`, not
+    // `i_`). Nor may one repeat a counter an earlier loop declared in an open
+    // block (X3078): it takes the next depth's name too.
     private string GetLoopVariableName(int depth)
     {
         bool inputInScope = _registers.MethodInputRegisters.Count > 1
@@ -3796,10 +3797,10 @@ public partial class HlslAstWriter : HlslWriter
         for (; ; depth++)
         {
             string name = depth < 3 ? new string((char)('i' + depth), 1) : $"i{depth}";
-            while ((inputInScope && name == _registers.InputVariableName)
+            if ((inputInScope && name == _registers.InputVariableName)
                 || (outputInScope && name == _registers.OutputVariableName))
             {
-                name += "_";
+                continue;
             }
             if (!_blockCounters.Any(counters => counters.Contains(name)))
             {

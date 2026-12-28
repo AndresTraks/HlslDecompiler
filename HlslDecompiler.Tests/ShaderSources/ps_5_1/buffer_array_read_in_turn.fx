@@ -19,11 +19,11 @@ float4 main(PS_IN i) : SV_Target
 	float3 t0 = normalize(i.normal);
 	float3 t1 = 0;
 	[unroll]
-	for (int i_ = 0; i_ < 4; i_++) {
-		float3 t2 = lights[i_].position - i.position;
-		float t3 = saturate(1 - length(t2) / lights[i_].range);
+	for (int j = 0; j < 4; j++) {
+		float3 t2 = lights[j].position - i.position;
+		float t3 = saturate(1 - length(t2) / lights[j].range);
 		float t4 = saturate(dot(t0, normalize(t2)));
-		t1 += t3 * lights[i_].color * t4;
+		t1 += t3 * lights[j].color * t4;
 	}
 	return float4(t1, 1);
 }

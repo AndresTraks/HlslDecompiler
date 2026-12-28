@@ -184,7 +184,7 @@ public class TempDeclarationOrderTests
                 	float t5 = 0;
                 	o.position.xyz = float3(t2 * t0 + i.position.x, t3 * t0 + i.position.y, 0);
                 	[loop]
-                	for (int i_ = 0; i_ < 9; i_++) {
+                	for (int j = 0; j < 9; j++) {
                 		t5--;
                 	}
                 	o.position.w = 1;

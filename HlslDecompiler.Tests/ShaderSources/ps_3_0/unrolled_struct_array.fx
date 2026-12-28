@@ -16,9 +16,9 @@ float4 main(PS_IN i) : COLOR
 {
 	float3 t0 = 0;
 	[unroll]
-	for (int i_ = 0; i_ < 4; i_++) {
-		float t1 = saturate(dot(i.texcoord, normalize(lights[i_].pos.xyz - i.texcoord1)));
-		t0 += t1 * lights[i_].color.xyz;
+	for (int j = 0; j < 4; j++) {
+		float t1 = saturate(dot(i.texcoord, normalize(lights[j].pos.xyz - i.texcoord1)));
+		t0 += t1 * lights[j].color.xyz;
 	}
 	return float4(t0, 1);
 }

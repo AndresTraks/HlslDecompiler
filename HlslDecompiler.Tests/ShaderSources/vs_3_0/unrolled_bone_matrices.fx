@@ -11,8 +11,8 @@ float4 main(VS_IN i) : POSITION
 {
 	float4 t0 = 0;
 	[unroll]
-	for (int i_ = 0; i_ < 4; i_++) {
-		t0 += i.blendweight[i_] * mul(i.position, bones[i_]);
+	for (int j = 0; j < 4; j++) {
+		t0 += i.blendweight[j] * mul(i.position, bones[j]);
 	}
 	return mul(t0, wvp);
 }

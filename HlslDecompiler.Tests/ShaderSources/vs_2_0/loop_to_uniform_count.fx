@@ -23,9 +23,9 @@ VS_OUT main(VS_IN i)
 	VS_OUT o;
 
 	float4 t0 = 0;
-	for (int i_ = 0; i_ < count; i_++) {
-		float t1 = saturate(dot(lights[i_].xyz, i.normal.xyz));
-		t0 += t1 * colors[i_];
+	for (int j = 0; j < count; j++) {
+		float t1 = saturate(dot(lights[j].xyz, i.normal.xyz));
+		t0 += t1 * colors[j];
 	}
 	float t2 = saturate((fog.y - mul(i.position, wvp).z) * fog.x) - 1;
 	o.color = t0;

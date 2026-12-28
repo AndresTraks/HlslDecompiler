@@ -30,7 +30,7 @@ float4 main(PS_IN i) : COLOR
 	float3 t8 = normalize(t0.x * t4 + t0.y * cross(t1, t4) + t0.z * t1);
 	float3 t9 = normalize(cameraPosition - i.texcoord);
 	[loop]
-	for (int i_ = 0; i_ < lightCount; i_++) {
+	for (int j = 0; j < lightCount; j++) {
 		float3 t10 = lightPositions[t6] - i.texcoord;
 		float3 t11 = normalize(t10);
 		float t12 = pow(saturate(dot(t8, normalize(t11 + t9))), specularPower) + saturate(dot(t8, t11));

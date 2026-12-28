@@ -23,8 +23,8 @@ VS_OUT main(VS_IN i)
 	int4 blendindices = D3DCOLORtoUBYTE4(i.blendindices);
 	float3 t0 = 0;
 	[unroll]
-	for (int i_ = 0; i_ < 4; i_++) {
-		t0 += i.blendweight[i_] * mul(i.position, bones[blendindices[i_]]);
+	for (int j = 0; j < 4; j++) {
+		t0 += i.blendweight[j] * mul(i.position, bones[blendindices[j]]);
 	}
 	o.color = palette[D3DCOLORtoUBYTE4(i.blendindices1).y];
 	o.position = mul(float4(t0, 1), viewProj);

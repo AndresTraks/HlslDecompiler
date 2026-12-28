@@ -16,8 +16,8 @@ float4 main(PS_IN i) : SV_Target
 {
 	float4 t0 = 0;
 	[unroll]
-	for (int i_ = 0; i_ < 6; i_++) {
-		t0 += tex.Sample(s, i_ * texel + i.texcoord);
+	for (int j = 0; j < 6; j++) {
+		t0 += tex.Sample(s, j * texel + i.texcoord);
 	}
 	return 0.166666672 * t0;
 }

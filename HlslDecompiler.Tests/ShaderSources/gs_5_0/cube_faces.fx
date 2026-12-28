@@ -23,9 +23,9 @@ void main(triangle GS_IN i[3], uint sv_gsinstanceid : SV_GSInstanceID, inout Tri
 	GS_OUT o;
 
 	[unroll]
-	for (int i_ = 0; i_ < 3; i_++) {
-		o.sv_position = mul(i[i_].sv_position, faces[sv_gsinstanceid]);
-		o.normal = i[i_].normal;
+	for (int j = 0; j < 3; j++) {
+		o.sv_position = mul(i[j].sv_position, faces[sv_gsinstanceid]);
+		o.normal = i[j].normal;
 		o.sv_rendertargetarrayindex = sv_gsinstanceid;
 		stream.Append(o);
 	}

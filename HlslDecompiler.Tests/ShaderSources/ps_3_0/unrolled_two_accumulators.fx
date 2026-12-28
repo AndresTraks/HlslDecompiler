@@ -17,12 +17,12 @@ float4 main(PS_IN i) : COLOR
 	float3 t2 = 0;
 	float3 t3 = 0;
 	[unroll]
-	for (int i_ = 0; i_ < 4; i_++) {
-		float3 t4 = normalize(lightPos[i_].xyz - i.texcoord1);
+	for (int j = 0; j < 4; j++) {
+		float3 t4 = normalize(lightPos[j].xyz - i.texcoord1);
 		float t5 = pow(saturate(dot(reflect(-t4, t0), t1)), 16);
 		float t6 = saturate(dot(t0, t4));
-		t2 += t5 * lightColor[i_].xyz;
-		t3 += t6 * lightColor[i_].xyz;
+		t2 += t5 * lightColor[j].xyz;
+		t3 += t6 * lightColor[j].xyz;
 	}
 	return float4(t2 + tex2D(tex, i.texcoord2).xyz * t3, tex2D(tex, i.texcoord2).w);
 }

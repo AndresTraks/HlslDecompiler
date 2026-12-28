@@ -4835,16 +4835,26 @@ public class InstructionParser
             outputComponent);
     }
 
+    // The lanes of the last nrm, read once for all its outputs: with a source
+    // modifier (`nrm r1.xyz, -r0`) each would build its own `-r0.x`, and lanes
+    // reading different nodes are not one normalize (`float3(normalize(-t0).x,
+    // normalize(-t0).y, normalize(-t0).z)`).
+    private (D3D9Instruction Instruction, List<HlslTreeNode> Inputs) _normalizeInputs;
+
     private HlslTreeNode CreateNormalizeOutputNode(D3D9Instruction instruction, int outputComponent)
     {
-        var inputs = new List<HlslTreeNode>();
-        for (int component = 0; component < 3; component++)
+        if (!ReferenceEquals(_normalizeInputs.Instruction, instruction))
         {
-            IList<HlslTreeNode> componentInput = GetInputs(instruction, component);
-            inputs.AddRange(componentInput);
+            var inputs = new List<HlslTreeNode>();
+            for (int component = 0; component < 3; component++)
+            {
+                IList<HlslTreeNode> componentInput = GetInputs(instruction, component);
+                inputs.AddRange(componentInput);
+            }
+            _normalizeInputs = (instruction, inputs);
         }
 
-        return new NormalizeOutputNode(inputs, outputComponent);
+        return new NormalizeOutputNode(_normalizeInputs.Inputs, outputComponent);
     }
 
     private HlslTreeNode[] GetInputs(D3D9Instruction instruction, int componentIndex)

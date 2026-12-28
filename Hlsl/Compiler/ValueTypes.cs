@@ -401,6 +401,8 @@ internal static class ValueTypes
             LoadStructuredNode load => load.IsUnsignedElement,
             ConsumeNode consume => consume.IsUnsignedElement,
             Msad4Node => true,
+            // IncrementCounter and DecrementCounter return uint.
+            BufferCounterNode => true,
             // f32tof16 has only uint overloads, and a uint texture's texels are uint.
             FloatToHalfOperation => true,
             ResourceLoadNode { IsUnsignedTexel: true } => true,

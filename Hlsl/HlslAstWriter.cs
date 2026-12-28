@@ -5597,6 +5597,10 @@ public partial class HlslAstWriter : HlslWriter
         // The term of one tap at the counters' starts, null where none is alone.
         public HlslTreeNode StartTerm { get; init; }
 
+        // A tap inside more: the first term, with First in it, and the nodes every
+        // term reads alike, which the loop's term reads in place.
+        public (HlslTreeNode Term, HashSet<HlslTreeNode> Shared)? Around { get; init; }
+
         // A groupshared element's input each lane is: [column, row] of a vector's
         // lane, [address] of a one-dimensional array's element.
         public int[] LaneInputs { get; init; }
@@ -6917,9 +6921,11 @@ public partial class HlslAstWriter : HlslWriter
         if (!terms.Any(term => term is TextureLoadOutputNode
             || WeightedTaps(term)?.Any(entry => entry.Tap is TextureLoadOutputNode) == true))
         {
-            return TryGroupSharedGrid(top, chain, terms, weighted: false) ?? TryGroupSharedGrid(top, chain, terms, weighted: true);
+            return TryGroupSharedGrid(top, chain, terms, weighted: false) ?? TryGroupSharedGrid(top, chain, terms, weighted: true)
+                ?? TryTapGrid(top, chain, terms, weighted: false, nested: true);
         }
-        return TryTapGrid(top, chain, terms, weighted: false) ?? TryTapGrid(top, chain, terms, weighted: true);
+        return TryTapGrid(top, chain, terms, weighted: false) ?? TryTapGrid(top, chain, terms, weighted: true)
+            ?? TryTapGrid(top, chain, terms, weighted: false, nested: true);
     }
 
     // A weighted kernel's weights, `reads[t]` tap t's, as its counters read
@@ -7092,10 +7098,12 @@ public partial class HlslAstWriter : HlslWriter
         return null;
     }
 
-    private UnrolledSum TryTapGrid(HlslTreeNode top, List<HlslTreeNode> chain, List<HlslTreeNode> terms, bool weighted)
+    private UnrolledSum TryTapGrid(HlslTreeNode top, List<HlslTreeNode> chain, List<HlslTreeNode> terms, bool weighted,
+        bool nested = false)
     {
         (HlslTreeNode Tap, HlslTreeNode Weight, bool WeightFirst)[] TapsOf(HlslTreeNode term) => weighted
             ? WeightedTaps(term) is { } found && found.All(entry => entry.Tap is TextureLoadOutputNode) ? found : null
+            : nested ? NestedTap(term) is TextureLoadOutputNode inner ? [(inner, null, false)] : null
             : term is TextureLoadOutputNode bare ? [(bare, null, false)] : null;
         if (terms.FirstOrDefault(term => TapsOf(term) != null) is not HlslTreeNode firstTerm)
         {
@@ -7108,6 +7116,21 @@ public partial class HlslAstWriter : HlslWriter
         // Per tap, a pair term's two in turn.
         var entries = tapTerms.SelectMany(TapsOf).ToList();
         List<TextureLoadOutputNode> taps = [.. entries.Select(entry => (TextureLoadOutputNode)entry.Tap)];
+        // A tap inside more, `exp(-tap * len)`: what is around it alike in every
+        // term, read in place where every term reads the same node.
+        HashSet<HlslTreeNode> aroundShared = null;
+        if (nested)
+        {
+            if (firstTerm is TextureLoadOutputNode)
+            {
+                return null;
+            }
+            aroundShared = SharedAroundTaps(tapTerms, taps);
+            if (aroundShared == null)
+            {
+                return null;
+            }
+        }
         if (taps.Count < RerollMinimumCount || lanes == 0)
         {
             return null;
@@ -7180,13 +7203,18 @@ public partial class HlslAstWriter : HlslWriter
         // beside them (a compare value, the base, the offset) is named before the
         // loop where it is work.
         List<HlslTreeNode> shared = [.. first.Inputs.Where((input, i) => i == 0 || i > lanes),
-            .. bases, .. offsets.Where(offset => offset != null), .. weights?.Reads ?? []];
+            .. bases, .. offsets.Where(offset => offset != null), .. weights?.Reads ?? [], .. aroundShared ?? []];
         List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves = [.. tapTerms.Select(term =>
             shared.Select(leaf => (leaf, leaf)).ToList())];
         return new UnrolledSum(top, chain, tapTerms, leaves, [],
             [.. terms.Where(t => !iterations.Contains(t))])
         {
-            Grid = new TapGrid(first, tapLanes, starts, counts) { Weights = weights, StartTerm = startTerm },
+            Grid = new TapGrid(first, tapLanes, starts, counts)
+            {
+                Weights = weights,
+                StartTerm = startTerm,
+                Around = nested ? (firstTerm, aroundShared) : null,
+            },
         };
     }
 
@@ -7288,6 +7316,83 @@ public partial class HlslAstWriter : HlslWriter
                 StartTerm = StartTerm(tapTerms, [.. taps.Cast<HlslTreeNode>()], factors, axes, laneFactors, starts),
             },
         };
+    }
+
+    // The one sample in a term, not under another; null for none or several.
+    private static TextureLoadOutputNode NestedTap(HlslTreeNode term)
+    {
+        TextureLoadOutputNode found = null;
+        var stack = new Stack<HlslTreeNode>([term]);
+        while (stack.Count != 0)
+        {
+            HlslTreeNode node = stack.Pop();
+            if (node is TextureLoadOutputNode tap)
+            {
+                if (found != null && !ReferenceEquals(found, tap))
+                {
+                    return null;
+                }
+                found = tap;
+                continue;
+            }
+            foreach (HlslTreeNode input in node.Inputs)
+            {
+                stack.Push(input);
+            }
+        }
+        return found;
+    }
+
+    // The nodes around the taps every term reads by reference; null unless the
+    // terms are otherwise alike node for node, each tap where the first's is.
+    private static HashSet<HlslTreeNode> SharedAroundTaps(List<HlslTreeNode> terms, List<TextureLoadOutputNode> taps)
+    {
+        HashSet<HlslTreeNode> Around(HlslTreeNode term, HlslTreeNode tap)
+        {
+            HashSet<HlslTreeNode> nodes = HlslTreeNode.NewNodeSet();
+            var stack = new Stack<HlslTreeNode>([term]);
+            while (stack.Count != 0)
+            {
+                HlslTreeNode node = stack.Pop();
+                if (!ReferenceEquals(node, tap) && nodes.Add(node))
+                {
+                    foreach (HlslTreeNode input in node.Inputs)
+                    {
+                        stack.Push(input);
+                    }
+                }
+            }
+            return nodes;
+        }
+        List<HashSet<HlslTreeNode>> arounds = [.. terms.Select((term, t) => Around(term, taps[t]))];
+        HashSet<HlslTreeNode> common = HlslTreeNode.NewNodeSet();
+        common.UnionWith(arounds[0]);
+        foreach (HashSet<HlslTreeNode> around in arounds.Skip(1))
+        {
+            common.IntersectWith(around);
+        }
+        bool Alike(HlslTreeNode a, HlslTreeNode b, HlslTreeNode tapA, HlslTreeNode tapB)
+        {
+            if (ReferenceEquals(a, tapA) || ReferenceEquals(b, tapB))
+            {
+                return ReferenceEquals(a, tapA) && ReferenceEquals(b, tapB);
+            }
+            if (ReferenceEquals(a, b) && common.Contains(a))
+            {
+                return true;
+            }
+            return a.GetType() == b.GetType() && a.Inputs.Count == b.Inputs.Count && HasSameOwnState(a, b)
+                && (a.Inputs.Count != 0 || NodeGrouper.AreNodesEquivalent(a, b))
+                && a.Inputs.Zip(b.Inputs).All(pair => Alike(pair.First, pair.Second, tapA, tapB));
+        }
+        for (int t = 1; t < terms.Count; t++)
+        {
+            if (!Alike(terms[0], terms[t], taps[0], taps[t]))
+            {
+                return null;
+            }
+        }
+        return common;
     }
 
     // The term that is the one tap at every counter's start; null if none is.
@@ -7777,6 +7882,14 @@ public partial class HlslAstWriter : HlslWriter
             if (lane.Grid != null)
             {
                 terms[c] = TapTerm(lane.Grid, new LoopCounterNode { Loop = inner ?? loop }, new LoopCounterNode { Loop = loop });
+                if (lane.Grid.Around is var (around, aroundShared))
+                {
+                    HlslTreeNode tap = terms[c];
+                    HlslTreeNode CopyAround(HlslTreeNode node) => ReferenceEquals(node, lane.Grid.First) ? tap
+                        : aroundShared.Contains(node) ? node
+                        : node.CloneReading([.. node.Inputs.Select(CopyAround)]);
+                    terms[c] = CopyAround(around);
+                }
                 continue;
             }
             foreach (int p in lane.Varying)

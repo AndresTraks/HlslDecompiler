@@ -6,8 +6,8 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 {
 	float4 t0 = 0;
 	[loop]
-	for (int t1 = 0; t1 < 16; t1++) {
-		float4 t2 = tex2Dlod(s0, float4(texcoord + steps[t1].xy, 0, 0));
+	for (int i = 0; i < 16; i++) {
+		float4 t2 = tex2Dlod(s0, float4(texcoord + steps[i].xy, 0, 0));
 		if (threshold < t2.w) {
 			break;
 		}

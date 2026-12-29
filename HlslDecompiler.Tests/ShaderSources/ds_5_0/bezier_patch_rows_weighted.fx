@@ -29,9 +29,9 @@ float4 main(DS_CONST constants, float2 sv_domainlocation : SV_DomainLocation, co
 	float3 t9 = 0;
 	float t10 = t0.x * t1.x;
 	[loop]
-	for (int t11 = 0; t11 < 4; t11++) {
-		float t12 = t8[t11];
-		t9 = t9 + t10 * patch[t11 * 4].position * t12 + t6 * patch[4 * t11 + 1].position * t12 + t5 * patch[4 * t11 + 2].position * t12 + t7 * patch[4 * t11 + 3].position * t12;
+	for (int i = 0; i < 4; i++) {
+		float t12 = t8[i];
+		t9 = t9 + t10 * patch[i * 4].position * t12 + t6 * patch[4 * i + 1].position * t12 + t5 * patch[4 * i + 2].position * t12 + t7 * patch[4 * i + 3].position * t12;
 	}
 	return mul(float4(t9, 1), viewProj);
 }

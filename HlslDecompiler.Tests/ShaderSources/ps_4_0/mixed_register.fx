@@ -8,8 +8,8 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
 	float t0 = 0;
 	int t1 = 0;
-	for (int t2 = 0; t2 < steps; t2++) {
-		float t3 = tex.SampleLevel(samp, (float)t2 * k.xy + texcoord, 0).x;
+	for (int i = 0; i < steps; i++) {
+		float t3 = tex.SampleLevel(samp, (float)i * k.xy + texcoord, 0).x;
 		if (k.z < t3) {
 			t0 += t3;
 			t1++;

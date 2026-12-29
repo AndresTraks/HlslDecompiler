@@ -7,11 +7,11 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
 	float3 t0 = 0;
 	[loop]
-	for (int t1 = 0; t1 < 4; t1++) {
-		float t2 = (float)t1;
+	for (int i = 0; i < 4; i++) {
+		float t2 = (float)i;
 		[loop]
-		for (int t3 = 0; t3 < 4; t3++) {
-			float2 t4 = float2((float)t3, t2) * search.zw + texcoord;
+		for (int j = 0; j < 4; j++) {
+			float2 t4 = float2((float)j, t2) * search.zw + texcoord;
 			float t5 = field.SampleLevel(samp, t4, 0).x;
 			float t6 = max(t0.x, t5);
 			if (search.x < t5) {

@@ -11,11 +11,11 @@ float4 main(float4 sv_position : SV_Position) : SV_Target
 {
 	int2 t0 = -1;
 	float t1 = 0;
-	for (int t2 = 0; t2 < n; t2++) {
-		for (int t3 = 0; t3 < m; t3++) {
-			float t4 = t.Load(int2(t2 * m + t3, 0));
+	for (int i = 0; i < n; i++) {
+		for (int j = 0; j < m; j++) {
+			float t4 = t.Load(int2(i * m + j, 0));
 			if (k < t4) {
-				t0 = int2(t2, t3);
+				t0 = int2(i, j);
 				t1 = t4;
 				break;
 			}

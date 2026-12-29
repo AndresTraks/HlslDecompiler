@@ -18,12 +18,12 @@ void main(triangle GS_IN i[3], inout TriangleStream<GS_OUT> stream)
 	GS_OUT o;
 
 	[loop]
-	for (int t0 = 0; t0 < 6; t0++) {
+	for (int j = 0; j < 6; j++) {
 		[loop]
-		for (int t1 = 0; t1 < 3; t1++) {
-			o.sv_position = mul(i[t1].texcoord, faceViewProjection[t0]);
-			o.texcoord = i[t1].texcoord.xyz;
-			o.sv_rendertargetarrayindex = t0;
+		for (int k = 0; k < 3; k++) {
+			o.sv_position = mul(i[k].texcoord, faceViewProjection[j]);
+			o.texcoord = i[k].texcoord.xyz;
+			o.sv_rendertargetarrayindex = j;
 			stream.Append(o);
 		}
 		stream.RestartStrip();

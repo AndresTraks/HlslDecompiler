@@ -14,8 +14,8 @@ void main(triangleadj GS_IN i[6], inout TriangleStream<GS_OUT> stream)
 	GS_OUT o;
 
 	[loop]
-	for (int t0 = 0; t0 < 6; t0 += 2) {
-		o.sv_position = i[t0].sv_position;
+	for (int j = 0; j < 6; j += 2) {
+		o.sv_position = i[j].sv_position;
 		stream.Append(o);
 	}
 }

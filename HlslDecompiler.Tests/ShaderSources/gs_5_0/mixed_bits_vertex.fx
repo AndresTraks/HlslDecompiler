@@ -17,10 +17,10 @@ void main(triangle GS_IN i[3], uint sv_primitiveid : SV_PrimitiveID, inout Trian
 
 	float t0 = (float)sv_primitiveid;
 	[loop]
-	for (int t1 = 0; t1 < 3; t1++) {
-		o.sv_position = i[t1].position;
-		o.id = i[t1].position.x > 0 ? asuint(i[t1].position.y) : t1 + sv_primitiveid;
-		o.f = i[t1].position.z > 0 ? asfloat(sv_primitiveid) : t0;
+	for (int j = 0; j < 3; j++) {
+		o.sv_position = i[j].position;
+		o.id = i[j].position.x > 0 ? asuint(i[j].position.y) : j + sv_primitiveid;
+		o.f = i[j].position.z > 0 ? asfloat(sv_primitiveid) : t0;
 		stream.Append(o);
 	}
 }

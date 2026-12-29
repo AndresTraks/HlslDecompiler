@@ -12,8 +12,8 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	float t0 = (float)sv_dispatchthreadid.x + depth;
 	int t1 = 0;
 	[loop]
-	for (int t2 = 0; t2 < 4; t2++) {
-		t1 = splits[t2] < t0 ? t2 + 1 : t1;
+	for (int i = 0; i < 4; i++) {
+		t1 = splits[i] < t0 ? i + 1 : t1;
 	}
 	cascade[sv_dispatchthreadid.x] = t1;
 }

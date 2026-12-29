@@ -25,8 +25,8 @@ HS_CONST constants(InputPatch<HS_IN, 4> patch)
 
 	float t0 = 0;
 	[loop]
-	for (int t1 = 0; t1 < 4; t1++) {
-		t0 += length(patch[t1].pos);
+	for (int i = 0; i < 4; i++) {
+		t0 += length(patch[i].pos);
 	}
 	o.edges[0] = t0 * edgeScale;
 	o.edges[1] = t0;

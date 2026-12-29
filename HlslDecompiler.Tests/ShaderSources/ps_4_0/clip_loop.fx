@@ -4,7 +4,7 @@ int n;
 float4 main(float4 texcoord : TEXCOORD) : SV_Target
 {
 	float t0 = 0;
-	for (int t1 = 0; t1 < n; t1++) {
+	for (int i = 0; i < n; i++) {
 		t0 += texcoord.x;
 	}
 	clip(t0);

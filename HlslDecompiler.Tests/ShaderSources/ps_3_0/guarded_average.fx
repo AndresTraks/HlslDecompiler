@@ -8,12 +8,12 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 	float t1 = 0;
 	float2 t2 = float2(0, control.y);
 	[loop]
-	for (int t3 = 0; t3 < 8; t3++) {
-		float t4 = offsets[t3].w;
+	for (int i = 0; i < 8; i++) {
+		float t4 = offsets[i].w;
 		if (t4 <= 0) {
 			break;
 		}
-		float4 t5 = tex2Dlod(source, float4(offsets[t3].xy * control.x + texcoord, t2));
+		float4 t5 = tex2Dlod(source, float4(offsets[i].xy * control.x + texcoord, t2));
 		t0 += t4 * t5;
 		t1 += t4;
 	}

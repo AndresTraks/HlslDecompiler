@@ -16,8 +16,8 @@ void main(triangle GS_IN i[3], uint sv_gsinstanceid : SV_GSInstanceID, inout Tri
 	GS_OUT o;
 
 	[loop]
-	for (int t0 = 0; t0 < 3; t0++) {
-		o.sv_position = i[t0].sv_position;
+	for (int j = 0; j < 3; j++) {
+		o.sv_position = i[j].sv_position;
 		o.sv_rendertargetarrayindex = sv_gsinstanceid;
 		stream.Append(o);
 	}

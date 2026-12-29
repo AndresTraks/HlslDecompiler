@@ -10,17 +10,17 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	float t0 = 0;
 	[loop]
-	for (int t1 = 0; t1 < 8; t1++) {
+	for (int i = 0; i < 8; i++) {
 		float t2;
 		switch (mode) {
 			case 0:
-				t2 = t0 + (float)t1;
+				t2 = t0 + (float)i;
 				break;
 			case 1:
 				t2 = t0 + 100;
 				break;
 			case 2:
-				if (t1 > 4) {
+				if (i > 4) {
 					t2 = t0;
 					break;
 				}
@@ -30,7 +30,7 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 				t2 = t0;
 				break;
 		}
-		if ((t1 & 1) != 0) {
+		if ((i & 1) != 0) {
 			t0 = t2;
 			continue;
 		}

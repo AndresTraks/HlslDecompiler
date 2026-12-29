@@ -21,9 +21,9 @@ float4 main(PS_IN i) : SV_Target
 	float3 t3 = 2 * t2 - 1;
 	float t4 = 0;
 	[loop]
-	for (int t5 = 0; t5 < 12; t5++) {
-		float t6 = (float)sign(dot(kernel[t5].xyz, t3));
-		float3 t7 = t6 * kernel[t5].xyz * occlusion.x + t1;
+	for (int j = 0; j < 12; j++) {
+		float t6 = (float)sign(dot(kernel[j].xyz, t3));
+		float3 t7 = t6 * kernel[j].xyz * occlusion.x + t1;
 		float4 t8 = mul(float4(t7, 1), projection);
 		float2 t9 = t8.xy / t8.w;
 		float t10 = depthMap.Sample(samp, float2(0.5, -0.5) * t9 + 0.5).x;

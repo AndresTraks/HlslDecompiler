@@ -26,14 +26,14 @@ float4 main(PS_IN i) : SV_Target
 	float t2 = 2 * sigma * sigma;
 	float t3 = 0;
 	[loop]
-	for (int t4 = -radius; t4 <= radius; t4++) {
-		float2 t5 = float2((float)t4 * texelSize.x + i.texcoord.x, i.texcoord.y);
+	for (int j = -radius; j <= radius; j++) {
+		float2 t5 = float2((float)j * texelSize.x + i.texcoord.x, i.texcoord.y);
 		float t6 = depth.Sample(linearSampler, t5).x;
 		if (abs(t6 - t0) > 0.00999999978) {
 			continue;
 		}
-		float t7 = exp((float)(t4 * -t4) / t2);
-		float t8 = t7 * weights[(uint)abs(t4) >> 2][abs(t4) & 3];
+		float t7 = exp((float)(j * -j) / t2);
+		float t8 = t7 * weights[(uint)abs(j) >> 2][abs(j) & 3];
 		float4 t9 = source.Sample(linearSampler, t5);
 		t1 += t8 * t9;
 		t3 += t8;

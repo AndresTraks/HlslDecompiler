@@ -24,18 +24,18 @@ float4 main(PS_IN i) : SV_Target
 	float2 t3 = float2(0.5, -0.5) * t2.xy + 0.5;
 	float t4 = t2.z - bias.x;
 	[loop]
-	for (int t5 = -1; t5 <= 1; t5++) {
-		float t6 = shadowMap.SampleCmpLevelZero(shadowSamp, float2((float)t5 * bias.z + t3.x, t3.y - bias.w), t4);
+	for (int j = -1; j <= 1; j++) {
+		float t6 = shadowMap.SampleCmpLevelZero(shadowSamp, float2((float)j * bias.z + t3.x, t3.y - bias.w), t4);
 		t0 += t6;
 	}
 	[loop]
-	for (int t7 = -1; t7 <= 1; t7++) {
-		float t8 = shadowMap.SampleCmpLevelZero(shadowSamp, float2((float)t7 * bias.z + t3.x, t3.y), t4);
+	for (int k = -1; k <= 1; k++) {
+		float t8 = shadowMap.SampleCmpLevelZero(shadowSamp, float2((float)k * bias.z + t3.x, t3.y), t4);
 		t0 += t8;
 	}
 	[loop]
-	for (int t9 = -1; t9 <= 1; t9++) {
-		float t10 = shadowMap.SampleCmpLevelZero(shadowSamp, float2((float)t9 * bias.z + t3.x, t3.y + bias.w), t4);
+	for (int n = -1; n <= 1; n++) {
+		float t10 = shadowMap.SampleCmpLevelZero(shadowSamp, float2((float)n * bias.z + t3.x, t3.y + bias.w), t4);
 		t0 += t10;
 	}
 	float4 t11 = albedo.Sample(samp, i.texcoord1);

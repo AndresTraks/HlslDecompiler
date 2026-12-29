@@ -8,22 +8,22 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
 	bool t0 = false;
 	float4 t1 = 0;
-	for (int t2 = 0; t2 < n; t2++) {
-		t0 = pal[t2].w >= texcoord.x;
-		if (pal[t2].w >= texcoord.x) {
+	for (int i = 0; i < n; i++) {
+		t0 = pal[i].w >= texcoord.x;
+		if (pal[i].w >= texcoord.x) {
 			t0 = true;
-			t1 = pal[t2];
+			t1 = pal[i];
 			break;
 		}
 	}
 	t1 = t0 ? t1 : float4(1, 0, 1, 1);
 	bool t3 = false;
 	float4 t4 = 0;
-	for (int t5 = 0; t5 < n; t5++) {
-		t3 = pal[t5].w >= texcoord.y;
-		if (pal[t5].w >= texcoord.y) {
+	for (int j = 0; j < n; j++) {
+		t3 = pal[j].w >= texcoord.y;
+		if (pal[j].w >= texcoord.y) {
 			t3 = true;
-			t4 = pal[t5];
+			t4 = pal[j];
 			break;
 		}
 	}

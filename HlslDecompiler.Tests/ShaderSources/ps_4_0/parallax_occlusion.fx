@@ -21,7 +21,7 @@ float4 main(PS_IN i) : SV_Target
 	float t5 = 1;
 	float2 t6 = i.texcoord;
 	[loop]
-	for (int t7 = 0; t7 < 16; t7++) {
+	for (int j = 0; j < 16; j++) {
 		if (t4 >= t5) {
 			break;
 		}

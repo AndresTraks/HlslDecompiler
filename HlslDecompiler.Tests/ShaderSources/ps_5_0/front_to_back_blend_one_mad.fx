@@ -11,8 +11,8 @@ Texture2D t;
 float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
 	float4 t0 = 0;
-	for (int t1 = 0; t1 < steps; t1++) {
-		float4 t2 = t.SampleLevel(s, (float)t1 * dir + texcoord, 0);
+	for (int i = 0; i < steps; i++) {
+		float4 t2 = t.SampleLevel(s, (float)i * dir + texcoord, 0);
 		if (t2.w < 0.00999999978) {
 			continue;
 		}

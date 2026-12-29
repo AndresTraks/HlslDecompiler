@@ -16,9 +16,9 @@ void main(triangle GS_IN i[3], inout TriangleStream<GS_OUT> stream)
 	GS_OUT o;
 
 	[loop]
-	for (int t0 = 0; t0 < 3; t0++) {
-		o.sv_position = i[t0].position;
-		o.f = i[t0].position.x > 0 ? asfloat(i[t0].id) : i[t0].position.y;
+	for (int j = 0; j < 3; j++) {
+		o.sv_position = i[j].position;
+		o.f = i[j].position.x > 0 ? asfloat(i[j].id) : i[j].position.y;
 		stream.Append(o);
 	}
 }

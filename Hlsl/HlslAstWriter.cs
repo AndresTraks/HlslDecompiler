@@ -48,10 +48,11 @@ public partial class HlslAstWriter : HlslWriter
     // Statements fxc unrolled from a loop over literals are the loop again.
     // A structured element's matrix multiplied twice is named once. A loop's
     // value copied on both ways out is the carried variable assigned, and a sum
-    // looped into a copy of a variable is looped into the variable.
+    // looped into a copy of a variable is looped into the variable. A loop counted
+    // in a temp register is counted by i, j or k.
     protected override string Finish(string text) =>
-        AccumulatorFolding.Fold(BreakCopyFolding.Fold(
-            StructuredMatrixNaming.Name(WithoutUnreadTables(StatementRerolling.Reroll(WithLiteralTables(text))))));
+        CounterNaming.Name(AccumulatorFolding.Fold(BreakCopyFolding.Fold(
+            StructuredMatrixNaming.Name(WithoutUnreadTables(StatementRerolling.Reroll(WithLiteralTables(text)))))));
 
     // Literal tables of rerolled loops, by the signature of the function reading them.
     private readonly List<(string Signature, LiteralTable Table)> _literalTables = [];

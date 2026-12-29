@@ -5,7 +5,7 @@ RWStructuredBuffer<float4> buf : register(u0);
 [numthreads(8, 1, 1)]
 void main()
 {
-	for (int t0 = 0; t0 < n; t0++) {
-		buf[t0] = 2 * buf[(t0 + 3) & 7];
+	for (int i = 0; i < n; i++) {
+		buf[i] = 2 * buf[(i + 3) & 7];
 	}
 }

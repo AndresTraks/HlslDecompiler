@@ -20,18 +20,18 @@ void main(triangle GS_IN i[3], inout TriangleStream<GS_OUT> stream)
 	GS_OUT o;
 
 	[loop]
-	for (int t0 = 0; t0 < 3; t0++) {
-		o.sv_position = i[t0].sv_position * k.x + k;
-		o.normal = normalize(i[t0].normal + k.xyz);
-		o.texcoord = k.zw * i[t0].texcoord;
+	for (int j = 0; j < 3; j++) {
+		o.sv_position = i[j].sv_position * k.x + k;
+		o.normal = normalize(i[j].normal + k.xyz);
+		o.texcoord = k.zw * i[j].texcoord;
 		stream.Append(o);
 	}
 	stream.RestartStrip();
 	[loop]
-	for (int t1 = 2; t1 >= 0; t1--) {
-		o.sv_position = i[t1].sv_position - k;
-		o.normal = -i[t1].normal;
-		o.texcoord = i[t1].texcoord + k.xy;
+	for (int n = 2; n >= 0; n--) {
+		o.sv_position = i[n].sv_position - k;
+		o.normal = -i[n].normal;
+		o.texcoord = i[n].texcoord + k.xy;
 		stream.Append(o);
 	}
 }

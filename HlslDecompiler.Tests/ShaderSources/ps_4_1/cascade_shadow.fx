@@ -17,8 +17,8 @@ float4 main(PS_IN i) : SV_Target
 {
 	int t0 = 0;
 	[loop]
-	for (int t1 = 0; t1 < 4; t1++) {
-		t0 = cascadeSplit[t1] < i.texcoord1 ? t1 + 1 : t0;
+	for (int j = 0; j < 4; j++) {
+		t0 = cascadeSplit[j] < i.texcoord1 ? j + 1 : t0;
 	}
 	int t2 = min(t0, 3);
 	float4 t3 = mul(float4(i.texcoord, 1), cascadeTransform[t2]);

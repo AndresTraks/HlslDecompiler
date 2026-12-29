@@ -7193,9 +7193,11 @@ public sealed class NodeCompiler
         // HLSL takes signedness from the operands; one unsigned side suffices. The
         // cast goes on a non-constant side (`(uint)0 <= x` draws a warning) and is
         // as wide as the comparison (X3014).
+        // Neither side negative (a phase's instance), they compare alike signed.
         if (first.IsUnsigned
             && !IsUnsignedAlready(first.Left)
-            && !IsUnsignedAlready(first.Right))
+            && !IsUnsignedAlready(first.Right)
+            && !components.Cast<ComparisonNode>().All(c => CountsUp(c.Left) && CountsUp(c.Right)))
         {
             string size = components.Count > 1 ? components.Count.ToString() : "";
             if (first.Left is not ConstantNode)
@@ -7278,6 +7280,12 @@ public sealed class NodeCompiler
         {
             return (compiledDividend, compiledDivisor);
         }
+        // Neither negative, signed and unsigned divide alike: `(i + 1) % 3` of a
+        // phase's instance.
+        if (dividend.All(CountsUp) && divisor.All(CountsUp))
+        {
+            return (compiledDividend, compiledDivisor);
+        }
         if (dividend.First() is not ConstantNode)
         {
             return (UnsignedCast(dividend, compiledDividend), compiledDivisor);
@@ -7287,6 +7295,19 @@ public sealed class NodeCompiler
             return (compiledDividend, UnsignedCast(divisor, compiledDivisor));
         }
         return (compiledDividend, compiledDivisor);
+    }
+
+    // A phase's instance, a literal not below zero, or a sum of them.
+    private static bool CountsUp(HlslTreeNode node)
+    {
+        return node switch
+        {
+            LoopCounterNode { CountsInstances: true } => true,
+            ConstantNode constant => (constant.IntegerValue ?? constant.Value) >= 0,
+            AddOperation add => CountsUp(add.Inputs[0]) && CountsUp(add.Inputs[1]),
+            MoveOperation move => CountsUp(move.Inputs[0]),
+            _ => false,
+        };
     }
 
     private static string UnsignedCast(IEnumerable<HlslTreeNode> operand, string compiled)

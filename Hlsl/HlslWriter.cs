@@ -44,6 +44,12 @@ public abstract class HlslWriter
     /// </summary>
     public bool WritesFlowAttributes { get; init; }
 
+    /// <summary>
+    /// Whether an instanced hull phase is read as a loop over its instances;
+    /// otherwise it is unrolled, one copy of its body per instance.
+    /// </summary>
+    protected virtual bool LoopsOverInstances => false;
+
     public HlslWriter(ShaderModel shader)
     {
         // A ps_1_x shader is written as the equivalent ps_2_0 one; subroutines
@@ -528,7 +534,7 @@ public abstract class HlslWriter
     /// </summary>
     private void WriteHullShader()
     {
-        HullShaderAst hull = InstructionParser.ParseHullShader(_shader, WritesFlowAttributes);
+        HullShaderAst hull = InstructionParser.ParseHullShader(_shader, WritesFlowAttributes, LoopsOverInstances);
         if (hull.ControlPoint != null && hull.PatchConstant != null)
         {
             RegisterState.ShareImmediateConstantBufferReads(

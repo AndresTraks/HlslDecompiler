@@ -566,6 +566,12 @@ public class D3D10Instruction : Instruction
         return copy;
     }
 
+    /// <summary>
+    /// On a loop the phase split made around an instanced hull phase's body: the
+    /// phase's instance count, which the loop counts to as vForkInstanceID.
+    /// </summary>
+    public int? InstanceCount { get; init; }
+
     // Memberwise, so opcode-token state (dimension, interpolation, stream) is kept.
     public D3D10Instruction ForInstance(int instance)
     {

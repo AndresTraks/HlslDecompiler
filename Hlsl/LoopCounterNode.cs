@@ -12,6 +12,12 @@ public class LoopCounterNode : HlslTreeNode, IHasComponentIndex
     /// </summary>
     public RerolledLoop Loop { get; init; }
 
+    /// <summary>
+    /// vForkInstanceID in a loop over an instanced hull phase's instances: it
+    /// counts from 0, so it is never negative.
+    /// </summary>
+    public bool CountsInstances { get; init; }
+
     public override string ToString()
     {
         return "aL";

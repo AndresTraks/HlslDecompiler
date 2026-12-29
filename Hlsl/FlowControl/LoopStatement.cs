@@ -26,6 +26,12 @@ public class LoopStatement : IStatement
 
     /// <summary>Written [loop]: see <see cref="DirectXShaderModel.D3D9Instruction.HasFlowAttribute"/>.</summary>
     public bool HasLoopAttribute { get; init; }
+
+    /// <summary>
+    /// A loop over an instanced hull phase's instances: written [unroll], from which
+    /// fxc makes the instanced phase again ([loop] it rejects, X3531).
+    /// </summary>
+    public bool IsOverInstances { get; init; }
     public IList<IStatement> Body { get; } = [];
     public IDictionary<RegisterComponentKey, HlslTreeNode> Inputs { get; }
     public IDictionary<RegisterComponentKey, HlslTreeNode> Outputs { get; }

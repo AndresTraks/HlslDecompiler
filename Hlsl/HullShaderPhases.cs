@@ -14,7 +14,8 @@ public static class HullShaderPhases
     /// <summary>
     /// Either phase is null where absent; fxc omits a pass-through control point phase.
     /// </summary>
-    public static (ShaderModel ControlPoint, ShaderModel PatchConstant) Split(ShaderModel shader)
+    public static (ShaderModel ControlPoint, ShaderModel PatchConstant) Split(ShaderModel shader,
+        bool loopsOverInstances = false)
     {
         int phaseStart = shader.Instructions.Count;
         for (int i = 0; i < shader.Instructions.Count; i++)
@@ -26,6 +27,35 @@ public static class HullShaderPhases
             }
         }
         IList<Instruction> declarations = [.. shader.Instructions.Take(phaseStart)];
+        // Output registers by the phases declaring them: a range two phases pack
+        // into (tess factors at .x, an array at .yzw) is no array of one name.
+        List<HashSet<int>> phaseOutputs = [];
+        // Tess factors, the one range a struct always declares as an array
+        // (`edges[3]`); fxc ranges fields of their own too (POSITION7, POSITION8).
+        HashSet<int> tessFactors = [];
+        foreach (Instruction instruction in shader.Instructions.Skip(phaseStart))
+        {
+            if (IsPhaseStart(instruction))
+            {
+                phaseOutputs.Add([]);
+            }
+            // The control point phase's o0 is a control point's, not a patch constant.
+            else if (phaseOutputs.Count != 0 && !InControlPointPhase(shader, instruction)
+                && instruction is D3D10Instruction { Opcode: D3D10Opcode.DclOutput or D3D10Opcode.DclOutputSiv
+                    or D3D10Opcode.DclOutputSgv } output
+                && output.GetOperandType(0) == OperandType.Output)
+            {
+                phaseOutputs[^1].Add(output.GetParamRegisterNumber(0));
+                if (output.Opcode == D3D10Opcode.DclOutputSiv)
+                {
+                    tessFactors.Add(output.GetParamRegisterNumber(0));
+                }
+            }
+        }
+        bool LoopsOver(List<Instruction> phase) => loopsOverInstances && IsLoopedOver(phase)
+            && OwnRanges(phase).Any()
+            && OwnRanges(phase).All(register => tessFactors.Contains(register)
+                && phaseOutputs.Count(outputs => outputs.Contains(register)) == 1);
 
         // fxc splits the patch constant function into straight-line fork/join phases;
         // concatenated in order they are that function again.
@@ -45,7 +75,7 @@ public static class HullShaderPhases
                 { Opcode: D3D10Opcode.HsForkPhase or D3D10Opcode.HsJoinPhase })
             {
                 patchConstant ??= [];
-                UnrollInstances(phase, patchConstant);
+                UnrollInstances(phase, patchConstant, LoopsOver(phase));
                 phase = [];
                 // Only the last phase's ret may end the concatenated function.
                 if (patchConstant.Count != 0
@@ -66,7 +96,7 @@ public static class HullShaderPhases
         }
         if (patchConstant != null)
         {
-            UnrollInstances(phase, patchConstant);
+            UnrollInstances(phase, patchConstant, LoopsOver(phase));
         }
 
         CoalesceTempDeclarations(patchConstant);
@@ -86,7 +116,8 @@ public static class HullShaderPhases
     /// Unrolls a phase with an instance count into one body copy per instance, each
     /// with its own vForkInstanceID. HLSL has no instanced phase.
     /// </summary>
-    private static void UnrollInstances(List<Instruction> phase, List<Instruction> into)
+    /// <param name="loops">Written once, as a loop over the instances, instead.</param>
+    private static void UnrollInstances(List<Instruction> phase, List<Instruction> into, bool loops)
     {
         int instances = 1;
         foreach (Instruction instruction in phase)
@@ -114,6 +145,17 @@ public static class HullShaderPhases
             end = body[^1];
             body.RemoveAt(body.Count - 1);
         }
+        if (loops)
+        {
+            into.Add(new D3D10Instruction(D3D10Opcode.Loop, [], false) { InstanceCount = instances });
+            into.AddRange(body);
+            into.Add(new D3D10Instruction(D3D10Opcode.EndLoop, [], false));
+            if (end != null)
+            {
+                into.Add(end);
+            }
+            return;
+        }
         for (int instance = 0; instance < instances; instance++)
         {
             foreach (Instruction instruction in body)
@@ -127,6 +169,29 @@ public static class HullShaderPhases
         {
             into.Add(end);
         }
+    }
+
+    /// <summary>
+    /// An instanced phase whose instance picks the control points it reads is a
+    /// loop over the instances: `o.edges[i] = f(patch[(i + 1) % 3])`, where one
+    /// copy per instance repeats the work under other indices. One that only
+    /// stores at its instance reads as plainly unrolled (`o.edges[1] = factor`).
+    /// </summary>
+    // The registers of the phase's output index ranges.
+    private static IEnumerable<int> OwnRanges(List<Instruction> phase)
+    {
+        return phase.OfType<D3D10Instruction>()
+            .Where(instruction => instruction.Opcode == D3D10Opcode.DclIndexRange
+                && instruction.GetOperandType(0) == OperandType.Output)
+            .SelectMany(range => Enumerable.Range(range.GetParamRegisterNumber(0), range.IndexRangeCount));
+    }
+
+    private static bool IsLoopedOver(List<Instruction> body)
+    {
+        return body.OfType<D3D10Instruction>().Any(instruction =>
+            Enumerable.Range(0, instruction.OperandTokens.OperandCount).Any(operand =>
+                instruction.GetOperandType(operand) == OperandType.InputControlPoint
+                && instruction.OperandTokens.GetOperandIndices(operand) is [{ IsRelative: true }, ..]));
     }
 
     /// <summary>
@@ -153,6 +218,14 @@ public static class HullShaderPhases
             body.RemoveAt(i);
         }
         body.Insert(declarations[0], largest);
+    }
+
+    private static bool InControlPointPhase(ShaderModel shader, Instruction instruction)
+    {
+        Instruction start = shader.Instructions
+            .Take(shader.Instructions.IndexOf(instruction))
+            .LastOrDefault(IsPhaseStart);
+        return start is D3D10Instruction { Opcode: D3D10Opcode.HsControlPointPhase };
     }
 
     private static bool IsPhaseStart(Instruction instruction)

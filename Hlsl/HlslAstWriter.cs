@@ -54,6 +54,8 @@ public partial class HlslAstWriter : HlslWriter
         CounterNaming.Name(AccumulatorFolding.Fold(BreakCopyFolding.Fold(
             StructuredMatrixNaming.Name(WithoutUnreadTables(StatementRerolling.Reroll(WithLiteralTables(text)))))));
 
+    protected override bool LoopsOverInstances => true;
+
     // Literal tables of rerolled loops, by the signature of the function reading them.
     private readonly List<(string Signature, LiteralTable Table)> _literalTables = [];
 
@@ -2650,6 +2652,8 @@ public partial class HlslAstWriter : HlslWriter
             .Where(o => o.Key.RegisterKey.IsOutput)
             .Where(o => !(assignmentStatement.Inputs.TryGetValue(o.Key, out var inputNode)
                 && o.Value == inputNode))
+            // An element a loop over instances stored is its own value after it.
+            .Where(o => !(o.Value is RegisterInputNode own && own.RegisterComponentKey.Equals(o.Key)))
             .ToList();
         Dictionary<RegisterComponentKey, HlslTreeNode[]> outputs =
             GroupComponents(writtenOutputs)
@@ -3233,6 +3237,14 @@ public partial class HlslAstWriter : HlslWriter
             target = $"x{store.Register}[{index}]";
         }
         List<HlslTreeNode> values = [.. store.Values.Select(Reduce)];
+        // An output's value is hoisted and its idioms recovered as an assignment's
+        // are: `float4 t0 = mul(float4(p, 1), viewProj);` read as `t0.xy / t0.w`.
+        if (store.OutputArray != null)
+        {
+            List<HlslTreeNode[]> groups = [[.. values]];
+            WriteSharedSubexpressions(groups);
+            values = [.. groups[0]];
+        }
         string value = !store.IsIntegerElement
             ? _compiler.Compile(values, store.Values.Length)
             : values.All(_compiler.IsFloatValued)
@@ -3437,7 +3449,11 @@ public partial class HlslAstWriter : HlslWriter
 
     private void WriteLoopStatement(LoopStatement loop)
     {
-        if (WritesFlowAttributes || loop.HasLoopAttribute || NeedsLoopAttribute(loop)
+        if (loop.IsOverInstances)
+        {
+            WriteLine("[unroll]");
+        }
+        else if (WritesFlowAttributes || loop.HasLoopAttribute || NeedsLoopAttribute(loop)
             || HasConstantCount(loop)
             || (_branchDepth > 0 && IsCountedByUniform(loop)))
         {
@@ -3870,7 +3886,7 @@ public partial class HlslAstWriter : HlslWriter
         for (; ; depth++)
         {
             string name = depth < 3 ? new string((char)('i' + depth), 1) : $"i{depth}";
-            if ((inputInScope && name == _registers.InputVariableName)
+            if ((inputInScope && name == _registers.InputArrayName)
                 || (outputInScope && name == _registers.OutputVariableName))
             {
                 continue;
@@ -4273,6 +4289,8 @@ public partial class HlslAstWriter : HlslWriter
             .Where(o => !(hasOutputStruct
                 && returnStatement.Inputs.TryGetValue(o.Key, out var inputNode)
                 && o.Value == inputNode))
+            // An element a loop over instances stored is its own value after it.
+            .Where(o => !(o.Value is RegisterInputNode own && own.RegisterComponentKey.Equals(o.Key)))
             .ToList();
         Dictionary<RegisterComponentKey, HlslTreeNode[]> outputs =
             GroupComponents(returnedOutputs)

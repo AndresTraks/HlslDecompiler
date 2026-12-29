@@ -28,26 +28,15 @@ HS_CONST constants(InputPatch<HS_IN, 4> patch)
 {
 	HS_CONST o;
 
-	float4 t0 = mul(float4(patch[0].position, 1), viewProj);
-	float2 t1 = t0.xy / t0.w;
-	float4 t2 = mul(float4(patch[3].position, 1), viewProj);
-	float2 t3 = t2.xy / t2.w;
-	float4 t4 = mul(float4(patch[0].position, 1), viewProj);
-	float2 t5 = t4.xy / t4.w;
-	float4 t6 = mul(float4(patch[1].position, 1), viewProj);
-	float2 t7 = t6.xy / t6.w;
-	float4 t8 = mul(float4(patch[1].position, 1), viewProj);
-	float2 t9 = t8.xy / t8.w;
-	float4 t10 = mul(float4(patch[2].position, 1), viewProj);
-	float2 t11 = t10.xy / t10.w;
-	float4 t12 = mul(float4(patch[2].position, 1), viewProj);
-	float2 t13 = t12.xy / t12.w;
-	float4 t14 = mul(float4(patch[3].position, 1), viewProj);
-	float2 t15 = t14.xy / t14.w;
-	o.edges[0] = clamp(distance(t1 * screen, t3 * screen) / pixelsPerEdge, 1, maxFactor);
-	o.edges[1] = clamp(distance(t5 * screen, t7 * screen) / pixelsPerEdge, 1, maxFactor);
-	o.edges[2] = clamp(distance(t9 * screen, t11 * screen) / pixelsPerEdge, 1, maxFactor);
-	o.edges[3] = clamp(distance(t13 * screen, t15 * screen) / pixelsPerEdge, 1, maxFactor);
+	[unroll]
+	for (int i = 0; i < 4; i++) {
+		float4 t0 = mul(float4(patch[i < 1 ? 0 : i - 1].position, 1), viewProj);
+		float2 t1 = t0.xy / t0.w;
+		uint t2 = (i + 2) % 3 + 1;
+		float4 t3 = mul(float4(patch[t2].position, 1), viewProj);
+		float2 t4 = t3.xy / t3.w;
+		o.edges[i] = clamp(distance(t1 * screen, t4 * screen) / pixelsPerEdge, 1, maxFactor);
+	}
 	o.inside[0] = max(o.edges[1], o.edges[3]);
 	o.inside[1] = max(o.edges[0], o.edges[2]);
 

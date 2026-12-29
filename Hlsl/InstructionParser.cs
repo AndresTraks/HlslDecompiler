@@ -96,9 +96,11 @@ public class InstructionParser
     /// the shared declarations and its own register state (both write o0 with
     /// different meanings).
     /// </summary>
-    public static HullShaderAst ParseHullShader(ShaderModel shader, bool keepBranches = false)
+    /// <param name="loopsOverInstances">An instanced phase is a loop over its instances.</param>
+    public static HullShaderAst ParseHullShader(ShaderModel shader, bool keepBranches = false,
+        bool loopsOverInstances = false)
     {
-        (ShaderModel controlPoint, ShaderModel patchConstant) = HullShaderPhases.Split(shader);
+        (ShaderModel controlPoint, ShaderModel patchConstant) = HullShaderPhases.Split(shader, loopsOverInstances);
         return new HullShaderAst(
             controlPoint == null ? null : new HullPhase(controlPoint, Parse(controlPoint, keepBranches)),
             patchConstant == null ? null : new HullPhase(patchConstant, Parse(patchConstant, keepBranches)));
@@ -692,11 +694,33 @@ public class InstructionParser
                     break;
                 case D3D10Opcode.EndLoop:
                     EndLoop();
+                    // Instanced phases hold no loops of their own: this ends theirs,
+                    // and each element it stored reads as itself, by name.
+                    _instanceCounter = null;
+                    foreach (RegisterComponentKey stored in _instanceStores)
+                    {
+                        SetActiveOutput(stored, new RegisterInputNode(stored));
+                    }
+                    _instanceStores.Clear();
                     break;
                 case D3D10Opcode.Emit:
                 case D3D10Opcode.EmitStream:
                     InsertAppend(instruction.Stream);
                     break;
+                case D3D10Opcode.Loop when instruction.InstanceCount is int instances:
+                    {
+                        // An instanced hull phase's body, once: a loop over its instances.
+                        var loop = new LoopStatement((uint)instances, ActiveOutputs)
+                        {
+                            HasLoopCounter = true,
+                            CountsFromZeroByOne = true,
+                            IsOverInstances = true,
+                        };
+                        SeedLoopHeaderPhis(loop);
+                        InsertStatement(loop);
+                        _instanceCounter = new LoopCounterNode { CountsInstances = true };
+                        break;
+                    }
                 case D3D10Opcode.Loop:
                     {
                         // DXBC loops carry no trip count; they exit through breakc.
@@ -1809,6 +1833,10 @@ public class InstructionParser
         // An unrolled phase's instance (`udiv null, r0.z, vForkInstanceID.x, l(3)`).
         if (instruction.GetOperandType(operandIndex) is OperandType.InputForkInstanceID or OperandType.InputJoinInstanceID)
         {
+            if (_instanceCounter != null)
+            {
+                return ApplyModifier(_instanceCounter, instruction.GetOperandModifier(operandIndex));
+            }
             return ApplyModifier(new ConstantNode(instruction.ForkInstance ?? 0),
                 instruction.GetOperandModifier(operandIndex));
         }
@@ -5137,6 +5165,12 @@ public class InstructionParser
     // The shared aL node, so that the components of c0[aL] group together.
     private LoopCounterNode _loopCounter;
 
+    // vForkInstanceID inside the loop over an instanced hull phase's instances.
+    private LoopCounterNode _instanceCounter;
+
+    // The outputs that loop stores to at a computed index.
+    private readonly List<RegisterComponentKey> _instanceStores = [];
+
     // Seed every component of a structured element before the first load.
     private void SeedResourceComponents(D3D10RegisterKey registerKey)
     {
@@ -5232,7 +5266,7 @@ public class InstructionParser
             || !_registerState.RegisterDeclarations.TryGetValue(
                 new D3D10RegisterKey(OperandType.Output, (int)indices[0].Immediate),
                 out RegisterDeclaration element)
-            || element.PatchConstantSignature != null
+            || (element.PatchConstantSignature != null && _instanceCounter == null)
             || (element.ArrayLength <= 1 && element.ArrayElementIndex == 0))
         {
             return null;
@@ -5269,6 +5303,20 @@ public class InstructionParser
             OutputArray = array,
             IsIntegerElement = array.TypeName.StartsWith("int") || array.TypeName.StartsWith("uint"),
         });
+        // A join phase after the loop reads back what it stored (vpc0 is o0).
+        if (_instanceCounter != null)
+        {
+            for (int offset = 0; offset < Math.Max(array.ArrayLength, 1); offset++)
+            {
+                foreach (RegisterComponentKey key in destinationKeys)
+                {
+                    var elementKey = new RegisterComponentKey(
+                        new D3D10RegisterKey(OperandType.Output, firstKey.Number + offset),
+                        key.ComponentIndex);
+                    _instanceStores.Add(elementKey);
+                }
+            }
+        }
     }
 
     /// <param name="firstInput">The first source operand: 2 past two destinations.</param>
@@ -5342,7 +5390,7 @@ public class InstructionParser
             if (operandType is OperandType.InputForkInstanceID or OperandType.InputJoinInstanceID)
             {
                 // With its modifier: `iadd r0.x, -vJoinInstanceID.x, l(1)` is 1 - id.
-                inputs[i] = ApplyModifier(new ConstantNode(instruction.ForkInstance ?? 0),
+                inputs[i] = ApplyModifier(_instanceCounter ?? (HlslTreeNode)new ConstantNode(instruction.ForkInstance ?? 0),
                     instruction.GetOperandModifier(inputParameterIndex));
                 continue;
             }

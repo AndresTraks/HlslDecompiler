@@ -808,6 +808,16 @@ public sealed class NodeCompiler
             return $"{Compile(bases, promoteToVectorSize)} + {CompileLiteralOperand(components, addends)}";
         }
 
+        // A value added to some lanes of a register read: `v + float3(0, h, 0)`.
+        if (components.Count > 1
+            && components.Any(c => c is AddOperation { IsLaneOfARead: true })
+            && components.FirstOrDefault(c => c is RegisterInputNode) is HlslTreeNode read
+            && components.All(c => c is AddOperation or RegisterInputNode)
+            && FoldedSumOverRead(components, read) is (List<HlslTreeNode> readBases, List<HlslTreeNode> addedValues))
+        {
+            return $"{Compile(readBases, promoteToVectorSize)} + {CompileLiteralOperand(components, addedValues)}";
+        }
+
         // The same for a constant subtracted: `t0 - float3(0, 0, 1)`.
         if (components.Count > 1
             && components.Any(c => c is SubtractOperation)
@@ -2857,6 +2867,38 @@ public sealed class NodeCompiler
         return node is not MultiplyOperation multiply
             ? (integer ? new ConstantNode(1) : new ConstantNode(1f))
             : multiply.Factor1 is ConstantNode ? multiply.Factor1 : multiply.Factor2;
+    }
+
+    // Each lane's part of the register read and the value added to it, a fresh 0
+    // where none is; null unless the reads make one vector.
+    private (List<HlslTreeNode> Bases, List<HlslTreeNode> Added)? FoldedSumOverRead(
+        List<HlslTreeNode> components, HlslTreeNode read)
+    {
+        List<HlslTreeNode> bases = [];
+        List<HlslTreeNode> added = [];
+        foreach (HlslTreeNode component in components)
+        {
+            if (component is not AddOperation sum)
+            {
+                bases.Add(component);
+                added.Add(new ConstantNode(0f));
+            }
+            else if (_nodeGrouper.CanGroupComponents(sum.Addend2, read))
+            {
+                bases.Add(sum.Addend2);
+                added.Add(sum.Addend1);
+            }
+            else if (_nodeGrouper.CanGroupComponents(sum.Addend1, read))
+            {
+                bases.Add(sum.Addend1);
+                added.Add(sum.Addend2);
+            }
+            else
+            {
+                return null;
+            }
+        }
+        return _nodeGrouper.GroupComponents(bases).Count == 1 ? (bases, added) : null;
     }
 
     private static bool HasConstantAddend(AddOperation add)

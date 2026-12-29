@@ -11295,6 +11295,16 @@ public partial class HlslAstWriter : HlslWriter
         {
             order = [.. Enumerable.Range(0, first.Length).OrderBy(i => rows[i])];
         }
+        // A derivative by the lane of the variable it derives: fxc takes it rotated
+        // for a cross, `ddx_fine(t2.yzx)` read back as `.zxy`.
+        else if (first.All(n => n is PartialDerivativeXOperation or PartialDerivativeYOperation
+                && n.GetType() == first[0].GetType())
+            && _derivedVectors.FirstOrDefault(vector => first.All(n => vector.Contains(n.Inputs[0])))
+                is TempVariableNode[] derived
+            && first.Select(n => n.Inputs[0]).Distinct(ReferenceEqualityComparer.Instance).Count() == first.Length)
+        {
+            order = [.. Enumerable.Range(0, first.Length).OrderBy(i => Array.IndexOf(derived, first[i].Inputs[0]))];
+        }
         else if (normalized.All(c => c != null) && normalized.Distinct().Count() == first.Length)
         {
             order = [.. Enumerable.Range(0, first.Length).OrderBy(i => normalized[i])];
@@ -11868,6 +11878,27 @@ public partial class HlslAstWriter : HlslWriter
                 continue;
             }
 
+            // A value added to one lane of an input read, the vector derived as a
+            // whole: named as that vector, not the one lane.
+            if (DerivedVector(candidate, reachable) is (HlslTreeNode[] lanes, List<HlslTreeNode> derivatives))
+            {
+                ((AddOperation)candidate).IsLaneOfARead = true;
+                TempVariableNode[] laneVariables = CreateTempVariables(lanes);
+                _derivedVectors.Add(laneVariables);
+                foreach (HlslTreeNode derivative in derivatives)
+                {
+                    HlslTreeNode operand = derivative.Inputs[0];
+                    int at = Array.FindIndex(lanes, node => ReferenceEquals(node, operand)
+                        || node is RegisterInputNode read && operand is RegisterInputNode other
+                            && read.RegisterComponentKey.Equals(other.RegisterComponentKey));
+                    operand.Outputs.Remove(derivative);
+                    derivative.Inputs[0] = laneVariables[at];
+                    laneVariables[at].Outputs.Add(derivative);
+                }
+                assignments.Add([.. lanes.Select((node, i) => (HlslTreeNode)new TempAssignmentNode(laneVariables[i], node))]);
+                continue;
+            }
+
             List<HlslTreeNode> group = [candidate];
             foreach (HlslTreeNode other in candidates)
             {
@@ -11991,6 +12022,67 @@ public partial class HlslAstWriter : HlslWriter
             }
         }
         return assignments;
+    }
+
+    // The vectors named for their derivatives, each its lane variables in order.
+    private readonly List<TempVariableNode[]> _derivedVectors = [];
+
+    /// <summary>
+    /// The vector a sum is one lane of, where only derivatives read it and their
+    /// instructions' other lanes derive reads of the input register its other
+    /// addend is a lane of: fxc's `add r0.yzw, r0.xxyz, v1.yyzx` over zeros in r0.yz
+    /// before `deriv_rtx_fine r1.xyz, r0.yzwy` is `ddx_fine(p)` of `p = v1 +
+    /// float3(0, h, 0)`, its lanes in the register's order. With the derivative
+    /// lanes reading them.
+    /// </summary>
+    private static (HlslTreeNode[] Lanes, List<HlslTreeNode> Derivatives)? DerivedVector(
+        HlslTreeNode candidate, HashSet<HlslTreeNode> reachable)
+    {
+        static bool IsDerivative(HlslTreeNode node) => node is PartialDerivativeXOperation or PartialDerivativeYOperation;
+        if (candidate is not AddOperation sum || sum.Outputs.Count == 0 || !sum.Outputs.All(IsDerivative))
+        {
+            return null;
+        }
+        List<HlslTreeNode> derivatives = [];
+        var reads = new Dictionary<RegisterComponentKey, HlslTreeNode>();
+        HashSet<RegisterComponentKey> firstKeys = null;
+        foreach (HlslTreeNode reader in sum.Outputs.Distinct(ReferenceEqualityComparer.Instance).Cast<HlslTreeNode>())
+        {
+            List<HlslTreeNode> mates = [.. reachable.Where(node => node.GetType() == reader.GetType()
+                && (ReferenceEquals(node, reader) || HlslTreeNode.IsSameInstruction(node, reader)))];
+            HashSet<RegisterComponentKey> keys = [];
+            foreach (HlslTreeNode mate in mates)
+            {
+                if (ReferenceEquals(mate.Inputs[0], sum))
+                {
+                    continue;
+                }
+                if (mate.Inputs[0] is not RegisterInputNode read || read is IndexedResourceNode)
+                {
+                    return null;
+                }
+                keys.Add(read.RegisterComponentKey);
+                reads.TryAdd(read.RegisterComponentKey, read);
+            }
+            firstKeys ??= keys;
+            if (keys.Count == 0 || !keys.SetEquals(firstKeys))
+            {
+                return null;
+            }
+            derivatives.AddRange(mates);
+        }
+        RegisterKey register = firstKeys.First().RegisterKey;
+        if (firstKeys.Any(key => !key.RegisterKey.Equals(register))
+            || new[] { sum.Addend1, sum.Addend2 }.Where(addend => addend is RegisterInputNode read
+                && read.RegisterComponentKey.RegisterKey.Equals(register)
+                && !firstKeys.Contains(read.RegisterComponentKey)).ToList() is not [RegisterInputNode based]
+            || firstKeys.Count + 1 > 4)
+        {
+            return null;
+        }
+        HlslTreeNode[] lanes = [.. reads.Values.Append(sum).OrderBy(lane => lane is RegisterInputNode read
+            ? read.RegisterComponentKey.ComponentIndex : based.RegisterComponentKey.ComponentIndex)];
+        return (lanes, derivatives);
     }
 
     private int? ForkInstanceOf(HlslTreeNode[] nodes)

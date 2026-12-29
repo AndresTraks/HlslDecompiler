@@ -625,7 +625,11 @@ public class NodeGrouper
         };
         if (added == null)
         {
-            return false;
+            // A value added to one lane of a register read, fxc's `add r0.yzw,
+            // r0.xxyz, v1.yyzx` with zeros in r0.yz, where the writer named it
+            // with the read's other lanes as one vector: `v1 + float3(0, h, 0)`.
+            return node1 is AddOperation { IsLaneOfARead: true } sum && node2 is RegisterInputNode
+                && (CanGroupComponents(sum.Addend2, node2) || CanGroupComponents(sum.Addend1, node2));
         }
         // Only a plain read (`add r, c, v`); for an expression the zero costs an
         // instruction, unless the instruction that wrote both lanes added it

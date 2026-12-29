@@ -45,31 +45,56 @@ public static class StatementRerolling
                 break;
             }
             List<string> body = lines.GetRange(i + 1, end - i - 1);
-            // A blank line parts a body (`GS_OUT o;`, then the work): each part
-            // is rerolled alone.
-            List<string> rerolled = [];
-            int start = 0;
-            for (int b = 0; b <= body.Count; b++)
+            HashSet<string> taken = [.. names];
+            List<string> rerolled = RerollBody(body, taken);
+            // Rounds fxc wrote apart are taken as one round reads where that
+            // rerolls more.
+            List<string> alike = RoundsWrittenAlike.Write(body);
+            if (!alike.SequenceEqual(body))
             {
-                if (b < body.Count && body[b].Trim().Length != 0)
+                HashSet<string> alikeTaken = [.. names];
+                List<string> alikeRerolled = RerollBody(alike, alikeTaken);
+                if (Loops(alikeRerolled) > Loops(rerolled))
                 {
-                    continue;
+                    (rerolled, taken) = (alikeRerolled, alikeTaken);
                 }
-                if (b > start)
-                {
-                    rerolled.AddRange(RerollBlock(body.GetRange(start, b - start), names));
-                }
-                if (b < body.Count)
-                {
-                    rerolled.Add(body[b]);
-                }
-                start = b + 1;
             }
+            names.UnionWith(taken);
             lines.RemoveRange(i + 1, end - i - 1);
             lines.InsertRange(i + 1, rerolled);
             i += rerolled.Count;
         }
         return string.Join("\r\n", lines);
+    }
+
+    // Loops written, rerolled or not.
+    private static int Loops(List<string> lines) =>
+        lines.Count(line => line.TrimStart('\t').StartsWith("for (", System.StringComparison.Ordinal));
+
+    // A body rerolled, each part a blank line parts alone.
+    private static List<string> RerollBody(List<string> body, HashSet<string> names)
+    {
+        // A blank line parts a body (`GS_OUT o;`, then the work): each part
+        // is rerolled alone.
+        List<string> rerolled = [];
+        int start = 0;
+        for (int b = 0; b <= body.Count; b++)
+        {
+            if (b < body.Count && body[b].Trim().Length != 0)
+            {
+                continue;
+            }
+            if (b > start)
+            {
+                rerolled.AddRange(RerollBlock(body.GetRange(start, b - start), names));
+            }
+            if (b < body.Count)
+            {
+                rerolled.Add(body[b]);
+            }
+            start = b + 1;
+        }
+        return rerolled;
     }
 
     // The statements of one block, each its lines (a braced one with its body),

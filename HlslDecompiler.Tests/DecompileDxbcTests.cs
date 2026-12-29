@@ -924,6 +924,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "normal_from_derivatives_of_a_raised_position")]
     [TestCase("vs_5_0", "dual_quaternions_blended_from_two_bones")]
     [TestCase("cs_5_0", "tiled_product_summed_over_a_shared_row")]
+    [TestCase("cs_5_0", "prefix_sum_doubling_its_reach")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

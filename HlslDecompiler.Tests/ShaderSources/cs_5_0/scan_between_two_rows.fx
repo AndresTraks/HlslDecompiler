@@ -17,10 +17,10 @@ void main(CS_IN i)
 	GroupMemoryBarrierWithGroupSync();
 	uint t1 = 0;
 	[loop]
-	for (uint t2 = 1; t2 < 128; t2 *= 2) {
+	for (uint j = 1; j < 128; j *= 2) {
 		uint t3 = g0[t1][i.sv_groupindex];
-		if (i.sv_groupindex >= t2) {
-			uint t4 = g0[t1][i.sv_groupindex - t2];
+		if (i.sv_groupindex >= j) {
+			uint t4 = g0[t1][i.sv_groupindex - j];
 			t3 += t4;
 		}
 		t1 = 1 - t1;

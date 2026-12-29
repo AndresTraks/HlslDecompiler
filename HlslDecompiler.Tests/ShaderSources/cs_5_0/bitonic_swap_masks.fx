@@ -21,10 +21,10 @@ void main(CS_IN i)
 	GroupMemoryBarrierWithGroupSync();
 	bool t0 = (i.sv_dispatchthreadid.x & levelMask) == 0;
 	[loop]
-	for (uint t1 = level >> 1; t1 > 0; t1 >>= 1) {
+	for (uint j = level >> 1; j > 0; j >>= 1) {
 		uint2 t2 = g0[i.sv_groupindex];
-		uint2 t3 = g0[t1 ^ i.sv_groupindex];
-		bool t4 = (t0 == (i.sv_groupindex < (t1 ^ i.sv_groupindex))) == (t3.x < t2.x);
+		uint2 t3 = g0[j ^ i.sv_groupindex];
+		bool t4 = (t0 == (i.sv_groupindex < (j ^ i.sv_groupindex))) == (t3.x < t2.x);
 		GroupMemoryBarrierWithGroupSync();
 		g0[i.sv_groupindex] = t4 ? t3 : t2;
 		GroupMemoryBarrierWithGroupSync();

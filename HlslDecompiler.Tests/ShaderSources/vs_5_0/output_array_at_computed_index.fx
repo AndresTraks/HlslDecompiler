@@ -6,8 +6,8 @@ cbuffer Weights : register(b0)
 
 void main(float4 position : POSITION, out float4 sv_position : SV_Position, out float2 weight[4] : WEIGHT)
 {
-	for (uint t0 = 0; t0 < count; t0++) {
-		weight[t0] = weights[t0].xy;
+	for (uint i = 0; i < count; i++) {
+		weight[i] = weights[i].xy;
 	}
 	sv_position = position;
 }

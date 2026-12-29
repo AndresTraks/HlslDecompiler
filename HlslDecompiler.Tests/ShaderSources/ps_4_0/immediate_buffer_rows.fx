@@ -21,8 +21,8 @@ static const float4 icb1[3] =
 float4 main(float2 texcoord : TEXCOORD) : SV_Target
 {
 	float3 t0 = 0;
-	for (uint t1 = 0; t1 < count; t1++) {
-		t0 += icb0[t1].xyz * scale + icb1[t1].xyz;
+	for (uint i = 0; i < count; i++) {
+		t0 += icb0[i].xyz * scale + icb1[i].xyz;
 	}
 	return float4(t0 * texcoord.x, 0);
 }

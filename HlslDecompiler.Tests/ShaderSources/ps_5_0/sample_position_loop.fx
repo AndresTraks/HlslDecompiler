@@ -16,8 +16,8 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	float4 t0 = 0;
-	for (uint t1 = 0; t1 < count; t1++) {
-		t0 += EvaluateAttributeAtSample(i.color, t1) * (ms.GetSamplePosition(t1).x * ms.GetSamplePosition(t1).y + 1);
+	for (uint j = 0; j < count; j++) {
+		t0 += EvaluateAttributeAtSample(i.color, j) * (ms.GetSamplePosition(j).x * ms.GetSamplePosition(j).y + 1);
 	}
 	return float4(EvaluateAttributeCentroid(i.texcoord), EvaluateAttributeSnapped(i.texcoord, snap)) + t0 / (float)count;
 }

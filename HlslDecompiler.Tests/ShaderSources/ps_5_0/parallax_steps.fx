@@ -21,7 +21,7 @@ float4 main(PS_IN i) : SV_Target
 	float2 t1 = i.texcoord;
 	float2 t2 = 1;
 	float t3 = 1;
-	for (uint t4 = 0; t4 < stepCount; t4++) {
+	for (uint j = 0; j < stepCount; j++) {
 		float t5 = heightMap.SampleLevel(samp, t1, 0).x;
 		if (t5 >= t3) {
 			t1 = t1;

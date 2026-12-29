@@ -44,10 +44,10 @@ float4 main(PS_IN i) : SV_Target
 	float3 t2 = 2 * t1 - 1;
 	uint t3 = (uint)i.sv_position.x & 3;
 	float t4 = 0;
-	for (uint t5 = 0; t5 < sampleCount; t5++) {
-		float t6 = depthMap.SampleLevel(pointSampler, float2(icb0[t3].x * icb1[t5 & 7].x - icb0[t3].y * icb1[t5 & 7].y, dot(icb1[t5 & 7].yx, icb0[t3].xy)) * radius * inverseSize + i.texcoord, 0);
+	for (uint j = 0; j < sampleCount; j++) {
+		float t6 = depthMap.SampleLevel(pointSampler, float2(icb0[t3].x * icb1[j & 7].x - icb0[t3].y * icb1[j & 7].y, dot(icb1[j & 7].yx, icb0[t3].xy)) * radius * inverseSize + i.texcoord, 0);
 		float t7 = t0 - t6;
-		t4 += bias < t7 && t7 < radius ? saturate(dot(t2, icb1[t5 & 7].xyz)) : 0;
+		t4 += bias < t7 && t7 < radius ? saturate(dot(t2, icb1[j & 7].xyz)) : 0;
 	}
 	return 1 - t4 / (float)sampleCount;
 }

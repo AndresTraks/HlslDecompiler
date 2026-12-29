@@ -21,8 +21,8 @@ void main(CS_IN i)
 	GroupMemoryBarrierWithGroupSync();
 	bool t0 = (i.sv_dispatchthreadid.x & levelMask) != 0;
 	[loop]
-	for (uint t1 = level >> 1; t1 > 0; t1 >>= 1) {
-		uint t2 = t0 == (g0[t1 | i.sv_groupindex] >= g0[i.sv_groupindex & ~t1]) ? g0[t1 ^ i.sv_groupindex] : g0[i.sv_groupindex];
+	for (uint j = level >> 1; j > 0; j >>= 1) {
+		uint t2 = t0 == (g0[j | i.sv_groupindex] >= g0[i.sv_groupindex & ~j]) ? g0[j ^ i.sv_groupindex] : g0[i.sv_groupindex];
 		GroupMemoryBarrierWithGroupSync();
 		g0[i.sv_groupindex] = t2;
 		GroupMemoryBarrierWithGroupSync();

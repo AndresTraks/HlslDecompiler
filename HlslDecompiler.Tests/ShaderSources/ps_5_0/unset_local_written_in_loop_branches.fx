@@ -7,14 +7,14 @@ float main() : SV_Target
 {
 	float t0 = 0;
 	[loop]
-	for (uint t1 = 0; t1 < 4; t1++) {
+	for (uint i = 0; i < 4; i++) {
 		float t2;
-		bool t3 = t1 == c;
+		bool t3 = i == c;
 		if (t3) {
 			u[1] = 1;
 			t2 = 15;
 		}
-		if (t1 == d) {
+		if (i == d) {
 			u[2] = 1;
 			t2 = 30;
 			t3 = true;

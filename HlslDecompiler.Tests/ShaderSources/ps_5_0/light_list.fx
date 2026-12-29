@@ -22,12 +22,12 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 	float3 t3 = posTex.Sample(pt, texcoord).xyz;
 	float3 t4 = 0;
 	[loop]
-	for (uint t5 = 0; t5 < count; t5++) {
-		float3 t6 = lights[t5].pos - t3;
+	for (uint i = 0; i < count; i++) {
+		float3 t6 = lights[i].pos - t3;
 		float t7 = length(t6);
 		float t8 = saturate(dot(t2, t6 / t7));
-		float t9 = saturate(1 - t7 / lights[t5].radius);
-		t4 += t8 * lights[t5].colour * t9;
+		float t9 = saturate(1 - t7 / lights[i].radius);
+		t4 += t8 * lights[i].colour * t9;
 	}
 	return float4(t0 * t4, 1);
 }

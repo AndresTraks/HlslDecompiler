@@ -11,8 +11,8 @@ RWStructuredBuffer<double> o : register(u0);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	double t0 = 0;
-	for (uint t1 = 0; t1 < n; t1++) {
-		t0 = t0 * scale + a[t1];
+	for (uint i = 0; i < n; i++) {
+		t0 = t0 * scale + a[i];
 	}
 	o[sv_dispatchthreadid.x] = t0;
 }

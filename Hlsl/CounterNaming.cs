@@ -3,7 +3,8 @@
 namespace HlslDecompiler.Hlsl;
 
 /// <summary>
-/// A loop counted in a temp register declares the register's name in its header,
+/// A loop counted in a temp register declares the register's name in its header
+/// (an int's or a uint's),
 /// <code>
 /// for (int t0 = 0; t0 &lt; 3; t0++) {
 ///     stream.Append(i[t0]);
@@ -16,7 +17,7 @@ namespace HlslDecompiler.Hlsl;
 /// </summary>
 public static class CounterNaming
 {
-    private static readonly Regex Header = new(@"for \(int (t\d+) = ", RegexOptions.Compiled);
+    private static readonly Regex Header = new(@"for \((?:int|uint) (t\d+) = ", RegexOptions.Compiled);
 
     public static string Name(string text)
     {

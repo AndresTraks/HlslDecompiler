@@ -11,8 +11,8 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	float2 t0 = (float2)sv_dispatchthreadid.xy;
 	float t1 = 0;
-	for (uint t2 = 0; t2 < count; t2++) {
-		float3 t3 = points[t2];
+	for (uint i = 0; i < count; i++) {
+		float3 t3 = points[i];
 		t1 += length(float3(t3.xy - t0, t3.z));
 	}
 	output[sv_dispatchthreadid.x] = t1;

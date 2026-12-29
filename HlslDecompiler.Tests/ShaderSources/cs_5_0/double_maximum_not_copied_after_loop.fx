@@ -13,8 +13,8 @@ void main()
 	double t0 = 0;
 	double t1 = 0;
 	double t2 = -1.#INF;
-	for (uint t3 = 0; t3 < count; t3++) {
-		double t4 = (double)vals[t3];
+	for (uint i = 0; i < count; i++) {
+		double t4 = (double)vals[i];
 		double t5 = t4 - t1 + t0;
 		t1 = t5 - t0 - (t4 - t1);
 		t0 = t5;

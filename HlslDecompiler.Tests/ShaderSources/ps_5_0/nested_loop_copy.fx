@@ -8,12 +8,12 @@ float4 main(PS_IN i) : SV_Target
 {
 	uint2 t0 = uint2(i.idx & 3, (i.idx >> 2) & 3);
 	float4 t1 = 0;
-	for (uint t2 = 0; t2 < t0.x; t2++) {
-		for (uint t3 = 0; t3 < t0.y; t3++) {
-			if (t2 == t3) {
+	for (uint j = 0; j < t0.x; j++) {
+		for (uint k = 0; k < t0.y; k++) {
+			if (j == k) {
 				break;
 			}
-			t1 += i.texcoord * (float)(t2 + t3);
+			t1 += i.texcoord * (float)(j + k);
 		}
 		t1.w++;
 	}

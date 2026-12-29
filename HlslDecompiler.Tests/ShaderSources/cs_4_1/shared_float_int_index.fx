@@ -19,8 +19,8 @@ void main(CS_IN i)
 	uint t0 = (i.sv_groupindex >> 2) ^ (i.sv_groupindex * seed);
 	float t1 = 0;
 	[loop]
-	for (uint t2 = 0; t2 < 4; t2++) {
-		t1 += g0[(t0 + t2) & 63];
+	for (uint j = 0; j < 4; j++) {
+		t1 += g0[(t0 + j) & 63];
 	}
 	output[i.sv_dispatchthreadid.x] = 0.25 * t1;
 }

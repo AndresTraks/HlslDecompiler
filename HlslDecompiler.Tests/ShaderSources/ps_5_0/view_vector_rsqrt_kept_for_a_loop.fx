@@ -19,8 +19,8 @@ float4 main(PS_IN i) : SV_Target
 	float t3 = rsqrt(dot(t2, t2));
 	float3 t4 = t2 * t3;
 	float t5 = saturate(dot(t1, t4));
-	for (uint t6 = 0; t6 < count; t6++) {
-		float3 t7 = lp[t6] - i.position;
+	for (uint j = 0; j < count; j++) {
+		float3 t7 = lp[j] - i.position;
 		float t8 = length(t7);
 		float3 t9 = t4 + t7 / t8;
 		float3 t10 = normalize(t9);

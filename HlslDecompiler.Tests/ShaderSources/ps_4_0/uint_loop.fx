@@ -3,8 +3,8 @@ uint n;
 float4 main(float4 texcoord : TEXCOORD) : SV_Target
 {
 	float4 t0 = 0;
-	for (uint t1 = 0; t1 < n; t1++) {
-		t0 += texcoord * (float)(t1 * 4);
+	for (uint i = 0; i < n; i++) {
+		t0 += texcoord * (float)(i * 4);
 	}
 	return t0;
 }

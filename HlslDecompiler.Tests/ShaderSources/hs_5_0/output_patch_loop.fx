@@ -23,8 +23,8 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch, OutputPatch<HS_OUT, 3> opatch)
 	HS_CONST o;
 
 	float t0 = 0;
-	for (uint t1 = 0; t1 < count; t1++) {
-		t0 += opatch[t1].weight * opatch[t1].position.y;
+	for (uint i = 0; i < count; i++) {
+		t0 += opatch[i].weight * opatch[i].position.y;
 	}
 	float t2 = max(t0 * lod, 1);
 	o.edges[0] = t2;

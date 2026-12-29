@@ -28,8 +28,8 @@ void main(point GS_IN i[1], inout PointStream<GS_OUT> stream)
 		stream.Append(o);
 	}
 	if (i[0].texcoord > 10) {
-		for (uint t1 = 0; t1 < 7 && t1 < spawn; t1++) {
-			o.position = float4(i[0].position.x + (float)t1, i[0].position.yzw);
+		for (uint j = 0; j < 7 && j < spawn; j++) {
+			o.position = float4(i[0].position.x + (float)j, i[0].position.yzw);
 			o.texcoord = 5;
 			stream.Append(o);
 		}

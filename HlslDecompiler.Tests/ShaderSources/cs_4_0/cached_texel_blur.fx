@@ -23,9 +23,9 @@ void main(CS_IN i)
 	GroupMemoryBarrierWithGroupSync();
 	float4 t1 = 0;
 	[loop]
-	for (uint t2 = 0; t2 < 4; t2++) {
-		float4 t3 = g0[min(t2 + i.sv_groupindex, 63)];
-		t1 += t3 * weights[t2];
+	for (uint j = 0; j < 4; j++) {
+		float4 t3 = g0[min(j + i.sv_groupindex, 63)];
+		t1 += t3 * weights[j];
 	}
 	output[t0] = t1 / (float)width;
 }

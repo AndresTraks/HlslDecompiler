@@ -14,13 +14,13 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	uint t0 = inp[sv_dispatchthreadid.x];
 	uint t1 = -1;
 	[loop]
-	for (uint t2 = 0; t2 < 32; t2++) {
-		uint t3 = t2 * 4;
-		uint t4 = (t0 >> t2) & 15;
+	for (uint i = 0; i < 32; i++) {
+		uint t3 = i * 4;
+		uint t4 = (t0 >> i) & 15;
 		[loop]
-		for (uint t5 = 0; t5 < 4; t5++) {
-			if (t4 == t5 + target) {
-				t1 = t3 + t5;
+		for (uint j = 0; j < 4; j++) {
+			if (t4 == j + target) {
+				t1 = t3 + j;
 				break;
 			}
 		}

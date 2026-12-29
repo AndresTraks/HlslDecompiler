@@ -13,7 +13,7 @@ float4 main(PS_IN i) : SV_Target
 	} else {
 		t1 = t0 == 1 ? i.texcoord.yzwx : -i.texcoord;
 	}
-	for (uint t2 = 0; t2 < t0; t2++) {
+	for (uint j = 0; j < t0; j++) {
 		t1 += 1;
 	}
 	return t1;

@@ -18,7 +18,7 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	float3 t0 = i.position;
-	for (uint t1 = 0; t1 < maxSteps; t1++) {
+	for (uint j = 0; j < maxSteps; j++) {
 		t0 += i.normal * stepSize;
 		float t2 = mul(float4(t0, 1), proj).w;
 		float2 t3 = mul(float4(t0, 1), (float4x2)proj) / t2;

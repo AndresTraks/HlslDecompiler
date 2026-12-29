@@ -49,8 +49,8 @@ void main(CS_IN i)
 	uint t4 = g1;
 	float3 t5 = 0;
 	uint t6 = min(t4, 32);
-	for (uint t7 = 0; t7 < t6; t7++) {
-		uint t8 = g0[t7];
+	for (uint j = 0; j < t6; j++) {
+		uint t8 = g0[j];
 		float t9 = saturate(1 - distance(lights[t8].position, t0) / lights[t8].radius);
 		float t10 = t9 * t9;
 		t5 += lights[t8].colour * lights[t8].intensity * t10;

@@ -12,8 +12,8 @@ struct PS_IN
 float4 main(PS_IN i) : SV_Target
 {
 	float4 t0 = 0;
-	for (uint t1 = 0; t1 < layerCount; t1++) {
-		float4 t2 = layers.SampleLevel(s, float3(i.texcoord.xy, (float)t1), 0);
+	for (uint j = 0; j < layerCount; j++) {
+		float4 t2 = layers.SampleLevel(s, float3(i.texcoord.xy, (float)j), 0);
 		if (t2.w == 0) {
 			continue;
 		}

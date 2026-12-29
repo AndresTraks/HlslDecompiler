@@ -11,8 +11,8 @@ RWStructuredBuffer<float4> output : register(u0);
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
 	float4 t0 = 0;
-	for (uint t1 = 0; t1 < count; t1++) {
-		t0 += input[t1] * k;
+	for (uint i = 0; i < count; i++) {
+		t0 += input[i] * k;
 	}
 	output[sv_dispatchthreadid.x] = t0 / (float)max(count, 1);
 }

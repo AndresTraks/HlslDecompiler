@@ -15,13 +15,13 @@ void main(CS_IN i)
 	g0[i.sv_groupindex] = keys[t0];
 	GroupMemoryBarrierWithGroupSync();
 	[loop]
-	for (uint t1 = 2; t1 <= 128; t1 *= 2) {
+	for (uint j = 2; j <= 128; j *= 2) {
 		[loop]
-		for (uint t2 = t1 >> 1; t2 > 0; t2 >>= 1) {
-			uint t3 = t2 ^ i.sv_groupindex;
+		for (uint k = j >> 1; k > 0; k >>= 1) {
+			uint t3 = k ^ i.sv_groupindex;
 			uint t4 = g0[i.sv_groupindex];
 			uint t5 = g0[t3];
-			bool t6 = (t1 & i.sv_groupindex) == 0;
+			bool t6 = (j & i.sv_groupindex) == 0;
 			GroupMemoryBarrierWithGroupSync();
 			if (i.sv_groupindex < t3 && t6 == (t5 < t4)) {
 				g0[i.sv_groupindex] = t5;

@@ -18,10 +18,10 @@ void main(point GS_IN i[1], inout TriangleStream<GS_OUT> stream)
 	GS_OUT o;
 
 	[loop]
-	for (uint t0 = 0; t0 < 4; t0++) {
-		o.sv_position = float4(0.100000001 * (float2)uint2(t0 & 1, t0 >> 1) + i[0].sv_position.xy, i[0].sv_position.zw);
-		o.f = i[0].f | (t0 << 8);
-		o.w = asfloat(i[0].f) * (float)t0;
+	for (uint j = 0; j < 4; j++) {
+		o.sv_position = float4(0.100000001 * (float2)uint2(j & 1, j >> 1) + i[0].sv_position.xy, i[0].sv_position.zw);
+		o.f = i[0].f | (j << 8);
+		o.w = asfloat(i[0].f) * (float)j;
 		stream.Append(o);
 	}
 }

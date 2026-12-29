@@ -10,8 +10,8 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	} else {
 		t0.x = 0;
 		[loop]
-		for (uint t1 = 0; t1 < 16; t1++) {
-			uint4 t2 = i[t1 + sv_groupindex + 64];
+		for (uint j = 0; j < 16; j++) {
+			uint4 t2 = i[j + sv_groupindex + 64];
 			t0.x += dot(t2, t2);
 		}
 		t0.y = 6;

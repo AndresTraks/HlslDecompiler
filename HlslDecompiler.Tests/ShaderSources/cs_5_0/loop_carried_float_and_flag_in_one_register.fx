@@ -39,15 +39,15 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 	float2 t11 = float2(22.5, 0);
 	float2 t12 = float2(22.5, 0);
 	[loop]
-	for (uint t13 = 0; t13 < 7; t13++) {
-		float t14 = Luma.SampleLevel(S, float2(t9.x * Step.x, icb[t13].x * Step.y + t9.y * Step.y), 0);
+	for (uint i = 0; i < 7; i++) {
+		float t14 = Luma.SampleLevel(S, float2(t9.x * Step.x, icb[i].x * Step.y + t9.y * Step.y), 0);
 		float t15 = -0.5 * t10 + t14;
-		bool t16 = abs(t15) >= t7 && icb[t13].x < t12.x;
-		float t17 = Luma.SampleLevel(S, float2(t9.x * Step.x, t9.y * Step.y - icb[t13].x * Step.y), 0);
+		bool t16 = abs(t15) >= t7 && icb[i].x < t12.x;
+		float t17 = Luma.SampleLevel(S, float2(t9.x * Step.x, t9.y * Step.y - icb[i].x * Step.y), 0);
 		float t18 = -0.5 * t10 + t17;
-		bool t19 = abs(t18) >= t7 && icb[t13].x < t11.x;
-		t11 = t19 ? float2(icb[t13].x, asfloat(t6 == (float)sign(t18) ? -1 : 0)) : t11;
-		t12 = t16 ? float2(icb[t13].x, asfloat(t6 == (float)sign(t15) ? -1 : 0)) : t12;
+		bool t19 = abs(t18) >= t7 && icb[i].x < t11.x;
+		t11 = t19 ? float2(icb[i].x, asfloat(t6 == (float)sign(t18) ? -1 : 0)) : t11;
+		t12 = t16 ? float2(icb[i].x, asfloat(t6 == (float)sign(t15) ? -1 : 0)) : t12;
 	}
 	float t20 = max(t8, asfloat(asint(0.5 - min(t11.x, t12.x) / (t11.x + t12.x)) & asint(t11.x < t12.x ? t11.y : t12.y)));
 	if (t20 > 0.00999999978) {

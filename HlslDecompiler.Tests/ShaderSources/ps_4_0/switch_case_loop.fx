@@ -3,10 +3,10 @@ uint4 k;
 float4 main(float4 texcoord : TEXCOORD) : SV_Target
 {
 	float4 t0 = 0;
-	for (uint t1 = 0; t1 < k.x; t1++) {
+	for (uint i = 0; i < k.x; i++) {
 		float4 t2;
 		uint t3;
-		switch (t1 & 1) {
+		switch (i & 1) {
 			case 0:
 				t2 = t0 + texcoord;
 				break;

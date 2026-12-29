@@ -901,9 +901,11 @@ public partial class HlslAstWriter : HlslWriter
     private bool IsUnsignedBitwiseText(HlslTreeNode node)
     {
         // Or arithmetic, which a uint operand makes uint as well: `i.blendindices * 2`.
-        // Or a uint input's lane picked by index: `i.joints[j]`.
+        // Or a uint input's lane picked by index: `i.joints[j]`. Or a bit field
+        // inserted, written as shifts and ors: `(i.blendindices << 1) | 1`.
         return node is BitwiseAndOperation or BitwiseOrOperation or BitwiseXorOperation
                 or ShiftLeftOperation or AddOperation or MultiplyOperation or VectorComponentNode
+                or BitFieldInsertOperation
             && _compiler.IsUnsignedText(node) && !ValueTypes.IsReadSigned(node);
     }
 

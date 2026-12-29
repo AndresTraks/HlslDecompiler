@@ -24,18 +24,13 @@ HS_CONST constants(InputPatch<HS_IN, 3> patch)
 {
 	HS_CONST o;
 
-	float t0 = distance(patch[1].position, patch[2].position);
-	float t1 = distance(patch[2].position, patch[0].position);
-	float t2 = distance(patch[0].position, patch[1].position);
-	float t3 = t0 * scale;
-	float t4 = t1 * scale;
-	float t5 = t2 * scale;
-	o.edges[0] = t3;
-	o.edges[1] = t4;
-	o.edges[2] = t5;
+	[unroll]
+	for (int i = 0; i < 3; i++) {
+		o.edges[i] = distance(patch[(i + 1) % 3].position, patch[(i + 2) % 3].position) * scale;
+	}
 	o.b210 = 0.333333343 * (2 * patch[0].position + patch[1].position);
 	o.b120 = 0.333333343 * (2 * patch[1].position + patch[0].position);
-	o.inside = 0.333333343 * (t3 + t4 + t5);
+	o.inside = 0.333333343 * (o.edges[0] + o.edges[1] + o.edges[2]);
 
 	return o;
 }

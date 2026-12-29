@@ -27,12 +27,10 @@ public static class HullShaderPhases
             }
         }
         IList<Instruction> declarations = [.. shader.Instructions.Take(phaseStart)];
-        // Output registers by the phases declaring them: a range two phases pack
-        // into (tess factors at .x, an array at .yzw) is no array of one name.
+        // Output lanes by the phases declaring them, as register * 4 + lane: a range
+        // two phases pack the same lanes of (o0.yzw in two ranges) is no array of
+        // one name. Others packed beside the factors in .yzw are fields of their own.
         List<HashSet<int>> phaseOutputs = [];
-        // Tess factors, the one range a struct always declares as an array
-        // (`edges[3]`); fxc ranges fields of their own too (POSITION7, POSITION8).
-        HashSet<int> tessFactors = [];
         foreach (Instruction instruction in shader.Instructions.Skip(phaseStart))
         {
             if (IsPhaseStart(instruction))
@@ -45,17 +43,17 @@ public static class HullShaderPhases
                     or D3D10Opcode.DclOutputSgv } output
                 && output.GetOperandType(0) == OperandType.Output)
             {
-                phaseOutputs[^1].Add(output.GetParamRegisterNumber(0));
-                if (output.Opcode == D3D10Opcode.DclOutputSiv)
-                {
-                    tessFactors.Add(output.GetParamRegisterNumber(0));
-                }
+                int register = output.GetParamRegisterNumber(0);
+                int mask = output.GetWriteMask(0);
+                phaseOutputs[^1].UnionWith(Enumerable.Range(0, 4)
+                    .Where(lane => (mask & (1 << lane)) != 0)
+                    .Select(lane => register * 4 + lane));
             }
         }
         bool LoopsOver(List<Instruction> phase) => loopsOverInstances && IsLoopedOver(phase)
             && OwnRanges(phase).Any()
-            && OwnRanges(phase).All(register => tessFactors.Contains(register)
-                && phaseOutputs.Count(outputs => outputs.Contains(register)) == 1);
+            && OwnRanges(phase).All(register => TessFactors(phase).Contains(register)
+                && phaseOutputs.Count(outputs => outputs.Contains(register * 4)) == 1);
 
         // fxc splits the patch constant function into straight-line fork/join phases;
         // concatenated in order they are that function again.
@@ -177,6 +175,16 @@ public static class HullShaderPhases
     /// copy per instance repeats the work under other indices. One that only
     /// stores at its instance reads as plainly unrolled (`o.edges[1] = factor`).
     /// </summary>
+    // Tess factors, the one range a struct always declares as an array
+    // (`edges[3]`); fxc ranges fields of their own too (POSITION7, POSITION8),
+    // and fields packed beside the factors (`o[r0.x].yzw`).
+    private static HashSet<int> TessFactors(List<Instruction> phase)
+    {
+        return [.. phase.OfType<D3D10Instruction>()
+            .Where(instruction => instruction.Opcode == D3D10Opcode.DclOutputSiv)
+            .Select(instruction => instruction.GetParamRegisterNumber(0))];
+    }
+
     // The registers of the phase's output index ranges.
     private static IEnumerable<int> OwnRanges(List<Instruction> phase)
     {

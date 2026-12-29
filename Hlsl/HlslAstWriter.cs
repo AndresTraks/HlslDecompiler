@@ -6241,10 +6241,13 @@ public partial class HlslAstWriter : HlslWriter
                 readsAnArray = true;
                 continue;
             }
-            // Samples of a multisampled texel in turn, from the first.
+            // Samples of a multisampled texel in turn, from the first; a tile's
+            // elements, or its row's vectors a byte offset apart, likewise.
             if (leaves[0][p].Leaf is ConstantNode)
             {
-                if (!leaves.Select((l, k) => ((ConstantNode)l[p].Leaf).IntegerValue == k).All(inTurn => inTurn))
+                int step = IsSharedIndex(leaves[0][p].Leaf) ? SharedIndexStep(leaves, p) : 1;
+                if (step <= 0
+                    || !leaves.Select((l, k) => ((ConstantNode)l[p].Leaf).IntegerValue == k * step).All(inTurn => inTurn))
                 {
                     return false;
                 }
@@ -6292,6 +6295,26 @@ public partial class HlslAstWriter : HlslWriter
             .Where(rest => rest.Count == 1)
             .Select(rest => rest[0].Item2)];
         return own.Zip(own.Skip(1)).Any(pair => pair.Second <= pair.First);
+    }
+
+    // The step of a groupshared index's literals from one iteration to the next.
+    private static int SharedIndexStep(List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves, int p)
+    {
+        return leaves.Count > 1 && leaves[1][p].Leaf is ConstantNode { IntegerValue: int step } ? step : 0;
+    }
+
+    // A literal read only as a groupshared element's index or byte offset: a tile's
+    // row or column read in turn, `ta[gt.y][k] * tb[k][gt.x]`.
+    private static bool IsSharedIndex(HlslTreeNode node)
+    {
+        return node is ConstantNode { IntegerValue: >= 0 } && node.Outputs.Count != 0
+            && node.Outputs.All(reader => reader is LoadStructuredNode
+                {
+                    IsRaw: false,
+                    Value: RegisterInputNode { RegisterComponentKey.RegisterKey: D3D10RegisterKey { OperandType: OperandType.ThreadGroupSharedMemory } },
+                } load
+                && (ReferenceEquals(load.Address, node) ^ ReferenceEquals(load.ByteOffset, node))
+                && !ReferenceEquals(load.Value, node));
     }
 
     // A literal read as a multisample load's sample index, and only so.
@@ -6990,6 +7013,7 @@ public partial class HlslAstWriter : HlslWriter
             // A multisample load's sample index, a literal per iteration.
             if (!leaves.All(l => l[p].Leaf is RegisterInputNode)
                 && !leaves.All(l => l[p].Leaf is ConstantNode { IntegerValue: not null } && IsSampleIndex(l[p].Leaf))
+                && !leaves.All(l => IsSharedIndex(l[p].Leaf))
                 && !leaves.All(l => IsSteppedLiteral(l[p].Leaf)))
             {
                 return null;
@@ -7044,7 +7068,7 @@ public partial class HlslAstWriter : HlslWriter
             return true;
         }
         if (a is ConstantNode { IntegerValue: not null } sa && b is ConstantNode { IntegerValue: not null }
-            && IsSampleIndex(sa) && IsSampleIndex(b))
+            && (IsSampleIndex(sa) && IsSampleIndex(b) || IsSharedIndex(sa) && IsSharedIndex(b)))
         {
             leaves.Add((a, b));
             return true;
@@ -7127,6 +7151,13 @@ public partial class HlslAstWriter : HlslWriter
         }
         foreach (System.Reflection.PropertyInfo property in properties)
         {
+            // A groupshared element's offset from the instruction, when the byte
+            // offset input is a literal: the literals are paired as leaves.
+            if (a is LoadStructuredNode { ByteOffset: ConstantNode } && b is LoadStructuredNode { ByteOffset: ConstantNode }
+                && property.Name is nameof(LoadStructuredNode.ElementByteOffset) or nameof(LoadStructuredNode.MemberByteOffset))
+            {
+                continue;
+            }
             // A D3D10 sample's component is the lane it was written to; the texture
             // operand, an input, carries the channel.
             if (a is TextureLoadOutputNode { Texture: not null } && property.Name == nameof(TextureLoadOutputNode.ComponentIndex))
@@ -8139,7 +8170,8 @@ public partial class HlslAstWriter : HlslWriter
             {
                 if (lane.Leaves[0][p].Leaf is ConstantNode { IntegerValue: not null } sampleIndex)
                 {
-                    copies.TryAdd(sampleIndex, counter);
+                    int step = IsSharedIndex(sampleIndex) ? SharedIndexStep(lane.Leaves, p) : 1;
+                    copies.TryAdd(sampleIndex, step == 1 ? counter : new MultiplyOperation(counter, new ConstantNode(step)));
                     continue;
                 }
                 if (lane.Leaves[0][p].Leaf is ConstantNode literal)

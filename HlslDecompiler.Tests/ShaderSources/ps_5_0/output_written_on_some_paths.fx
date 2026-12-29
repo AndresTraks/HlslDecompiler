@@ -17,11 +17,9 @@ PS_OUT main(PS_IN i)
 
 	if (i.b.x == 1) {
 		o.sv_target = i.a.x + 5;
-	} else {
-		if (i.b.z != 0) {
-			u[i.b.y] = i.a.x;
-			o.sv_target = i.a.y - 77;
-		}
+	} else if (i.b.z != 0) {
+		u[i.b.y] = i.a.x;
+		o.sv_target = i.a.y - 77;
 	}
 
 	return o;

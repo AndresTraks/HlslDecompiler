@@ -30,12 +30,10 @@ void main(uint sv_groupindex : SV_GroupIndex)
 	uint3 t3;
 	if (t0.y == 2) {
 		t3 = t1 * (64 - icb[t0.x].x) + t2 * icb[t0.x].x + 32 >> 6;
+	} else if (t0.y == 3) {
+		t3 = t1 * (64 - icb[t0.x].y) + t2 * icb[t0.x].y + 32 >> 6;
 	} else {
-		if (t0.y == 3) {
-			t3 = t1 * (64 - icb[t0.x].y) + t2 * icb[t0.x].y + 32 >> 6;
-		} else {
-			t3 = t1 * (64 - icb[t0.x].z) + t2 * icb[t0.x].z + 32 >> 6;
-		}
+		t3 = t1 * (64 - icb[t0.x].z) + t2 * icb[t0.x].z + 32 >> 6;
 	}
 	o[sv_groupindex] = (t3.x | (t3.y << 8)) | (t3.z << 16);
 }

@@ -120,14 +120,12 @@ public class SelfUpdatingBranchJoinTests
             	if (i.texcoord1.x > 0) {
             		t2 = t0 <= 0 ? float2(1, 2) : float2(5, 6);
             		t0 = t0 <= 0 ? 0 : 4;
+            	} else if (i.texcoord1.y > 0) {
+            		t0 = 0;
+            		t2 = float2(1, 2);
             	} else {
-            		if (i.texcoord1.y > 0) {
-            			t0 = 0;
-            			t2 = float2(1, 2);
-            		} else {
-            			t0 = 4;
-            			t2 = float2(5, 6);
-            		}
+            		t0 = 4;
+            		t2 = float2(5, 6);
             	}
             	return float4(float3(t0, t2) * i.texcoord.xyz, t1);
             }

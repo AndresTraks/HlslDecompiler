@@ -13,11 +13,9 @@ float4 main(float2 texcoord : TEXCOORD) : COLOR
 		t2 = t1.y + velocity.x >= 0 ? t1.y + velocity.x : velocity.x + 1 + t1.y;
 		t1.xy = t1.zx + velocity.yz >= 0 ? t1.zx + velocity.yz : velocity.yz + 1 + t1.zx;
 		t1.z = t1.x - offset.y >= 0 ? t1.x - offset.y : t1.x + 1 - offset.y;
-	} else {
-		if (t3 < 0) {
-			t1 = 0;
-			t2 = 0;
-		}
+	} else if (t3 < 0) {
+		t1 = 0;
+		t2 = 0;
 	}
 	return float4(t2, t1);
 }

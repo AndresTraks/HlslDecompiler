@@ -9735,6 +9735,7 @@ public partial class HlslAstWriter : HlslWriter
         HashSet<HlslTreeNode> inScope = null;
         var nodeGrouper = new NodeGrouper(_registers);
         HashSet<HlslTreeNode> live = null;
+        HashSet<HlslTreeNode> emitted = null;
         for (int g = 0; g < registerGroups.Count; g++)
         {
             HlslTreeNode[] group = registerGroups[g];
@@ -9753,9 +9754,11 @@ public partial class HlslAstWriter : HlslWriter
             live ??= LiveNodes();
             List<HlslTreeNode> siblings = [.. inScope
                 .Where(node => (node is Operation || node.GetType() == first.GetType())
-                    && live.Contains(node)
                     && HlslTreeNode.IsSameInstruction(node, first)
-                    && nodeGrouper.CanGroupComponents(first, node)
+                    && (live.Contains(node) && nodeGrouper.CanGroupComponents(first, node)
+                        || group.Length >= 2 && IsDividedByLength(first) && IsDividedByLength(node)
+                            && nodeGrouper.CanGroupComponents(first.Inputs[0], node.Inputs[0])
+                            && (emitted ??= LiveNodes(emitted: true)).Contains(node))
                     && !assignments.Any(a => a.Value.SourceComponent == node.SourceComponent)
                     && node.Outputs.Count != 0
                     && node.Outputs.All(inScope.Contains)
@@ -9780,7 +9783,9 @@ public partial class HlslAstWriter : HlslWriter
                     IsHalf = variable.IsHalf,
                 };
                 Rewire(sibling, lane);
-                widened.Add(new TempAssignmentNode(lane, sibling));
+                // Its own statement would have reduced it (a root over a dot to a
+                // length), which it is no longer written in.
+                widened.Add(new TempAssignmentNode(lane, Reduce(sibling)));
             }
             // A texel's lanes with a gap, `.xyw`, are the whole texel: `float4 t0 =
             // color.Load(...)` tested as `t0.w`, not `float3 ... .xyw` tested as `t0.z`.
@@ -9807,6 +9812,15 @@ public partial class HlslAstWriter : HlslWriter
             registerGroups[g] = [.. widened.OrderBy(root => ((TempAssignmentNode)root).Value.SourceComponent)];
         }
     }
+
+    // A lane of one instruction dividing by lengths, `abs(a) / float3(length(e0),
+    // ...)` as a wireframe's edge distances: a lane read by a vertex appended
+    // before the others are, which the rest are held past, is still a lane of
+    // it. A length whose radicand fxc folded is a root, a length once reduced.
+    // Only beside a vector of them already held: one held lane alone fxc
+    // schedules better apart (edge_lanes_overwritten_in_place).
+    private static bool IsDividedByLength(HlslTreeNode node) =>
+        node is DivisionOperation { Divisor: LengthOperation or SquareRootOperation };
 
     /// <summary>
     /// The lanes of one load, the components missing below the last made too
@@ -9973,7 +9987,7 @@ public partial class HlslAstWriter : HlslWriter
     // node, then the assignments of each variable read, until none is added. Not
     // a lane a dead register lane alone reads (`mul r3, r0, v1` with only r3.x
     // read on).
-    private HashSet<HlslTreeNode> LiveNodes()
+    private HashSet<HlslTreeNode> LiveNodes(bool emitted = false)
     {
         var roots = new List<HlslTreeNode>();
         var assignments = new Dictionary<HlslTreeNode, List<HlslTreeNode>>(ReferenceEqualityComparer.Instance);
@@ -9994,6 +10008,13 @@ public partial class HlslAstWriter : HlslWriter
         var lastOutputs = new Dictionary<RegisterComponentKey, HlslTreeNode>();
         new StatementVisitor([.. _functionStatements]).Visit(statement =>
         {
+            // A geometry shader's vertex is read where it is appended: what is
+            // written before is live, whatever the next vertex writes.
+            if (emitted && statement is AppendStatement)
+            {
+                roots.AddRange(lastOutputs.Values);
+                lastOutputs.Clear();
+            }
             foreach (var output in statement.Outputs)
             {
                 if (output.Value == null)

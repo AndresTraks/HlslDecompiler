@@ -9893,6 +9893,7 @@ public partial class HlslAstWriter : HlslWriter
         }
         HashSet<HlslTreeNode> inScope = null;
         HashSet<HlslTreeNode> here = null;
+        NodeGrouper nodeGrouper = null;
         for (int g = registerGroups.Count - 1; g >= 0; g--)
         {
             if (registerGroups[g] is not [TempAssignmentNode { IsReassignment: false, Value: AddOperation or SubtractOperation } assignment]
@@ -9917,11 +9918,54 @@ public partial class HlslAstWriter : HlslWriter
                 continue;
             }
             HlslTreeNode sibling = siblings[0];
+            // Read as lanes of one vector by the same statements, a texcoord's
+            // `.zw` one vertex on, it is the variable's other lane: `float2 t9 =
+            // t4 + t8.zw;`, not a scalar each.
+            nodeGrouper ??= new NodeGrouper(_registers);
+            if (nodeGrouper.CanGroupComponents(value, sibling)
+                && ReadingStatements(body, index, assignment.TempVariable) is { Count: > 0 } readers
+                && readers.SetEquals(ReadingStatements(body, index, sibling)))
+            {
+                TempVariableNode variable = assignment.TempVariable;
+                var widenedLane = new TempVariableNode
+                {
+                    IsInteger = variable.IsInteger,
+                    IsUnsigned = variable.IsUnsigned,
+                    IsBits = variable.IsBits,
+                    IsDouble = variable.IsDouble,
+                    IsHalf = variable.IsHalf,
+                };
+                Rewire(sibling, widenedLane);
+                HlslTreeNode[] pair = [assignment, new TempAssignmentNode(widenedLane, sibling)];
+                registerGroups[g] = [.. pair.OrderBy(root => ((TempAssignmentNode)root).Value.SourceComponent)];
+                continue;
+            }
             TempVariableNode lane = CreateTempVariables([sibling])[0];
             Rewire(sibling, lane);
             HlslTreeNode[] named = [new TempAssignmentNode(lane, sibling)];
             registerGroups.Insert(sibling.SourceComponent < value.SourceComponent ? g : g + 1, named);
         }
+    }
+
+    // The later statements of a block whose outputs or held values read the node.
+    private static HashSet<int> ReadingStatements(IList<IStatement> body, int index, HlslTreeNode node)
+    {
+        HashSet<int> reading = [];
+        for (int k = index + 1; k < body.Count; k++)
+        {
+            List<HlslTreeNode> roots = [];
+            new StatementVisitor([body[k]]).Visit(statement =>
+            {
+                roots.AddRange(statement.Outputs.Where(output => !output.Key.RegisterKey.IsTempRegister)
+                    .Select(output => output.Value));
+                roots.AddRange(statement.HeldNodes);
+            });
+            if (Reachable(roots.Where(root => root != null)).Any(reached => ReferenceEquals(reached, node)))
+            {
+                reading.Add(k);
+            }
+        }
+        return reading;
     }
 
     // Output write order: struct order, else register number. Number alone is

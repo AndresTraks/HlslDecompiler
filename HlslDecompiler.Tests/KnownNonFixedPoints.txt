@@ -98,4 +98,3 @@ reordered ds_5_0/bezier_patch_rows_weighted
 reworded ps_5_0/bit_positions_kept_signed
 reordered cs_5_0/double_conversions_read_twice_named
 reworded ps_4_0/min_of_texels_beside_a_doubled_texel
-reworded gs_5_0/sprite_corners_spun_and_flipbooked

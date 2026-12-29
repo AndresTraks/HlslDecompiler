@@ -2523,6 +2523,9 @@ public partial class HlslAstWriter : HlslWriter
         }
     }
 
+    // The statement first in an if's body, and the two variables its test found equal.
+    private (IStatement Statement, TempVariableNode Left, TempVariableNode Right)? _equalOnEntry;
+
     private List<HlslTreeNode[]> GetTempAssignmentGroups(IStatement statement)
     {
         IDictionary<RegisterComponentKey, HlslTreeNode> tempComponents = statement.Outputs
@@ -2544,6 +2547,14 @@ public partial class HlslAstWriter : HlslWriter
                     }
                     // A loop condition written in the loop's header.
                     if (_unwrittenAssignments.Contains(o.Value))
+                    {
+                        return false;
+                    }
+                    // A copy of a value it was just tested equal to.
+                    if (_equalOnEntry is var (entry, left, right) && ReferenceEquals(statement, entry)
+                        && o.Value is TempAssignmentNode { IsReassignment: true } copy
+                        && (ReferenceEquals(copy.TempVariable, left) && ReferenceEquals(copy.Value, right)
+                            || ReferenceEquals(copy.TempVariable, right) && ReferenceEquals(copy.Value, left)))
                     {
                         return false;
                     }
@@ -4006,7 +4017,23 @@ public partial class HlslAstWriter : HlslWriter
         }
         WriteLine($"if ({condition}) {{");
         indent += "\t";
-        WriteStatements(trueBody);
+        // Under `a == b` of integers, a first statement's `a = b;` changes no bit:
+        // fxc's `mov r0.w, r2.x` before a break the compare-exchange loop takes once
+        // the value it expected came back.
+        if (opposite == null && !negated && tested is [ComparisonNode { Comparison: IfComparison.EQ, IsInteger: true,
+                Left: TempVariableNode left, Right: TempVariableNode right }]
+            && trueBody.Count != 0 && trueBody[0] is AssignmentStatement first)
+        {
+            _equalOnEntry = (first, left, right);
+        }
+        try
+        {
+            WriteStatements(trueBody);
+        }
+        finally
+        {
+            _equalOnEntry = null;
+        }
         if (opposite != null)
         {
             // The other if's else runs where c holds, after this side.

@@ -41,6 +41,12 @@ public class FlowAttributeTests
             + "around the ret. The subroutine's own if is the one the original has."),
             ("instruction",
             "The same early return, from the instruction writer.")],
+        ["cs_5_0/compare_exchange_retried_until_it_lands"] = [("ast",
+            "One if fewer, on purpose: the original copies the value it got back "
+            + "into the expected one before its break, `if_nz ... mov r0.w, r2.x; "
+            + "break; endif`, a copy of what the if just tested equal. Left out, "
+            + "`if (t2 == t4) { break; }` recompiles as one breakc_nz, an "
+            + "instruction under the original.")],
         ["cs_5_0/one_sided_value_read_in_else"] = [("ast",
             "Two ifs fewer, on purpose: the original tests each case twice, "
             + "`if_nz c ... endif` and then `if_z c ... else ... endif`, and the "

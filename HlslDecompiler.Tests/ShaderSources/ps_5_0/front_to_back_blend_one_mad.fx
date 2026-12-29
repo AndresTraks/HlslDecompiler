@@ -16,12 +16,10 @@ float4 main(float2 texcoord : TEXCOORD) : SV_Target
 		if (t2.w < 0.00999999978) {
 			continue;
 		}
-		t2 = t2 * (1 - t0.w) + t0;
-		if (threshold < t2.w) {
-			t0 = t2;
+		t0 = t2 * (1 - t0.w) + t0;
+		if (threshold < t0.w) {
 			break;
 		}
-		t0 = t2;
 	}
 	return t0;
 }

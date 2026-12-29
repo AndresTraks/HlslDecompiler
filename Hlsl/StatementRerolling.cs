@@ -21,12 +21,17 @@ public static class StatementRerolling
     // Statements a round: a geometry shader's emitted vertex is a line per
     // output, an Append and a RestartStrip.
     private const int MaximumPeriod = 12;
+    // Rounds of rounds: a shell of three vertices, each a line per output and
+    // an Append, and its RestartStrip.
+    private const int NestedMaximumPeriod = 24;
 
     private static readonly Regex Token = new(
         @"0[xX][0-9a-fA-F]+u?|[A-Za-z_][A-Za-z_0-9]*|\d+\.\d*(?:[eE][+-]?\d+)?f?|\d+(?:[eE][+-]?\d+)f?|\d+u?|\S",
         RegexOptions.Compiled);
 
     private static readonly Regex WholeNumber = new(@"^\d+$", RegexOptions.Compiled);
+
+    private static readonly Regex Decimal = new(@"^\d+\.\d*$", RegexOptions.Compiled);
 
     public static string Reroll(string text)
     {
@@ -49,12 +54,22 @@ public static class StatementRerolling
             List<string> rerolled = RerollBody(body, taken);
             // Rounds fxc wrote apart are taken as one round reads where that
             // rerolls more.
-            List<string> alike = RoundsWrittenAlike.Write(body);
-            if (!alike.SequenceEqual(body))
+            foreach ((List<string> alike, bool nested) in new[]
+                {
+                    (RoundsWrittenAlike.Write(body), false),
+                    // Values written out where read, so rounds of rounds fxc
+                    // shared work between read alike: a fur shell's offset
+                    // `0.25 * (n * len)`, the next `0.5 * (n * len)`.
+                    (RoundsWrittenAlike.Inlined(body), true),
+                })
             {
+                if (alike.SequenceEqual(body))
+                {
+                    continue;
+                }
                 HashSet<string> alikeTaken = [.. names];
-                List<string> alikeRerolled = RerollBody(alike, alikeTaken);
-                if (Loops(alikeRerolled) > Loops(rerolled))
+                List<string> alikeRerolled = RerollBody(alike, alikeTaken, nested);
+                if (Loops(alikeRerolled) > Loops(rerolled) && !(nested && RepeatsAGroup(alikeRerolled)))
                 {
                     (rerolled, taken) = (alikeRerolled, alikeTaken);
                 }
@@ -67,12 +82,46 @@ public static class StatementRerolling
         return string.Join("\r\n", lines);
     }
 
+    // A bracketed expression written twice: a value written out where it is read
+    // that a round reads twice, `(c ? a : b) ^ m` beside `(c ? a : b) >> 30`,
+    // reads better named.
+    private static bool RepeatsAGroup(List<string> lines)
+    {
+        HashSet<string> seen = [];
+        foreach (string line in lines)
+        {
+            var open = new Stack<int>();
+            for (int c = 0; c < line.Length; c++)
+            {
+                if (line[c] == '(')
+                {
+                    open.Push(c);
+                }
+                else if (line[c] == ')' && open.Count != 0)
+                {
+                    int start = open.Pop();
+                    // Grouping, not a call's or a statement's brackets.
+                    if (start > 0 && (char.IsLetterOrDigit(line[start - 1]) || line[start - 1] == '_'))
+                    {
+                        continue;
+                    }
+                    string group = line[start..(c + 1)];
+                    if (group.Length >= 12 && !seen.Add(group))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     // Loops written, rerolled or not.
     private static int Loops(List<string> lines) =>
         lines.Count(line => line.TrimStart('\t').StartsWith("for (", System.StringComparison.Ordinal));
 
     // A body rerolled, each part a blank line parts alone.
-    private static List<string> RerollBody(List<string> body, HashSet<string> names)
+    private static List<string> RerollBody(List<string> body, HashSet<string> names, bool nested = false)
     {
         // A blank line parts a body (`GS_OUT o;`, then the work): each part
         // is rerolled alone.
@@ -86,7 +135,9 @@ public static class StatementRerolling
             }
             if (b > start)
             {
-                rerolled.AddRange(RerollBlock(body.GetRange(start, b - start), names));
+                List<string> part = RerollBlock(body.GetRange(start, b - start), names, nested);
+                // Nested: a run of rounds is rolled whole first, then its body again.
+                rerolled.AddRange(nested ? RerollBlock(part, names, nested) : part);
             }
             if (b < body.Count)
             {
@@ -99,7 +150,7 @@ public static class StatementRerolling
 
     // The statements of one block, each its lines (a braced one with its body),
     // with their nested blocks rerolled first.
-    private static List<string> RerollBlock(List<string> lines, HashSet<string> names)
+    private static List<string> RerollBlock(List<string> lines, HashSet<string> names, bool nested = false)
     {
         List<List<string>> statements = Statements(lines);
         if (statements == null)
@@ -112,7 +163,7 @@ public static class StatementRerolling
             List<string> statement = statements[s];
             if (statement.Count > 2)
             {
-                List<string> inner = RerollBlock(statement.GetRange(1, statement.Count - 2), names);
+                List<string> inner = RerollBlock(statement.GetRange(1, statement.Count - 2), names, nested);
                 statements[s] = [statement[0], .. inner, statement[^1]];
             }
         }
@@ -123,11 +174,11 @@ public static class StatementRerolling
         int index = 0;
         while (index < statements.Count)
         {
-            if (TryRun(rounds, index, names) is var (consumed, loop))
+            if (TryRun(rounds, index, names, nested) is var (consumed, loop))
             {
                 // A round may end with what the run began with (a barrier): the
                 // loop then starts at the work, `if (...) {...} Barrier();`.
-                if (TryRun(rounds, index + 1, names) is var (later, laterLoop) && later == consumed)
+                if (TryRun(rounds, index + 1, names, nested) is var (later, laterLoop) && later == consumed)
                 {
                     result.AddRange(statements[index]);
                     (consumed, loop) = (later + 1, laterLoop);
@@ -247,15 +298,20 @@ public static class StatementRerolling
 
     // A run starting at index: a period of statements repeated with literals
     // stepping, and the loop written for it.
-    private static (int Consumed, List<string> Loop)? TryRun(List<List<string>> statements, int index, HashSet<string> names)
+    private static (int Consumed, List<string> Loop)? TryRun(List<List<string>> statements, int index, HashSet<string> names,
+        bool nested = false)
     {
-        for (int period = 1; period <= MaximumPeriod && index + period * MinimumRepeats <= statements.Count; period++)
+        // Nested, the run taking in the most statements: a shell of vertices,
+        // whose vertices are rolled after.
+        (int Consumed, List<string> Loop)? longest = null;
+        int maximumPeriod = nested ? NestedMaximumPeriod : MaximumPeriod;
+        for (int period = 1; period <= maximumPeriod && index + period * MinimumRepeats <= statements.Count; period++)
         {
             List<string>[] tokens = [.. Enumerable.Range(0, (statements.Count - index) / period)
                 .Select(r => TokensOf(statements.Skip(index + r * period).Take(period)))];
             // As many rounds as match the first in all but whole numbers.
             int repeats = 1;
-            while (repeats < tokens.Length && IsAlike(tokens[0], tokens[repeats]))
+            while (repeats < tokens.Length && IsAlike(tokens[0], tokens[repeats], nested))
             {
                 repeats++;
             }
@@ -265,7 +321,11 @@ public static class StatementRerolling
             int minimum = period == 1 && statements[index].Count == 1 ? MinimumRepeats + 1 : MinimumRepeats;
             for (int count = repeats; count >= minimum; count--)
             {
-                if (Progression(tokens, count) is var (positions, driver, step, geometric, fits))
+                // Decimals differing are stepped by the counter or not at all.
+                bool decimalsDiffer = nested && Enumerable.Range(0, tokens[0].Count).Any(p => Decimal.IsMatch(tokens[0][p])
+                    && Enumerable.Range(1, count - 1).Any(r => tokens[r][p] != tokens[0][p]));
+                if ((decimalsDiffer ? FloatProgression(tokens, count) : Progression(tokens, count))
+                    is var (positions, driver, step, geometric, fits))
                 {
                     List<string> loop = Write(statements.Skip(index).Take(period).SelectMany(s => s).ToList(),
                         positions, driver, step, geometric, fits, count, names);
@@ -279,12 +339,20 @@ public static class StatementRerolling
                     }
                     if (loop != null)
                     {
-                        return (period * count, loop);
+                        if (!nested)
+                        {
+                            return (period * count, loop);
+                        }
+                        if (longest == null || period * count > longest.Value.Consumed)
+                        {
+                            longest = (period * count, loop);
+                        }
+                        break;
                     }
                 }
             }
         }
-        return null;
+        return longest;
     }
 
     private static bool ReadsCounter(List<string> loop)
@@ -297,7 +365,7 @@ public static class StatementRerolling
     private static List<string> TokensOf(IEnumerable<List<string>> statements) =>
         [.. statements.SelectMany(s => s).SelectMany(line => Token.Matches(line).Select(m => m.Value).Append("\n"))];
 
-    private static bool IsAlike(List<string> a, List<string> b)
+    private static bool IsAlike(List<string> a, List<string> b, bool floats = false)
     {
         if (a.Count != b.Count)
         {
@@ -305,7 +373,8 @@ public static class StatementRerolling
         }
         for (int i = 0; i < a.Count; i++)
         {
-            if (a[i] != b[i] && !(WholeNumber.IsMatch(a[i]) && WholeNumber.IsMatch(b[i])))
+            if (a[i] != b[i] && !(WholeNumber.IsMatch(a[i]) && WholeNumber.IsMatch(b[i]))
+                && !(floats && Decimal.IsMatch(a[i]) && Decimal.IsMatch(b[i])))
             {
                 return false;
             }
@@ -365,6 +434,48 @@ public static class StatementRerolling
         return (positions, driver, step, geometric, fits);
     }
 
+    // Rounds differing only in decimals that are one step's multiples in turn,
+    // `0.25`, `0.5`, `0.75`: the counter counts the multiples, from the first's,
+    // and each decimal is its own multiple of the counter (geometric 2, its A
+    // the multiple's bits). Whole numbers must not vary.
+    private static (int[] Positions, long[] Driver, long Step, int Geometric, (long A, long B)[] Fits)? FloatProgression(
+        List<string>[] tokens, int count)
+    {
+        float Value(int round, int position) => float.Parse(tokens[round][position], CultureInfo.InvariantCulture);
+        List<int> varying = [.. Enumerable.Range(0, tokens[0].Count)
+            .Where(p => Enumerable.Range(1, count - 1).Any(r => tokens[r][p] != tokens[0][p]))];
+        if (varying.Count == 0 || !varying.All(p => Decimal.IsMatch(tokens[0][p])))
+        {
+            return null;
+        }
+        float stride = Value(1, varying[0]) - Value(0, varying[0]);
+        float start = Value(0, varying[0]) / stride;
+        if (!(stride > 0) || start != MathF.Round(start) || start < 0 || start > 64)
+        {
+            return null;
+        }
+        long[] driver = [.. Enumerable.Range(0, count).Select(r => (long)start + r)];
+        var fits = new (long A, long B)[varying.Count];
+        for (int v = 0; v < varying.Count; v++)
+        {
+            int p = varying[v];
+            float multiple = Value(0, p) / driver[0];
+            if (driver[0] == 0 || multiple == 1
+                || Enumerable.Range(0, count).Any(r => multiple * driver[r] != Value(r, p)))
+            {
+                return null;
+            }
+            fits[v] = (BitConverter.SingleToInt32Bits(multiple), 0);
+        }
+        return ([.. varying], driver, 1, 2, fits);
+    }
+
+    private static string FloatLiteral(float value)
+    {
+        string text = value.ToString(CultureInfo.InvariantCulture);
+        return text.Contains('.') || text.Contains('E') ? text : text + ".0";
+    }
+
     private static List<string> Write(List<string> first, int[] positions, long[] driver, long step, int geometric,
         (long A, long B)[] fits, int count, HashSet<string> names)
     {
@@ -379,6 +490,7 @@ public static class StatementRerolling
         string Literal(long v) => v.ToString(CultureInfo.InvariantCulture);
         (string condition, string update) = geometric switch
         {
+            2 => ($"{name} <= {Literal(last)}", $"{name}++"),
             1 => ($"{name} <= {Literal(last)}", $"{name} <<= 1"),
             -1 => ($"{name} >= {Literal(last)}", $"{name} >>= 1"),
             _ when step == 1 => ($"{name} <= {Literal(last)}", $"{name}++"),
@@ -402,7 +514,9 @@ public static class StatementRerolling
                 if (next < positions.Length && positions[next] == position)
                 {
                     (long a, long b) = fits[next];
-                    string term = a == 1 ? name : $"{Literal(a)} * {name}";
+                    string term = geometric == 2
+                        ? $"{FloatLiteral(BitConverter.Int32BitsToSingle((int)a))} * {name}"
+                        : a == 1 ? name : $"{Literal(a)} * {name}";
                     // An addend is bracketed where it could bind to what is around.
                     term = b == 0 ? term : b > 0 ? $"({term} + {Literal(b)})" : $"({term} - {Literal(-b)})";
                     rebuilt.Append(term);

@@ -88,4 +88,116 @@ public static class RoundsWrittenAlike
         }
         return lines;
     }
+
+    private static readonly Regex Declared = new(@"^(\t+)(?:[a-z]+[1-4]?(?:x[1-4])? )?(t\d+) = (.+);$", RegexOptions.Compiled);
+    private static readonly Regex Assigned = new(@"^\s*(?:(?:min16|)(?:float|int|uint|bool|half|double)[1-4]?(?:x[1-4])? )?([A-Za-z_]\w*)\b[^=;(]*?(?<![=!<>])[-+*/%|&^]?=(?!=)", RegexOptions.Compiled);
+    private static readonly Regex Name = new(@"(?<![\w.])[A-Za-z_]\w*\b", RegexOptions.Compiled);
+    private const int MaximumInlined = 160;
+
+    private static readonly Regex Simple = new(@"^[\w.\[\]]+$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The body with each variable computed only from what the body never
+    /// assigns (inputs, constants) written out where it is read, as each round
+    /// of an unrolled loop would compute it: a fur shell's `float3 t0 =
+    /// i[0].normal * shellLength;` read as `0.25 * t0` there and `0.5 * t0` in
+    /// the next shell, then `t0 = 0.75 * t0 + i[0].position;` for the one
+    /// after. Only variables assigned whole at the body's top level and read
+    /// nowhere they are assigned again in a nested block.
+    /// </summary>
+    public static List<string> Inlined(List<string> body)
+    {
+        if (body.Count == 0)
+        {
+            return body;
+        }
+        string top = body.FirstOrDefault(line => line.Trim().Length != 0) is string first
+            ? first[..(first.Length - first.TrimStart('\t').Length)]
+            : "\t";
+        // Roots written anywhere in the body: what reads them is not pure.
+        HashSet<string> written = [];
+        HashSet<string> stepping = [];
+        foreach (string line in body)
+        {
+            if (Assigned.Match(line) is { Success: true } assigned)
+            {
+                written.Add(assigned.Groups[1].Value);
+            }
+            foreach (Match stepped in Regex.Matches(line, @"\b(t\d+)\s*(?:\+\+|--)|(?:\+\+|--)\s*(t\d+)\b"))
+            {
+                written.Add(stepped.Groups[1].Success ? stepped.Groups[1].Value : stepped.Groups[2].Value);
+                stepping.Add(stepped.Groups[1].Success ? stepped.Groups[1].Value : stepped.Groups[2].Value);
+            }
+        }
+        // Variables assigned only whole, at the top level.
+        HashSet<string> candidates = [];
+        foreach (string name in written.Where(name => Regex.IsMatch(name, @"^t\d+$") && !stepping.Contains(name)))
+        {
+            var whole = new Regex($@"^{top}(?:[a-z]+[1-4]?(?:x[1-4])? )?{name} = ");
+            var any = new Regex($@"^\s*{name}\b[^=;]*?(?<![=!<>])[-+*/%|&^]?=(?!=)");
+            if (body.All(line => !any.IsMatch(line) || whole.IsMatch(line)))
+            {
+                candidates.Add(name);
+            }
+        }
+        var values = new Dictionary<string, string>();
+        var result = new List<string>();
+        bool changed = false;
+        foreach (string line in body)
+        {
+            string current = Substitute(line, values);
+            if (Declared.Match(current) is { Success: true } declared && declared.Groups[1].Value == top
+                && candidates.Contains(declared.Groups[2].Value))
+            {
+                string value = declared.Groups[3].Value;
+                // Not a chain written out into one long line: each link read twice
+                // would double it.
+                if (value.Length <= MaximumInlined && Name.Matches(value).All(m => !written.Contains(m.Value)))
+                {
+                    values[declared.Groups[2].Value] = value;
+                    changed = true;
+                    continue;
+                }
+                values.Remove(declared.Groups[2].Value);
+            }
+            result.Add(current);
+        }
+        // A variable left read where it no longer has a value: as it was.
+        return changed
+            && !result.Any(line => Name.Matches(line).Any(m => candidates.Contains(m.Value) && !IsDeclaredIn(result, m.Value)
+                && !values.ContainsKey(m.Value)))
+            ? result
+            : body;
+    }
+
+    private static bool IsDeclaredIn(List<string> lines, string name) =>
+        lines.Any(line => Regex.IsMatch(line, $@"^\s*(?:[a-z]+[1-4]?(?:x[1-4])? )?{name} = "));
+
+    // Each known variable written as its value, bracketed unless it is one name
+    // or a whole argument or right-hand side.
+    private static string Substitute(string line, Dictionary<string, string> values)
+    {
+        if (values.Count == 0)
+        {
+            return line;
+        }
+        // Not the assigned name itself.
+        int start = 0;
+        if (Assigned.Match(line) is { Success: true } assigned && values.ContainsKey(assigned.Groups[1].Value))
+        {
+            start = assigned.Length;
+        }
+        string head = line[..start];
+        string rest = Name.Replace(line[start..], m =>
+        {
+            if (!values.TryGetValue(m.Value, out string value))
+            {
+                return m.Value;
+            }
+            return Simple.IsMatch(value) ? value : $"({value})";
+        });
+        // `(x)` as a whole argument or right-hand side: `float4((a + b), 1)`.
+        rest = Regex.Replace(rest, @"(?<=(?:^|[(,=]\s?))\(([^()]*(?:\([^()]*\)[^()]*)*)\)(?=\s*[,);])", "$1");
+        return head + rest;
+    }
 }

@@ -24,12 +24,10 @@ void main(CS_IN i)
 		g0[i.sv_groupthreadid.y][i.sv_groupthreadid.x] = a[i.sv_dispatchthreadid.y * n + t1 + i.sv_groupthreadid.x];
 		g1[i.sv_groupthreadid.y][i.sv_groupthreadid.x] = b[(t1 + i.sv_groupthreadid.y) * n + i.sv_dispatchthreadid.x];
 		GroupMemoryBarrierWithGroupSync();
-		float4 t2 = t0;
 		[unroll]
 		for (int j = 0; j < 8; j++) {
-			t2 += g0[i.sv_groupthreadid.y][j] * g1[j][i.sv_groupthreadid.x];
+			t0 += g0[i.sv_groupthreadid.y][j] * g1[j][i.sv_groupthreadid.x];
 		}
-		t0 = t2;
 		GroupMemoryBarrierWithGroupSync();
 	}
 	c[i.sv_dispatchthreadid.y * n + i.sv_dispatchthreadid.x] = t0;

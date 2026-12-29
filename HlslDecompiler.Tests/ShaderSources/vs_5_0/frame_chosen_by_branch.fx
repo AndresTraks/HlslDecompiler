@@ -25,20 +25,19 @@ VS_OUT main(VS_IN i)
 	float3 t2 = normalize(t1);
 	float3 t3 = cross(t0, binormal.xyz);
 	float3 t4 = normalize(t3);
-	float t5 = abs(dot(t0, binormal.xyz));
-	float t6 = abs(dot(t0, tangent.xyz));
+	bool t5 = abs(dot(t0, tangent.xyz)) < abs(dot(t0, binormal.xyz));
+	float3 t6;
 	float3 t7;
-	float3 t8;
-	if (t6 < t5) {
-		t7 = cross(t2, t0);
-		t8 = t2;
+	if (t5) {
+		t6 = cross(t2, t0);
+		t7 = t2;
 	} else {
-		t7 = t4;
-		t8 = cross(t4, t0);
+		t6 = t4;
+		t7 = cross(t4, t0);
 	}
 	o.sv_position = i.position;
-	o.light = mul(float3x3(t7, t8, t0), light.xyz - i.position.xyz);
-	o.view = mul(float3x3(t7, t8, t0), eye.xyz - i.position.xyz);
+	o.light = mul(float3x3(t6, t7, t0), light.xyz - i.position.xyz);
+	o.view = mul(float3x3(t6, t7, t0), eye.xyz - i.position.xyz);
 
 	return o;
 }

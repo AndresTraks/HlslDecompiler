@@ -22,10 +22,10 @@ VS_OUT main(VS_IN i)
 {
 	VS_OUT o;
 
-	float t0 = dot(dq[i.blendindices.y][0], dq[i.blendindices.x][0]);
-	float4 t1 = i.blendweight.x * dq[i.blendindices.x][0] + i.blendweight.y * (t0 < 0 ? -dq[i.blendindices.y][0] : dq[i.blendindices.y][0]);
+	bool t0 = dot(dq[i.blendindices.y][0], dq[i.blendindices.x][0]) < 0;
+	float4 t1 = i.blendweight.x * dq[i.blendindices.x][0] + i.blendweight.y * (t0 ? -dq[i.blendindices.y][0] : dq[i.blendindices.y][0]);
 	float t2 = length(t1);
-	float4 t3 = (i.blendweight.x * dq[i.blendindices.x][1] + i.blendweight.y * (t0 < 0 ? -dq[i.blendindices.y][1] : dq[i.blendindices.y][1])) / t2;
+	float4 t3 = (i.blendweight.x * dq[i.blendindices.x][1] + i.blendweight.y * (t0 ? -dq[i.blendindices.y][1] : dq[i.blendindices.y][1])) / t2;
 	float4 t4 = t1 / t2;
 	float3 t5 = t4.w * i.position.yzx + cross(t4.yzx, i.position.yzx);
 	float3 t6 = 2 * cross(t4.xyz, t5.zxy) + i.position + 2 * (t3.xyz * t4.w - t3.w * t4.xyz + cross(t4.xyz, t3.xyz));

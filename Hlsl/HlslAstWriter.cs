@@ -11219,6 +11219,15 @@ public partial class HlslAstWriter : HlslWriter
         {
             return false;
         }
+        // A test only selects of two instructions or more read: `bool t1 = dot(a, b)
+        // < 0;`, then `t1 ? -b : b` for each. Not a mask another reader takes as bits.
+        if (node is ComparisonNode)
+        {
+            return node.Outputs.Select(reader => reader.SourceInstruction).Distinct().Count() >= 2
+                && node.Outputs.All(reader => reader is MoveConditionalOperation select
+                && ReferenceEquals(select.Inputs[0], node)
+                && !ReferenceEquals(select.Inputs[1], node) && !ReferenceEquals(select.Inputs[2], node));
+        }
         return node is Operation
             or TextureLoadOutputNode
             or ResourceLoadNode

@@ -129,7 +129,7 @@ public class SelfUpdatingBranchJoinTests
             			t2 = float2(5, 6);
             		}
             	}
-            	return float4(t0 * i.texcoord.x, t2 * i.texcoord.yz, t1);
+            	return float4(float3(t0, t2) * i.texcoord.xyz, t1);
             }
 
             """);

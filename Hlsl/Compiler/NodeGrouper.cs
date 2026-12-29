@@ -521,6 +521,10 @@ public class NodeGrouper
                     if (!CanGroupComponents(operand1, operand2)
                         && !(oneIntegerInstruction && operand1 is not ConstantNode && operand2 is not ConstantNode
                             && (operand1 is TempVariableNode || operand2 is TempVariableNode))
+                        // Float lanes too where both are variables: a sprite corner's
+                        // `mul r4.xy, size, r3.zw` over two named rotations is
+                        // `float2(t7.y, t11) * t1`, one mul, not a lane each.
+                        && !(oneInstruction && operand1 is TempVariableNode && operand2 is TempVariableNode)
                         // A mad split into its multiply and add: lanes of `mad o0.xyz,
                         // r1.xyzx, 0.5, 0.5` whose r1 is a variable's x and y beside a
                         // sqrt are `0.5 * float3(t3, t2, sqrt(...)) + 0.5`, one mad.

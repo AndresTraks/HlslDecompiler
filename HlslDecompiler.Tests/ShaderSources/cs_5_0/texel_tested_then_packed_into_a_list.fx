@@ -6,8 +6,8 @@ RWStructuredBuffer<uint> counter : register(u2);
 [numthreads(8, 8, 1)]
 void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 {
-	float3 t0 = color.Load(int3(sv_dispatchthreadid.xy, 0)).xyw;
-	if (t0.z < 0.00999999978) return;
+	float4 t0 = color.Load(int3(sv_dispatchthreadid.xy, 0));
+	if (t0.w < 0.00999999978) return;
 	uint t1;
 	InterlockedAdd(counter[0], 1, t1);
 	if (t1 >= 0x10000) return;

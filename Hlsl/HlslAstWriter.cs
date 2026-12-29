@@ -9745,8 +9745,70 @@ public partial class HlslAstWriter : HlslWriter
                 Rewire(sibling, lane);
                 widened.Add(new TempAssignmentNode(lane, sibling));
             }
+            // A texel's lanes with a gap, `.xyw`, are the whole texel: `float4 t0 =
+            // color.Load(...)` tested as `t0.w`, not `float3 ... .xyw` tested as `t0.z`.
+            if (widened.All(root => ((TempAssignmentNode)root).Value is ResourceLoadNode { Status: null })
+                && WholeTexel([.. widened.Select(root => (ResourceLoadNode)((TempAssignmentNode)root).Value)])
+                    is ResourceLoadNode[] texel)
+            {
+                foreach (ResourceLoadNode lane in texel)
+                {
+                    if (!widened.Any(root => ReferenceEquals(((TempAssignmentNode)root).Value, lane)))
+                    {
+                        widened.Add(new TempAssignmentNode(new TempVariableNode
+                        {
+                            IsInteger = variable.IsInteger,
+                            IsUnsigned = variable.IsUnsigned,
+                            IsBits = variable.IsBits,
+                            IsHalf = variable.IsHalf,
+                        }, lane));
+                    }
+                }
+                registerGroups[g] = [.. widened.OrderBy(root => ((ResourceLoadNode)((TempAssignmentNode)root).Value).ComponentIndex)];
+                continue;
+            }
             registerGroups[g] = [.. widened.OrderBy(root => ((TempAssignmentNode)root).Value.SourceComponent)];
         }
+    }
+
+    /// <summary>
+    /// The lanes of one load, the components missing below the last made too
+    /// (each a load of its own component, read by nothing but the variable), or
+    /// null where none is missing or the lanes are not one load's.
+    /// </summary>
+    private static ResourceLoadNode[] WholeTexel(ResourceLoadNode[] lanes)
+    {
+        ResourceLoadNode first = lanes[0];
+        int count = lanes.Max(lane => lane.ComponentIndex) + 1;
+        if (count > 4 || lanes.Length >= count
+            || lanes.Select(lane => lane.ComponentIndex).Distinct().Count() != lanes.Length
+            || !lanes.All(lane => lane.Inputs.Count == first.Inputs.Count
+                && lane.Resource.RegisterComponentKey.RegisterKey.Equals(first.Resource.RegisterComponentKey.RegisterKey)
+                && lane.Inputs.Skip(1).Zip(first.Inputs.Skip(1)).All(pair => NodeGrouper.AreNodesEquivalent(pair.First, pair.Second))
+                && (lane.SampleOffsets ?? []).SequenceEqual(first.SampleOffsets ?? [])))
+        {
+            return null;
+        }
+        var texel = new ResourceLoadNode[count];
+        foreach (ResourceLoadNode lane in lanes)
+        {
+            texel[lane.ComponentIndex] = lane;
+        }
+        for (int i = 0; i < count; i++)
+        {
+            texel[i] ??= new ResourceLoadNode(
+                new RegisterInputNode(new RegisterComponentKey(first.Resource.RegisterComponentKey.RegisterKey, i)),
+                [.. first.Address], i, first.SampleIndex)
+            {
+                IsIntegerTexel = first.IsIntegerTexel,
+                IsUnsignedTexel = first.IsUnsignedTexel,
+                SampleOffsets = first.SampleOffsets,
+                SourceInstruction = first.SourceInstruction,
+                SourceComponent = first.SourceComponent,
+                MinPrecision = first.MinPrecision,
+            };
+        }
+        return texel;
     }
 
     // Read only to find an element, directly or through the arithmetic of its

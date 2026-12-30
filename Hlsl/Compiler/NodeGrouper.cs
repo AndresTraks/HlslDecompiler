@@ -46,6 +46,16 @@ public class NodeGrouper
             return groups;
         }
 
+        if (ZeroAddedLanes(nodes) is List<HlslTreeNode> zeroAdded)
+        {
+            groups = [zeroAdded];
+            if (zeroAdded.Count < nodes.Count)
+            {
+                groups.AddRange(GroupComponents(nodes.Skip(zeroAdded.Count).ToList()));
+            }
+            return groups;
+        }
+
         var normalizeGroup = NormalizeGrouper.TryGetContext(nodes);
         if (normalizeGroup != null)
         {
@@ -89,6 +99,58 @@ public class NodeGrouper
         }
         groups.Add(nodes.GetRange(groupStart, nodeIndex - groupStart));
         return groups;
+    }
+
+    /// <summary>
+    /// A product's lanes added to a vector whose other lanes are zero, `mul(p,
+    /// view).xyz + float3(offset.xy, 0)`: fxc's add of the zero lane folds away,
+    /// leaving that lane a bare dot product, and the product came back split,
+    /// `mul(p, (float4x2)view)` added to the offset beside `mul(p, view).z`. The
+    /// bare lanes are read as their dot product plus zero, so the adds group and
+    /// the product is one. The added zeros are left out of the graph: only the
+    /// text has them. Null unless the leading lanes are such a run.
+    /// </summary>
+    public List<HlslTreeNode> ZeroAddedLanes(List<HlslTreeNode> nodes)
+    {
+        static int DotIndex(HlslTreeNode node) => node is AddOperation add
+            && add.Inputs.Count(input => input is DotProductOperation) == 1
+            ? add.Inputs.ToList().FindIndex(input => input is DotProductOperation)
+            : -1;
+        int length = 0;
+        while (length < nodes.Count
+            && (DotIndex(nodes[length]) >= 0 || nodes[length] is DotProductOperation))
+        {
+            length++;
+        }
+        List<HlslTreeNode> run = nodes.GetRange(0, length);
+        HlslTreeNode firstAdd = run.FirstOrDefault(node => node is AddOperation);
+        if (length < 2 || firstAdd == null || run.All(node => node is AddOperation))
+        {
+            return null;
+        }
+        int dotIndex = DotIndex(firstAdd);
+        if (run.Any(node => node is AddOperation && DotIndex(node) != dotIndex))
+        {
+            return null;
+        }
+        List<HlslTreeNode> dots = [.. run.Select(node => node is AddOperation add ? add.Inputs[dotIndex] : node)];
+        if (MatrixMultiplicationGrouper.TryGetMultiplicationGroup(dots) is not { } product
+            || product.MatrixRowCount != dots.Count)
+        {
+            return null;
+        }
+        return [.. run.Select(node =>
+        {
+            if (node is AddOperation)
+            {
+                return node;
+            }
+            var zero = new ConstantNode(0.0f);
+            var added = dotIndex == 0 ? new AddOperation(node, zero) : new AddOperation(zero, node);
+            node.Outputs.Remove(added);
+            zero.Outputs.Remove(added);
+            return added;
+        })];
     }
 
     // Whether a register's lane is read in one vector with a member after the

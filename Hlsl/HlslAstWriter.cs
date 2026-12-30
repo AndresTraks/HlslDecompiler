@@ -12045,7 +12045,11 @@ public partial class HlslAstWriter : HlslWriter
                 // instructions, were 63 as `float2 t0` across two edges).
                 if ((nodeGrouper.CanGroupComponents(candidate, other)
                         || HlslTreeNode.IsSameInstruction(candidate, other)
-                        || IsReadAsSiblingLane(candidate, other))
+                        || IsReadAsSiblingLane(candidate, other)
+                        // A product's lane whose add of zero fxc folded, beside the
+                        // lanes it was added with.
+                        || nodeGrouper.ZeroAddedLanes([.. group.Append(other).OrderBy(node => node.SourceComponent)])
+                            is { } zeroAdded && zeroAdded.Count == group.Count + 1)
                     && !IsPackedApart(candidate, other)
                     && !JoinsAnotherInstructionsLanes(candidate, other, candidates, named)
                     && ForkInstanceOf([candidate]) == ForkInstanceOf([other])

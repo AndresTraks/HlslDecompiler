@@ -699,6 +699,13 @@ public sealed class NodeCompiler
                 return CompileVectorConstructor(components, componentGroups);
             }
 
+            // A product's lanes read with an add of zero fxc folded are the adds.
+            if (componentGroups[0].Count == components.Count
+                && componentGroups[0].Where((node, i) => !ReferenceEquals(node, components[i])).Any())
+            {
+                components = [.. componentGroups[0]];
+            }
+
             var multiplication = _nodeGrouper.MatrixMultiplicationGrouper.TryGetMultiplicationGroup(components);
             if (multiplication != null)
             {

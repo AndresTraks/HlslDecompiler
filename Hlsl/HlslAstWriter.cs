@@ -10822,7 +10822,10 @@ public partial class HlslAstWriter : HlslWriter
             .OrderByDescending(group => group.Count()))
         {
             HlslTreeNode[] group = [.. instruction.OrderBy(node => node.SourceComponent)];
-            if (group.Any(node => node.Outputs.Any(reader => reader is TempAssignmentNode)))
+            // A mov's literals (`mov r0.xzw, c2` read by three mads) are written in
+            // place whatever holds them: named, they are a variable nothing reads.
+            if (group.Any(node => node.Outputs.Any(reader => reader is TempAssignmentNode))
+                || group.All(node => node is ConstantNode))
             {
                 continue;
             }

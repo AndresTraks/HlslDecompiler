@@ -28,11 +28,15 @@ void main(uint3 sv_dispatchthreadid : SV_DispatchThreadID)
 			t2 = 0.5 * (src.SampleLevel(lin, t1, 0) + t4);
 			break;
 		default:
-			float4 t5 = src.SampleLevel(lin, float2(t1.x, 0.5 * texel.y + t1.y), 0);
-			float2 t6 = 0.5 * texel;
-			float4 t7 = src.SampleLevel(lin, float2(t1.x + t6.x, t1.y), 0);
-			float4 t8 = src.SampleLevel(lin, t1 + t6, 0);
-			t2 = 0.25 * (src.SampleLevel(lin, t1, 0) + t7 + t5 + t8);
+			float4 t5 = 0;
+			[unroll]
+			for (int i = 0; i < 2; i++) {
+				[unroll]
+				for (int j = 0; j < 2; j++) {
+					t5 += src.SampleLevel(lin, 0.5 * float2(j, i) * texel + t1, 0);
+				}
+			}
+			t2 = 0.25 * t5;
 			break;
 	}
 	dst[sv_dispatchthreadid.xy] = t2;

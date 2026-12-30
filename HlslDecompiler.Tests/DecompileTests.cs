@@ -292,6 +292,8 @@ public class DecompileTests
     [TestCase("ps_3_0", "poisson_disk_shadow_taps")]
     [TestCase("ps_3_0", "poisson_disk_blur_taps")]
     [TestCase("ps_2_0", "weighted_taps_at_literal_offsets")]
+    [TestCase("ps_3_0", "blur_taps_between_texels")]
+    [TestCase("ps_3_0", "pcf_grid_between_texels")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

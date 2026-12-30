@@ -5651,6 +5651,9 @@ public partial class HlslAstWriter : HlslWriter
         // A weighted kernel's weights, `tap * w[i]`; null for a sum of bare taps.
         public TapWeights Weights { get; init; }
 
+        // Taps between texels: each moved lane's counter times Stride plus Bias.
+        public (float Bias, float Stride) Between { get; init; } = (0, 1);
+
         // The term of one tap at the counters' starts, null where none is alone.
         public HlslTreeNode StartTerm { get; init; }
 
@@ -7624,7 +7627,15 @@ public partial class HlslAstWriter : HlslWriter
                 return null;
             }
         }
-        if (GridOf(factors, taps.Count, lanes) is not var (axes, laneFactors, starts, counts))
+        // Taps between texels, `(float2(j, i) * 2 - 0.5) * texel`: factors of no
+        // whole step, a grid once the least is taken off and the step divided out.
+        (float Bias, float Stride) between = (0, 1);
+        if (BetweenTexels(factors, taps.Count, lanes, whole: GridOf(factors, taps.Count, lanes) == null) is { } shifted)
+        {
+            (factors, between) = shifted;
+        }
+        if (GridOf(factors, taps.Count, lanes) is not var (axes, laneFactors, starts, counts)
+            || between.Bias != 0 && laneFactors.Any(factor => factor is not (0 or 1)))
         {
             return null;
         }
@@ -7671,6 +7682,7 @@ public partial class HlslAstWriter : HlslWriter
                 Weights = weights,
                 StartTerm = startTerm,
                 Around = nested ? (firstTerm, aroundShared) : null,
+                Between = between,
             },
         };
     }
@@ -7875,6 +7887,7 @@ public partial class HlslAstWriter : HlslWriter
             || !grid.Counts.SequenceEqual(first.Grid.Counts)
             || !grid.Lanes.Select(l => l.Axis).SequenceEqual(first.Grid.Lanes.Select(l => l.Axis))
             || lane.Iterations.Count != first.Iterations.Count
+            || grid.Between != first.Grid.Between
             || (grid.Weights == null) != (first.Grid.Weights == null)
             || grid.Weights != null && !grid.Weights.Reads.Zip(first.Grid.Weights.Reads).All(pair => pair switch
             {
@@ -7887,8 +7900,10 @@ public partial class HlslAstWriter : HlslWriter
         }
         // A weighted term is a product per lane; its tap is the lanes' one sample.
         static HlslTreeNode TapOf(HlslTreeNode term) => WeightedTaps(term)?[0].Tap ?? term;
-        return first.Iterations.All(tap => lane.Iterations.Count(other => ReferenceEquals(other, tap)
-            || HlslTreeNode.IsSameInstruction(TapOf(other), TapOf(tap))) == 1);
+        // The same term is the same tap, though fxc compared two taps in one
+        // instruction (`cmp r0.yz` of a nested PCF tap's terms).
+        return first.Iterations.All(tap => lane.Iterations.Any(other => ReferenceEquals(other, tap))
+            || lane.Iterations.Count(other => HlslTreeNode.IsSameInstruction(TapOf(other), TapOf(tap))) == 1);
     }
 
     private static bool IsSameTap(TextureLoadOutputNode first, TextureLoadOutputNode tap, int lanes)
@@ -8061,6 +8076,67 @@ public partial class HlslAstWriter : HlslWriter
         return null;
     }
 
+    // Factors of no whole step, every moved lane from one least value by one
+    // whole multiple of a step: the factors less it over the step, and the two.
+    // With whole, whole factors too (odd ones, `2 * i - 3`) on one lane, which
+    // make no grid as they are. Null where the factors are whole otherwise, or make no such grid.
+    private static (float[,] Factors, (float Bias, float Stride) Between)? BetweenTexels(float[,] factors, int taps, int lanes,
+        bool whole)
+    {
+        int[] moved = [.. Enumerable.Range(0, lanes).Where(l => Enumerable.Range(0, taps).Any(t => factors[t, l] != 0))];
+        // Whole on two lanes, `(2 * k - 1) * texel` per lane costs fxc a mad
+        // more than the taps unrolled: a one-lane kernel only.
+        bool allWhole = moved.All(l => Enumerable.Range(0, taps).All(t => factors[t, l] == MathF.Floor(factors[t, l])));
+        if (moved.Length == 0 || allWhole && (!whole || moved.Length != 1))
+        {
+            return null;
+        }
+        float bias = factors[0, moved[0]];
+        foreach (int l in moved)
+        {
+            for (int t = 0; t < taps; t++)
+            {
+                bias = MathF.Min(bias, factors[t, l]);
+            }
+        }
+        // Each moved lane reaches the least, and steps from it in whole multiples
+        // of the smallest step.
+        float stride = 0;
+        foreach (int l in moved)
+        {
+            for (int t = 0; t < taps; t++)
+            {
+                float step = factors[t, l] - bias;
+                if (step > 0 && (stride == 0 || step < stride))
+                {
+                    stride = step;
+                }
+            }
+        }
+        if (stride == 0 || !allWhole && bias == MathF.Floor(bias) && stride == MathF.Floor(stride))
+        {
+            return null;
+        }
+        var shifted = new float[taps, lanes];
+        foreach (int l in moved)
+        {
+            if (!Enumerable.Range(0, taps).Any(t => factors[t, l] == bias))
+            {
+                return null;
+            }
+            for (int t = 0; t < taps; t++)
+            {
+                float multiple = (factors[t, l] - bias) / stride;
+                if (multiple != MathF.Round(multiple) || bias + MathF.Round(multiple) * stride != factors[t, l])
+                {
+                    return null;
+                }
+                shifted[t, l] = MathF.Round(multiple);
+            }
+        }
+        return (shifted, (bias, stride));
+    }
+
     private static int Gcd(int a, int b)
     {
         return b == 0 ? Math.Abs(a) : Gcd(b, a % b);
@@ -8134,6 +8210,15 @@ public partial class HlslAstWriter : HlslWriter
             else if (lane.Factor != 1)
             {
                 count = new MultiplyOperation(new ConstantNode(lane.Factor), count);
+            }
+            // Between texels: `(float2(j, i) * 2 - 0.5) * texel`.
+            if (grid.Between.Stride != 1)
+            {
+                count = new MultiplyOperation(count, new ConstantNode(grid.Between.Stride));
+            }
+            if (grid.Between.Bias != 0)
+            {
+                count = new AddOperation(count, new ConstantNode(grid.Between.Bias));
             }
             inputs[1 + l] = new AddOperation(lane.Base, new MultiplyOperation(count, lane.Offset));
         }

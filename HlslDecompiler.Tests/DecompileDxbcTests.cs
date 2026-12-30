@@ -937,6 +937,7 @@ public class DecompileDxbcTests
     [TestCase("ps_5_0", "gaussian_taps_at_immediate_offsets")]
     [TestCase("ps_5_0", "weighted_column_at_immediate_offsets")]
     [TestCase("ps_5_0", "weighted_pcf_at_immediate_offsets")]
+    [TestCase("ps_5_0", "poisson_disk_compare_taps")]
     public void DecompileTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

@@ -5959,6 +5959,11 @@ public partial class HlslAstWriter : HlslWriter
             }
             if (sum.Leaves[0][p].Leaf is ConstantNode)
             {
+                // A table's literals, by their values: the lanes of one tap read the same.
+                if (_tabledLiterals || ResourceElements(sum.Leaves, sum.Varying) == null)
+                {
+                    starts["literals " + string.Join(", ", sum.Leaves.Select(l => ((ConstantNode)l[p].Leaf).Value))] = 0;
+                }
                 continue;
             }
             if (ResourceArrayElement(sum.Leaves[0][p].Leaf) is var (resourceArray, resourceElement))
@@ -6050,7 +6055,43 @@ public partial class HlslAstWriter : HlslWriter
     private UnrolledSum TryUnrolledSum(HlslTreeNode top)
     {
         return TryUnrolledSum(top, signed: false) ?? TryUnrolledSum(top, signed: true)
-            ?? WithSteppedLiterals(() => TryUnrolledSum(top, signed: false));
+            ?? WithSteppedLiterals(() => TryUnrolledSum(top, signed: false))
+            ?? WithTabledLiterals(() => TryUnrolledSum(top, signed: false));
+    }
+
+    // Taps whose iterations differ in literals alone, offsets of no pattern (a
+    // Poisson disk's): a loop over a table of them the writer declares, tried last.
+    private bool _tabledLiterals;
+
+    private UnrolledSum WithTabledLiterals(Func<UnrolledSum> attempt)
+    {
+        _tabledLiterals = true;
+        try
+        {
+            return attempt();
+        }
+        finally
+        {
+            _tabledLiterals = false;
+        }
+    }
+
+    // A tabled loop's literal positions: the float literals that vary, at most a
+    // float4 of them, each its own node in the first iteration and read nowhere
+    // else in it, so the copy can read each from its column of the table. The
+    // iteration takes a texture sample: a table of anything else is just a sum
+    // written longer. Null where they are no such table.
+    private List<int> TabledLiterals(HlslTreeNode first,
+        List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves, List<int> varying)
+    {
+        List<int> positions = [.. varying.Where(p => leaves[0][p].Leaf is ConstantNode { IntegerValue: null })];
+        if (positions.Count == 0 || positions.Count > 4
+            || positions.Any(p => leaves[0].Count(pair => ReferenceEquals(pair.Leaf, leaves[0][p].Leaf)) != 1)
+            || !IterationNodes(first, leaves[0]).Any(node => node is TextureLoadOutputNode))
+        {
+            return null;
+        }
+        return positions;
     }
 
     // Iterations may differ in a literal that steps with a resource array's
@@ -6073,7 +6114,7 @@ public partial class HlslAstWriter : HlslWriter
 
     // A literal that may step from iteration to iteration: a float, in the
     // stepped-literal attempt.
-    private bool IsSteppedLiteral(HlslTreeNode node) => _steppedLiterals && node is ConstantNode { IntegerValue: null };
+    private bool IsSteppedLiteral(HlslTreeNode node) => (_steppedLiterals || _tabledLiterals) && node is ConstantNode { IntegerValue: null };
 
     // A resource array's element read by a literal index, `t[2]`: its array's name
     // and the element.
@@ -6137,6 +6178,8 @@ public partial class HlslAstWriter : HlslWriter
         HashSet<HlslTreeNode> negative = HlslTreeNode.NewNodeSet();
         var stack = new Stack<(HlslTreeNode Node, bool Negative)>();
         stack.Push((top, false));
+        // Where each addend sits: how deep in the chain, and which operand.
+        var places = new Dictionary<HlslTreeNode, (int Depth, int Operand)>(ReferenceEqualityComparer.Instance);
         while (stack.Count != 0)
         {
             (HlslTreeNode node, bool negated) = stack.Pop();
@@ -6145,6 +6188,9 @@ public partial class HlslAstWriter : HlslWriter
             if ((_foldChain == null ? node is AddOperation : node.GetType() == _foldChain) && linked)
             {
                 chain.Add(node);
+                int depth = places.TryGetValue(node, out var place) ? place.Depth + 1 : 0;
+                places[node.Inputs[1]] = (depth, 1);
+                places[node.Inputs[0]] = (depth, 0);
                 stack.Push((node.Inputs[1], negated));
                 stack.Push((node.Inputs[0], negated));
             }
@@ -6205,6 +6251,14 @@ public partial class HlslAstWriter : HlslWriter
         // In counter order, then paired again against the first iteration.
         int order = varying.FirstOrDefault(p => leaves[0][p].Leaf is not ConstantNode { IntegerValue: null }, varying[0]);
         members = [.. Enumerable.Range(0, members.Count).OrderBy(m => Position(leaves[m][order].Leaf)).Select(m => members[m])];
+        // Only a table's literals vary: in the order fxc added them, the first
+        // deepest in the chain, and of the deepest add the second operand (fxc
+        // adds the next tap to the sum so far, operands either way round).
+        if (_tabledLiterals && leaves[0][order].Leaf is ConstantNode { IntegerValue: null })
+        {
+            members = [.. members.OrderByDescending(m => places.TryGetValue(m, out var place) ? place.Depth : 0)
+                .ThenByDescending(m => places.TryGetValue(m, out var place) ? place.Operand : 0)];
+        }
         if (PairLeaves(members, signed) is not var (ordered, orderedVarying)
             || !orderedVarying.SequenceEqual(varying))
         {
@@ -6241,9 +6295,18 @@ public partial class HlslAstWriter : HlslWriter
         int[] elements = ResourceElements(leaves, varying);
         foreach (int p in varying)
         {
-            // Literals stepping with a resource array's element.
+            // Literals stepping with a resource array's element, or a table's.
             if (leaves[0][p].Leaf is ConstantNode { IntegerValue: null })
             {
+                if (elements == null && _tabledLiterals)
+                {
+                    if (TabledLiterals(first, leaves, varying) == null)
+                    {
+                        return false;
+                    }
+                    readsAnArray = true;
+                    continue;
+                }
                 if (elements == null
                     || LiteralStep([.. leaves.Select(l => ((ConstantNode)l[p].Leaf).Value)], elements) == null)
                 {
@@ -8105,7 +8168,8 @@ public partial class HlslAstWriter : HlslWriter
         LiteralTable table = null;
         if (weights.Table != null)
         {
-            (table, anchor) = _pendingLiteralTables.FirstOrDefault(pending => pending.Table.Values.SequenceEqual(weights.Table));
+            (table, anchor) = _pendingLiteralTables.FirstOrDefault(pending => pending.Table.Width == 1
+                && pending.Table.Values.SequenceEqual(weights.Table));
             if (table == null)
             {
                 string name = _pendingLiteralTables.Count == 0 ? "weights" : $"weights{_pendingLiteralTables.Count}";
@@ -8303,8 +8367,38 @@ public partial class HlslAstWriter : HlslWriter
                 }
                 continue;
             }
+            // Literals of no step are a table's columns, `offsets[i]`.
+            if (ResourceElements(lane.Leaves, lane.Varying) == null
+                && TabledLiterals(lane.Iterations[0], lane.Leaves, lane.Varying) is { } tabled
+                && !tabled.Any(p => copies.ContainsKey(lane.Leaves[0][p].Leaf)))
+            {
+                // What moves a sample's coordinates is a table of offsets, the
+                // rest (a tap's weight) one of weights.
+                HashSet<HlslTreeNode> within = IterationNodes(lane.Iterations[0], lane.Leaves[0]);
+                bool MovesTap(HlslTreeNode node) => node.Outputs.Any(reader => within.Contains(reader)
+                    && (reader is TextureLoadOutputNode || MovesTap(reader)));
+                foreach (var columns in tabled.GroupBy(p => MovesTap(lane.Leaves[0][p].Leaf)).OrderByDescending(g => g.Key))
+                {
+                    List<int> part = [.. columns];
+                    string kind = columns.Key ? "offsets" : "weights";
+                    int taken = _pendingLiteralTables.Count(pending => pending.Table.Name.StartsWith(kind, StringComparison.Ordinal));
+                    var table = new LiteralTable(taken == 0 ? kind : $"{kind}{taken}",
+                        [.. lane.Leaves.SelectMany(l => part.Select(p => ((ConstantNode)l[p].Leaf).Value))], part.Count);
+                    _pendingLiteralTables.Add((table, lane.Leaves[0][part[0]].Leaf));
+                    for (int column = 0; column < part.Count; column++)
+                    {
+                        copies[lane.Leaves[0][part[column]].Leaf] = part.Count == 1
+                            ? new LiteralTableNode(table, counter)
+                            : new LiteralTableNode(table, counter, column);
+                    }
+                }
+            }
             foreach (int p in lane.Varying)
             {
+                if (copies.ContainsKey(lane.Leaves[0][p].Leaf))
+                {
+                    continue;
+                }
                 if (lane.Leaves[0][p].Leaf is ConstantNode { IntegerValue: not null } sampleIndex)
                 {
                     int step = IsSharedIndex(sampleIndex) ? SharedIndexStep(lane.Leaves, p) : 1;

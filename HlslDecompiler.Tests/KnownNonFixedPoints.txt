@@ -99,3 +99,4 @@ reworded ps_5_0/bit_positions_kept_signed
 reordered cs_5_0/double_conversions_read_twice_named
 reworded ps_4_0/min_of_texels_beside_a_doubled_texel
 reworded vs_5_0/dual_quaternion_rows_blended
+reworded ps_2_0/weighted_taps_at_literal_offsets

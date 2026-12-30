@@ -289,6 +289,9 @@ public class DecompileTests
     [TestCase("vs_3_0", "light_sum_read_by_two_outputs")]
     [TestCase("vs_3_0", "negated_view_normalized_before_a_loop")]
     [TestCase("ps_2_0", "bloom_taps_from_a_moved_literal")]
+    [TestCase("ps_3_0", "poisson_disk_shadow_taps")]
+    [TestCase("ps_3_0", "poisson_disk_blur_taps")]
+    [TestCase("ps_2_0", "weighted_taps_at_literal_offsets")]
     public void DecompileShaderTest(string profile, string baseFilename)
     {
         string compiledShaderFilename = $"CompiledShaders{Path.DirectorySeparatorChar}{profile}{Path.DirectorySeparatorChar}{baseFilename}.fxc";

@@ -896,7 +896,19 @@ public sealed class NodeCompiler
 
         if (first is LiteralTableNode literals)
         {
-            return $"{literals.Table.Name}[{CompileAsInteger([literals.Index])}]";
+            string element = $"{literals.Table.Name}[{CompileAsInteger([literals.Index])}]";
+            if (literals.Table.Width == 1)
+            {
+                return element;
+            }
+            // A table of vectors: its element whole, or swizzled to the lanes read.
+            string swizzle = string.Concat(components.Select(component => "xyzw"[((LiteralTableNode)component).ComponentIndex]));
+            // One lane promoted to a vector reads once: `offsets[i].x`.
+            if (swizzle.Distinct().Count() == 1)
+            {
+                swizzle = swizzle[..1];
+            }
+            return swizzle == "xyzw"[..literals.Table.Width] ? element : $"{element}.{swizzle}";
         }
 
         if (first is IHasComponentIndex)

@@ -7229,7 +7229,7 @@ public partial class HlslAstWriter : HlslWriter
         }
         return TryTapGrid(top, chain, terms, weighted: false) ?? TryTapGrid(top, chain, terms, weighted: true)
             ?? TryTapGrid(top, chain, terms, weighted: false, nested: true)
-            ?? TryOffsetGrid(top, chain, terms);
+            ?? TryOffsetGrid(top, chain, terms, weighted: false) ?? TryOffsetGrid(top, chain, terms, weighted: true);
     }
 
     /// <summary>
@@ -7237,20 +7237,29 @@ public partial class HlslAstWriter : HlslWriter
     /// `SampleCmpLevelZero(cmp, uv, z, int2(x, y))` fxc unrolled: the coordinates
     /// are the same in every tap, and the offsets run through a range on one axis
     /// or through every point of a rectangle, as moved coordinates do for
-    /// TryTapGrid. Null otherwise.
+    /// TryTapGrid. Weighted, each tap times its weight, `tap * w[i + 2]`, read as
+    /// TryTapGrid's weights are. Null otherwise.
     /// </summary>
-    private UnrolledSum TryOffsetGrid(HlslTreeNode top, List<HlslTreeNode> chain, List<HlslTreeNode> terms)
+    private UnrolledSum TryOffsetGrid(HlslTreeNode top, List<HlslTreeNode> chain, List<HlslTreeNode> terms, bool weighted)
     {
-        if (terms.FirstOrDefault(term => term is TextureLoadOutputNode { SampleOffsets: not null })
-            is not TextureLoadOutputNode first)
+        (HlslTreeNode Tap, HlslTreeNode Weight, bool WeightFirst)[] TapsOf(HlslTreeNode term) => weighted
+            ? WeightedTaps(term) is { } found
+                && found.All(entry => entry.Tap is TextureLoadOutputNode { SampleOffsets: not null }) ? found : null
+            : term is TextureLoadOutputNode { SampleOffsets: not null } bare ? [(bare, null, false)] : null;
+        if (terms.FirstOrDefault(term => TapsOf(term) != null) is not HlslTreeNode firstTerm)
         {
             return null;
         }
-        bool IsAlike(TextureLoadOutputNode tap) => tap.SampleOffsets != null
+        var first = (TextureLoadOutputNode)TapsOf(firstTerm)[0].Tap;
+        bool IsAlike(HlslTreeNode node) => node is TextureLoadOutputNode tap
             && tap.GetType() == first.GetType() && tap.Inputs.Count == first.Inputs.Count
             && HasSameOwnState(first, tap, ignoring: nameof(TextureLoadOutputNode.SampleOffsets))
             && tap.Inputs.Zip(first.Inputs).All(pair => NodeGrouper.AreNodesEquivalent(pair.First, pair.Second));
-        List<HlslTreeNode> taps = [.. terms.Where(term => term is TextureLoadOutputNode tap && IsAlike(tap))];
+        List<HlslTreeNode> tapTerms = [.. terms.Where(term => TapsOf(term) is { } found
+            && found.All(entry => IsAlike(entry.Tap)))];
+        // Per tap, a pair term's two in turn.
+        var entries = tapTerms.SelectMany(TapsOf).ToList();
+        List<HlslTreeNode> taps = [.. entries.Select(entry => entry.Tap)];
         if (taps.Count < RerollMinimumCount)
         {
             return null;
@@ -7270,18 +7279,43 @@ public partial class HlslAstWriter : HlslWriter
         {
             return null;
         }
+        TapWeights weights = null;
+        if (weighted)
+        {
+            HlslTreeNode[] reads = [.. entries.Select(entry => entry.Weight)];
+            weights = WeightsOf(reads, factors, axes, laneFactors, starts, counts);
+            if (weights == null && counts.Length == 1)
+            {
+                // Weights running against the offsets: the counter runs the other way.
+                float[] flipped = [.. laneFactors.Select(factor => -factor)];
+                int[] flippedStarts = [-(starts[0] + counts[0] - 1)];
+                weights = WeightsOf(reads, factors, axes, flipped, flippedStarts, counts);
+                if (weights != null)
+                {
+                    (laneFactors, starts) = (flipped, flippedStarts);
+                }
+            }
+            if (weights == null)
+            {
+                return null;
+            }
+            weights = weights with { First = entries.Count(entry => entry.WeightFirst) * 2 > entries.Count };
+        }
         TapLane[] tapLanes = [.. Enumerable.Range(0, lanes).Select(l => new TapLane(null, null, axes[l], laneFactors[l]))];
-        HlslTreeNode startTerm = StartTerm(taps, taps, factors, axes, laneFactors, starts);
+        HlslTreeNode startTerm = StartTerm(tapTerms, taps, factors, axes, laneFactors, starts);
         HashSet<HlslTreeNode> iterations = HlslTreeNode.NewNodeSet();
-        iterations.UnionWith(taps);
-        // Every tap reads the same coordinates, compare value and resources.
-        List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves = [.. taps.Select(term =>
-            first.Inputs.Select(leaf => (leaf, leaf)).ToList())];
-        return new UnrolledSum(top, chain, taps, leaves, [],
+        iterations.UnionWith(tapTerms);
+        // Every tap reads the same coordinates, compare value and resources, and
+        // a weighted one its weights.
+        List<HlslTreeNode> shared = [.. first.Inputs, .. weights?.Reads ?? []];
+        List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves = [.. tapTerms.Select(term =>
+            shared.Select(leaf => (leaf, leaf)).ToList())];
+        return new UnrolledSum(top, chain, tapTerms, leaves, [],
             [.. terms.Where(t => !iterations.Contains(t))])
         {
             Grid = new TapGrid(first, tapLanes, starts, counts)
             {
+                Weights = weights,
                 StartTerm = startTerm,
                 MovesOffsets = true,
             },
@@ -8011,7 +8045,7 @@ public partial class HlslAstWriter : HlslWriter
             moved.OffsetCounters = [.. grid.Lanes.Select(lane => lane.Axis == -1
                 ? new ConstantNode(0)
                 : Counted(lane.Axis == 0 ? columns : rows, lane.Factor))];
-            return moved;
+            return Weighted(grid, moved, columns, rows);
         }
         int lanes = grid.Lanes.Length;
         var inputs = first.Inputs.ToList();

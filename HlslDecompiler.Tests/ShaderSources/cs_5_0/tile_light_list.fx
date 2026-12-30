@@ -35,12 +35,12 @@ void main(CS_IN i)
 	}
 	GroupMemoryBarrierWithGroupSync();
 	float3 t0 = float3(2 * ((float2)i.sv_dispatchthreadid.xy + 0.5) * invScreen - 1, depth.Load(int3(i.sv_dispatchthreadid.xy, 0)));
-	for (uint t1 = i.sv_groupindex; t1 < lightCount; t1 += 64) {
-		if (distance(lights[t1].position, t0) < lights[t1].radius) {
+	for (uint j = i.sv_groupindex; j < lightCount; j += 64) {
+		if (distance(lights[j].position, t0) < lights[j].radius) {
 			uint t2;
 			InterlockedAdd(g1, 1, t2);
 			if (t2 < 32) {
-				g0[t2] = t1;
+				g0[t2] = j;
 			}
 		}
 	}
@@ -49,8 +49,8 @@ void main(CS_IN i)
 	uint t4 = g1;
 	float3 t5 = 0;
 	uint t6 = min(t4, 32);
-	for (uint j = 0; j < t6; j++) {
-		uint t8 = g0[j];
+	for (uint k = 0; k < t6; k++) {
+		uint t8 = g0[k];
 		float t9 = saturate(1 - distance(lights[t8].position, t0) / lights[t8].radius);
 		float t10 = t9 * t9;
 		t5 += lights[t8].colour * lights[t8].intensity * t10;

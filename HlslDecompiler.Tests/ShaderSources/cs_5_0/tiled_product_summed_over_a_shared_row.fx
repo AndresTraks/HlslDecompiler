@@ -20,9 +20,9 @@ struct CS_IN
 void main(CS_IN i)
 {
 	float4 t0 = 0;
-	for (uint t1 = 0; t1 < n; t1 += 8) {
-		g0[i.sv_groupthreadid.y][i.sv_groupthreadid.x] = a[i.sv_dispatchthreadid.y * n + t1 + i.sv_groupthreadid.x];
-		g1[i.sv_groupthreadid.y][i.sv_groupthreadid.x] = b[(t1 + i.sv_groupthreadid.y) * n + i.sv_dispatchthreadid.x];
+	for (uint k = 0; k < n; k += 8) {
+		g0[i.sv_groupthreadid.y][i.sv_groupthreadid.x] = a[i.sv_dispatchthreadid.y * n + k + i.sv_groupthreadid.x];
+		g1[i.sv_groupthreadid.y][i.sv_groupthreadid.x] = b[(k + i.sv_groupthreadid.y) * n + i.sv_dispatchthreadid.x];
 		GroupMemoryBarrierWithGroupSync();
 		[unroll]
 		for (int j = 0; j < 8; j++) {

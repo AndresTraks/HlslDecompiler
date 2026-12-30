@@ -17,6 +17,7 @@ namespace HlslDecompiler.Hlsl;
 /// </summary>
 public static class CounterNaming
 {
+    private static readonly Regex Binding = new(@"\bregister\([^)]*\)", RegexOptions.Compiled);
     private static readonly Regex Header = new(@"for \((?:int|uint) (t\d+) = ", RegexOptions.Compiled);
 
     public static string Name(string text)
@@ -31,7 +32,9 @@ public static class CounterNaming
             }
             Regex named = Word(counter);
             string loop = text[header.Index..end];
-            if (named.IsMatch(text[..header.Index]) || named.IsMatch(text, end))
+            // A binding names registers, not variables: `register(t0)` is no read.
+            string variables = Binding.Replace(text, binding => new string(' ', binding.Length));
+            if (named.IsMatch(variables[..header.Index]) || named.IsMatch(variables, end))
             {
                 from = header.Index + header.Length;
                 continue;

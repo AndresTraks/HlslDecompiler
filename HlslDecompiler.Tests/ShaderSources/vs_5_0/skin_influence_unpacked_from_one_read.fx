@@ -16,8 +16,8 @@ struct VS_IN
 float4 main(VS_IN i) : SV_Position
 {
 	float3 t0 = 0;
-	for (uint t1 = 0; t1 < i.blendcount; t1++) {
-		uint t2 = influences[t1 + i.blendindices];
+	for (uint j = 0; j < i.blendcount; j++) {
+		uint t2 = influences[j + i.blendindices];
 		float t3 = 0.0000152590219 * (float)(t2 >> 16);
 		t0 += t3 * mul(float4(i.position, 1), bones[t2 & 65535]);
 	}

@@ -17,14 +17,14 @@ void main(uint sv_groupindex : SV_GroupIndex)
 		g0 = 0;
 	}
 	GroupMemoryBarrierWithGroupSync();
-	for (uint t0 = sv_groupindex; t0 < itemCount; t0 += 64) {
-		if (scores[t0] < threshold) {
+	for (uint i = sv_groupindex; i < itemCount; i += 64) {
+		if (scores[i] < threshold) {
 			continue;
 		}
 		int t1;
 		InterlockedAdd(g0, 1, t1);
 		if ((uint)t1 < 64) {
-			g1[t1] = t0;
+			g1[t1] = i;
 		}
 	}
 	GroupMemoryBarrierWithGroupSync();

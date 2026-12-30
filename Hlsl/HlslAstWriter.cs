@@ -50,10 +50,10 @@ public partial class HlslAstWriter : HlslWriter
     // value copied on both ways out is the carried variable assigned, and a sum
     // looped into a copy of a variable is looped into the variable. A loop counted
     // in a temp register is counted by i, j or k, and an else holding only an if
-    // chain is `else if`.
+    // chain is `else if`, and a vector of one matrix row's elements is the row.
     protected override string Finish(string text) =>
-        ElseIfChaining.Chain(CounterNaming.Name(AccumulatorFolding.Fold(BreakCopyFolding.Fold(
-            StructuredMatrixNaming.Name(WithoutUnreadTables(StatementRerolling.Reroll(WithLiteralTables(text))))))));
+        MatrixRowSwizzles.Swizzle(ElseIfChaining.Chain(CounterNaming.Name(AccumulatorFolding.Fold(BreakCopyFolding.Fold(
+            StructuredMatrixNaming.Name(WithoutUnreadTables(StatementRerolling.Reroll(WithLiteralTables(text)))))))));
 
     protected override bool LoopsOverInstances => true;
 

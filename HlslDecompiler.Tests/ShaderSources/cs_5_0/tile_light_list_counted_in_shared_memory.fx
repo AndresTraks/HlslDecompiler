@@ -36,12 +36,11 @@ void main(CS_IN i)
 	}
 	GroupMemoryBarrierWithGroupSync();
 	uint t3 = i.sv_groupid.y * tilesX + i.sv_groupid.x;
-	uint t4 = g0;
-	uint t5 = min(t4, 32);
+	uint t4 = min(g0, 32);
 	if (i.sv_groupindex == 0) {
-		tileLights[33 * t3] = t5;
+		tileLights[33 * t3] = t4;
 	}
-	if (i.sv_groupindex < t5) {
+	if (i.sv_groupindex < t4) {
 		tileLights[33 * t3 + i.sv_groupindex + 1] = g1[i.sv_groupindex];
 	}
 }

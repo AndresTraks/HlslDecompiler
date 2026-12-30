@@ -4191,32 +4191,25 @@ public sealed class NodeCompiler
             case PowerOperation _:
             case ArcTangent2Operation _:
                 {
-                    var value1 = Compile(components.Select(g => g.Inputs[0]));
-                    var value2 = Compile(components.Select(g => g.Inputs[1]));
-
                     // min/max pick the overload from the operands: one unsigned operand
-                    // makes the call unsigned.
+                    // makes the call unsigned, and imin/imax cast unsigned operands to
+                    // int. Each operand is compiled once, its cast decided first: a
+                    // second compile records it twice, which reads as a value written
+                    // out twice and names it (`uint t4 = g0; min(t4, 32)`).
                     bool isUnsigned = operation is MinimumOperation { IsUnsigned: true }
                         or MaximumOperation { IsUnsigned: true };
-                    if (isUnsigned && !IsUnsignedAlready(operation.Inputs[0]) && !IsUnsignedAlready(operation.Inputs[1]))
-                    {
-                        string size = components.Count > 1 ? components.Count.ToString() : "";
-                        value1 = $"(uint{size}){CompileOperand(components.Select(g => g.Inputs[0]))}";
-                    }
-                    // So imin/imax cast unsigned operands to int.
-                    else if (!isUnsigned && operation is MinimumOperation or MaximumOperation
-                        && ValueTypes.ComputesInIntegers(operation) == true)
-                    {
-                        string size = components.Count > 1 ? components.Count.ToString() : "";
-                        if (IsUnsignedAlready(operation.Inputs[0]))
-                        {
-                            value1 = $"(int{size}){CompileOperand(components.Select(g => g.Inputs[0]))}";
-                        }
-                        if (IsUnsignedAlready(operation.Inputs[1]))
-                        {
-                            value2 = $"(int{size}){CompileOperand(components.Select(g => g.Inputs[1]))}";
-                        }
-                    }
+                    string size = components.Count > 1 ? components.Count.ToString() : "";
+                    bool castsToUnsigned = isUnsigned
+                        && !IsUnsignedAlready(operation.Inputs[0]) && !IsUnsignedAlready(operation.Inputs[1]);
+                    bool castsToInt = !isUnsigned && operation is MinimumOperation or MaximumOperation
+                        && ValueTypes.ComputesInIntegers(operation) == true;
+                    string CompileOperandOf(int index, string cast) => cast != null
+                        ? $"({cast}{size}){CompileOperand(components.Select(g => g.Inputs[index]))}"
+                        : Compile(components.Select(g => g.Inputs[index]));
+                    var value1 = CompileOperandOf(0, castsToUnsigned ? "uint"
+                        : castsToInt && IsUnsignedAlready(operation.Inputs[0]) ? "int" : null);
+                    var value2 = CompileOperandOf(1,
+                        castsToInt && IsUnsignedAlready(operation.Inputs[1]) ? "int" : null);
 
                     var name = operation.HlslFunction;
                     // min and max take their operands in an order of their own, as
@@ -7353,6 +7346,14 @@ public sealed class NodeCompiler
             case FirstBitHighOperation high:
                 return IsUnsignedAlready(high.Inputs[0]);
             // A uint buffer element: `x / (int)s[i]` is signed only through the cast.
+            // A read of groupshared memory declared uint.
+            case LoadStructuredNode { Inputs: [_, _, RegisterInputNode
+                {
+                    RegisterComponentKey.RegisterKey: D3D10RegisterKey { OperandType: OperandType.ThreadGroupSharedMemory } shared,
+                }, ..] }
+                when _registers.ThreadGroupSharedTypes.TryGetValue(shared.Number, out string sharedType)
+                    && sharedType == "uint":
+                return true;
             case LoadStructuredNode { IsUnsignedElement: true }:
             case ConsumeNode { IsUnsignedElement: true }:
             case ResourceLoadNode { IsUnsignedTexel: true }:

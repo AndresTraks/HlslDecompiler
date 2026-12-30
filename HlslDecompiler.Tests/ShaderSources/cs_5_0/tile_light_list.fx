@@ -46,14 +46,13 @@ void main(CS_IN i)
 	}
 	GroupMemoryBarrierWithGroupSync();
 	float3 t3 = gbuffer.Load(int3(i.sv_dispatchthreadid.xy, 0)).xyz;
-	uint t4 = g1;
-	float3 t5 = 0;
-	uint t6 = min(t4, 32);
-	for (uint k = 0; k < t6; k++) {
-		uint t8 = g0[k];
-		float t9 = saturate(1 - distance(lights[t8].position, t0) / lights[t8].radius);
-		float t10 = t9 * t9;
-		t5 += lights[t8].colour * lights[t8].intensity * t10;
+	float3 t4 = 0;
+	uint t5 = min(g1, 32);
+	for (uint k = 0; k < t5; k++) {
+		uint t7 = g0[k];
+		float t8 = saturate(1 - distance(lights[t7].position, t0) / lights[t7].radius);
+		float t9 = t8 * t8;
+		t4 += lights[t7].colour * lights[t7].intensity * t9;
 	}
-	output[i.sv_dispatchthreadid.xy] = float4(t3 * t5, gbuffer.Load(int3(i.sv_dispatchthreadid.xy, 0)).w);
+	output[i.sv_dispatchthreadid.xy] = float4(t3 * t4, gbuffer.Load(int3(i.sv_dispatchthreadid.xy, 0)).w);
 }

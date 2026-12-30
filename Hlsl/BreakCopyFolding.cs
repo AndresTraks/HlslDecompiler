@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace HlslDecompiler.Hlsl;
@@ -64,7 +65,94 @@ public static class BreakCopyFolding
             lines.RemoveAt(i + 5);
             lines.RemoveAt(i + 2);
         }
+        FoldDeclaredCopies(lines);
         return string.Join("\r\n", lines);
+    }
+
+    /// <summary>
+    /// The same copies of a value the body declares, where the test does not read
+    /// it: a march's step,
+    /// <code>
+    /// float2 t6 = t5 - t0;
+    /// ...
+    /// if (t4 &gt;= 1) {
+    ///     t5 = t6;
+    ///     break;
+    /// }
+    /// t5 = t6;
+    /// </code>
+    /// is the carried variable stepped where the value is declared, `t5 -= t0;`,
+    /// and read by its own name after. Only where nothing between reads the
+    /// carried variable, which by then holds the new value.
+    /// </summary>
+    private static void FoldDeclaredCopies(List<string> lines)
+    {
+        for (int i = 0; i + 5 < lines.Count; i++)
+        {
+            if (If.Match(lines[i]) is not { Success: true } test
+                || test.Groups[1].Value.Length == 0
+                || Assignment.Match(lines[i + 1]) is not { Success: true } breakCopy)
+            {
+                continue;
+            }
+            string indent = test.Groups[1].Value;
+            string carried = breakCopy.Groups[2].Value;
+            string copied = breakCopy.Groups[3].Value;
+            if (breakCopy.Groups[1].Value != indent + "\t"
+                || !Regex.IsMatch(copied, @"^[A-Za-z_]\w*$") || carried == copied
+                || lines[i + 2] != indent + "\tbreak;"
+                || lines[i + 3] != indent + "}"
+                || lines[i + 4] != $"{indent}{carried} = {copied};"
+                || lines[i + 5] != indent[..^1] + "}")
+            {
+                continue;
+            }
+            var declaration = new Regex($@"^{Regex.Escape(indent)}[A-Za-z_]\w* {Regex.Escape(copied)} = (.+);$");
+            int declared = -1;
+            for (int k = i - 1; k >= 0 && lines[k].StartsWith(indent, System.StringComparison.Ordinal); k--)
+            {
+                if (declaration.Match(lines[k]) is { Success: true })
+                {
+                    declared = k;
+                }
+            }
+            var carriedName = new Regex($@"\b{Regex.Escape(carried)}\b");
+            var copiedName = new Regex($@"\b{Regex.Escape(copied)}\b");
+            if (declared < 0
+                || DeclaringLoop(lines, i, indent, copied) is not int header
+                || copiedName.IsMatch(lines[header])
+                || Enumerable(lines, declared + 1, i + 1).Any(carriedName.IsMatch))
+            {
+                continue;
+            }
+            string value = declaration.Match(lines[declared]).Groups[1].Value;
+            Match step = Regex.Match(value, $@"^{Regex.Escape(carried)} ([-+*/]) (.+)$");
+            lines[declared] = step.Success && IsOperand(step.Groups[2].Value)
+                ? $"{indent}{carried} {step.Groups[1].Value}= {step.Groups[2].Value};"
+                : $"{indent}{carried} = {value};";
+            for (int k = declared + 1; k <= i; k++)
+            {
+                lines[k] = copiedName.Replace(lines[k], carried);
+            }
+            lines.RemoveAt(i + 4);
+            lines.RemoveAt(i + 1);
+        }
+    }
+
+    private static IEnumerable<string> Enumerable(List<string> lines, int from, int to)
+    {
+        for (int k = from; k < to; k++)
+        {
+            yield return lines[k];
+        }
+    }
+
+    // Nothing an operator in front could split: `t0`, `t0.xy`, `a[i].b`, `f(x)`.
+    private static bool IsOperand(string text)
+    {
+        return Regex.IsMatch(text, @"^[A-Za-z_]\w*(\.\w+|\[[^\[\]]*\])*$")
+            || Regex.IsMatch(text, @"^[A-Za-z_]\w*\([^()]*\)$")
+            || Regex.IsMatch(text, @"^\d+(\.\d+)?$");
     }
 
     // The header of the loop whose body, at this indent, declares the variable

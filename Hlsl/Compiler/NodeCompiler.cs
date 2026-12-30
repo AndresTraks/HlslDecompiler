@@ -5188,6 +5188,16 @@ public sealed class NodeCompiler
             : $", {offsets}";
     }
 
+    // A rerolled tap's offsets, its loop's counters: `int2(j, i)`.
+    private string CompileOffsetCounters(HlslTreeNode[] counters, ResourceDefinition texture)
+    {
+        int dimension = texture.GetOffsetSize();
+        string offsets = string.Join(", ", counters.Take(dimension).Select(counter => Compile([counter], 1)));
+        return dimension > 1
+            ? $", int{dimension}({offsets})"
+            : $", {offsets}";
+    }
+
     // The clamp and status come after the offset, so a call passing them writes a
     // zero offset where the instruction has none. Cubes and buffers take no offset.
     private static string ZeroOffsetBeforeStatus(ResourceDefinition texture)
@@ -6137,7 +6147,9 @@ public sealed class NodeCompiler
                     };
                     extraArguments = $", {CompileFloatOperand(textureLoad.ScalarArgument)}";
                 }
-                extraArguments += CompileSampleOffsets(textureLoad.SampleOffsets, textureDefinition);
+                extraArguments += textureLoad.OffsetCounters != null
+                    ? CompileOffsetCounters(textureLoad.OffsetCounters, textureDefinition)
+                    : CompileSampleOffsets(textureLoad.SampleOffsets, textureDefinition);
                 if (textureLoad.Controls.HasFlag(TextureLoadControls.ProgrammableOffset))
                 {
                     // An immediate offset is integer bits (`l(-9, -8)`), not floats.

@@ -5661,6 +5661,10 @@ public partial class HlslAstWriter : HlslWriter
         // A groupshared element's input each lane is: [column, row] of a vector's
         // lane, [address] of a one-dimensional array's element.
         public int[] LaneInputs { get; init; }
+
+        // Taps alike but for their immediate texel offsets: Lanes are the offset's
+        // components, and the loop's tap takes the counters as its offset.
+        public bool MovesOffsets { get; init; }
     }
 
     // How a weighted kernel's counters read its weights.
@@ -7155,7 +7159,7 @@ public partial class HlslAstWriter : HlslWriter
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, System.Reflection.PropertyInfo[]> _ownState = new();
 
     // The node's own fields (a component, a comparison, a cast's type), not its inputs.
-    private static bool HasSameOwnState(HlslTreeNode a, HlslTreeNode b)
+    private static bool HasSameOwnState(HlslTreeNode a, HlslTreeNode b, string ignoring = null)
     {
         Type type = a.GetType();
         if (!_ownState.TryGetValue(type, out System.Reflection.PropertyInfo[] properties))
@@ -7194,6 +7198,10 @@ public partial class HlslAstWriter : HlslWriter
                 }
                 continue;
             }
+            if (property.Name == ignoring)
+            {
+                continue;
+            }
             object x = property.GetValue(a);
             object y = property.GetValue(b);
             if (x is int[] xs && y is int[] ys ? !xs.SequenceEqual(ys) : !Equals(x, y))
@@ -7220,7 +7228,64 @@ public partial class HlslAstWriter : HlslWriter
                 ?? TryTapGrid(top, chain, terms, weighted: false, nested: true);
         }
         return TryTapGrid(top, chain, terms, weighted: false) ?? TryTapGrid(top, chain, terms, weighted: true)
-            ?? TryTapGrid(top, chain, terms, weighted: false, nested: true);
+            ?? TryTapGrid(top, chain, terms, weighted: false, nested: true)
+            ?? TryOffsetGrid(top, chain, terms);
+    }
+
+    /// <summary>
+    /// One sample summed at immediate texel offsets on a grid, a PCF kernel's
+    /// `SampleCmpLevelZero(cmp, uv, z, int2(x, y))` fxc unrolled: the coordinates
+    /// are the same in every tap, and the offsets run through a range on one axis
+    /// or through every point of a rectangle, as moved coordinates do for
+    /// TryTapGrid. Null otherwise.
+    /// </summary>
+    private UnrolledSum TryOffsetGrid(HlslTreeNode top, List<HlslTreeNode> chain, List<HlslTreeNode> terms)
+    {
+        if (terms.FirstOrDefault(term => term is TextureLoadOutputNode { SampleOffsets: not null })
+            is not TextureLoadOutputNode first)
+        {
+            return null;
+        }
+        bool IsAlike(TextureLoadOutputNode tap) => tap.SampleOffsets != null
+            && tap.GetType() == first.GetType() && tap.Inputs.Count == first.Inputs.Count
+            && HasSameOwnState(first, tap, ignoring: nameof(TextureLoadOutputNode.SampleOffsets))
+            && tap.Inputs.Zip(first.Inputs).All(pair => NodeGrouper.AreNodesEquivalent(pair.First, pair.Second));
+        List<HlslTreeNode> taps = [.. terms.Where(term => term is TextureLoadOutputNode tap && IsAlike(tap))];
+        if (taps.Count < RerollMinimumCount)
+        {
+            return null;
+        }
+        int lanes = first.SampleOffsets.Length;
+        var factors = new float[taps.Count, lanes];
+        for (int t = 0; t < taps.Count; t++)
+        {
+            for (int l = 0; l < lanes; l++)
+            {
+                factors[t, l] = ((TextureLoadOutputNode)taps[t]).SampleOffsets[l];
+            }
+        }
+        // A component no tap moves is zero in every tap: GridOf takes only those
+        // as unmoved, so the counters alone are the offset.
+        if (GridOf(factors, taps.Count, lanes) is not var (axes, laneFactors, starts, counts))
+        {
+            return null;
+        }
+        TapLane[] tapLanes = [.. Enumerable.Range(0, lanes).Select(l => new TapLane(null, null, axes[l], laneFactors[l]))];
+        HlslTreeNode startTerm = StartTerm(taps, taps, factors, axes, laneFactors, starts);
+        HashSet<HlslTreeNode> iterations = HlslTreeNode.NewNodeSet();
+        iterations.UnionWith(taps);
+        // Every tap reads the same coordinates, compare value and resources.
+        List<List<(HlslTreeNode First, HlslTreeNode Leaf)>> leaves = [.. taps.Select(term =>
+            first.Inputs.Select(leaf => (leaf, leaf)).ToList())];
+        return new UnrolledSum(top, chain, taps, leaves, [],
+            [.. terms.Where(t => !iterations.Contains(t))])
+        {
+            Grid = new TapGrid(first, tapLanes, starts, counts)
+            {
+                StartTerm = startTerm,
+                MovesOffsets = true,
+            },
+        };
     }
 
     // A weighted kernel's weights, `reads[t]` tap t's, as its counters read
@@ -7939,6 +8004,15 @@ public partial class HlslAstWriter : HlslWriter
             return Weighted(grid, element.CloneReading(indices), columns, rows);
         }
         var first = (TextureLoadOutputNode)grid.First;
+        if (grid.MovesOffsets)
+        {
+            // The same coordinates, offset by the counters: `int2(j, i)`.
+            var moved = (TextureLoadOutputNode)first.CloneReading(first.Inputs);
+            moved.OffsetCounters = [.. grid.Lanes.Select(lane => lane.Axis == -1
+                ? new ConstantNode(0)
+                : Counted(lane.Axis == 0 ? columns : rows, lane.Factor))];
+            return moved;
+        }
         int lanes = grid.Lanes.Length;
         var inputs = first.Inputs.ToList();
         for (int l = 0; l < lanes; l++)
@@ -7968,6 +8042,14 @@ public partial class HlslAstWriter : HlslWriter
         }
         return Weighted(grid, first.CloneReading(inputs), columns, rows);
     }
+
+    // A counter times a whole factor: `i`, `-i`, `2 * i`.
+    private static HlslTreeNode Counted(LoopCounterNode counter, float factor) => factor switch
+    {
+        1 => counter,
+        -1 => new NegateOperation(counter),
+        _ => new MultiplyOperation(new ConstantNode((int)factor), counter),
+    };
 
     // A tap times its weight, for a weighted grid.
     private HlslTreeNode Weighted(TapGrid grid, HlslTreeNode tap, LoopCounterNode columns, LoopCounterNode rows)

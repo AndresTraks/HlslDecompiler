@@ -13,6 +13,10 @@ public class TextureLoadOutputNode : HlslTreeNode, IHasComponentIndex
     // sample_aoffimmi's immediate texel offsets.
     public int[] SampleOffsets { get; set; }
 
+    // A rerolled tap's offsets, a loop's counters in place of the immediates:
+    // `int2(j, i)`. Null for any sample the shader takes.
+    public HlslTreeNode[] OffsetCounters { get; set; }
+
     // A gather from a Texture2D<uint> or <int> returns its integers.
     public bool IsIntegerTexel { get; set; }
 
